@@ -21,7 +21,8 @@ pela placa. Escopo completo, prazos e regras do contrato estão em [`CLAUDE.md`]
 | Procedência pela placa: tela de consulta, semáforo, laudo salvo no veículo | pronto; provedor Consultar Placa integrado, falta a conta da loja com créditos (ver abaixo) |
 | Assistente por mensagem: cadastra e altera veículo, registra venda e anexa fotos, sempre com confirmação | pronto |
 | Assistente de IA: responde perguntas sobre vendas, estoque, comissões e painel com os dados do sistema | pronto; Groq (gratuito) ou Claude, falta a conta da loja |
-| Asaas, cobrança, WhatsApp/Instagram com IA, linha do veículo, voz | a fazer |
+| Cobrança: carnê no Asaas na venda parcelada, baixa por webhook e conciliação, régua configurável, inadimplência, a receber | pronto no sandbox; falta a conta da loja e o WhatsApp oficial |
+| Agente de cobrança no WhatsApp, renegociação, WhatsApp/Instagram com IA, linha do veículo, voz | a fazer |
 
 O `index.html` na raiz é a prévia antiga do site mostrada ao cliente; o site de verdade é a
 página inicial de `apps/web`.
@@ -123,6 +124,42 @@ parado há mais de 30 dias?", "tem alguma CG 160 no estoque?", "e em setembro?".
 `atendimento.py` decide quem responde, `agente.py` faz o laço, `ferramentas.py` as consultas,
 `provedores.py` Groq e Anthropic). Sem estado no servidor: o rascunho e as últimas perguntas vão e
 voltam no `estado`, validados a cada mensagem.
+
+## Cobrança (Asaas)
+
+O Asaas é a fonte da verdade sobre o que foi pago. Código: `apps/api/app/asaas.py` (cliente da
+API), `cobranca.py` (carnê e parcelas), `regua.py` (régua), `canais.py` (envio), `tarefas.py`
+(agendador), rotas `rotas/cobranca.py` e `rotas/webhooks.py`.
+
+- **Carnê automático**: venda "parcelada na loja" grava carnê e parcelas junto com a venda; o
+  Asaas é chamado depois. Sem CPF/CNPJ do comprador, a cobrança fica "pendente de dados" (a tela
+  tem onde completar); se o Asaas falhar, fica "erro", com "Tentar de novo" (o agendador também
+  tenta, até 5 vezes). Repetir nunca duplica (`externalReference` única por carnê). O cliente
+  escolhe boleto ou Pix. Cancelar a venda cancela as cobranças em aberto; com parcela paga, é
+  preciso estornar no Asaas antes.
+- **Baixa**: webhook `POST /api/webhooks/asaas` (token em `ASAAS_WEBHOOK_TOKEN`, idempotente)
+  e conciliação periódica que consulta o Asaas e corrige o que um webhook perdido deixou para trás.
+- **Régua** (`/configuracoes`, só o dono): etapas e textos editáveis (padrão D-3, D0, D+2, D+5,
+  D+7 ligação, D+15 alerta interno), dias úteis e horário comercial. Pausa com pagamento,
+  promessa ativa, humano assumindo, contestação ou opt-out. Um disparo por parcela e etapa,
+  garantido no banco. Enquanto o WhatsApp oficial não está aprovado, o canal é "registro": a
+  mensagem fica no histórico, mas não chega ao cliente (veja `ASAAS_AVISOS_DO_ASAAS`).
+- **Datas simuladas**: `docker compose exec api python -m app.tarefas --simular-ate AAAA-MM-DD`
+  (ou o botão do dono na configuração da régua) roda a régua dia a dia e mostra o que seria
+  enviado, sem gravar nada. Recusado em produção.
+- **Telas**: `/cobranca` (inadimplência e o que vence hoje; o perfil financeiro entra aqui),
+  `/financeiro` (a receber até o mês que vem, por venda), parcelas na página do veículo vendido
+  (Pix para copiar, promessa, pausar a régua, contestação, histórico de `eventos_cobranca`) e o
+  aviso do dia no `/painel`.
+- **Agendador**: serviço `tarefas` no `docker-compose.yml`, que roda a régua e a conciliação
+  periodicamente; seguro com duas cópias rodando.
+- **Sandbox x produção**: o desenvolvimento usa o sandbox (`ASAAS_URL=https://api-sandbox.asaas.com/v3`,
+  dinheiro fictício). Em produção, a conta é a da RC Motos (no CNPJ dela): gere a chave em
+  Integrações → Chaves de API, troque `ASAAS_URL` para `https://api.asaas.com/v3` e cadastre o
+  webhook em `https://<endereço do sistema>/api/webhooks/asaas` com o mesmo token de
+  `ASAAS_WEBHOOK_TOKEN`.
+- Ainda não: juros, multa e desconto enviados ao Asaas; agente de cobrança no WhatsApp;
+  renegociação; ligação automática.
 
 ## Procedência pela placa
 
@@ -320,6 +357,10 @@ Docker (`.env` na raiz): veja [`.env.example`](.env.example).
 | `PROCEDENCIA_PROVEDOR` | provedor da consulta de placa: vazio (desligada), `demonstracao` ou `consultarplaca` | vazio |
 | `CONSULTARPLACA_EMAIL` / `CONSULTARPLACA_API_KEY` | conta da loja na Consultar Placa | vazio |
 | `PROCEDENCIA_REUSO_HORAS` | horas em que um laudo pago da mesma placa é reaproveitado (0 = nunca) | 24 |
+| `ASAAS_URL` | API do Asaas: sandbox ou produção | sandbox |
+| `ASAAS_API_KEY` | chave da conta do Asaas | vazio |
+| `ASAAS_WEBHOOK_TOKEN` | token que o Asaas envia no webhook | vazio |
+| `ASAAS_AVISOS_DO_ASAAS` | deixa o próprio Asaas avisar o cliente (e-mail/SMS) além da régua | `false` |
 | `IA_PROVEDOR` | IA das perguntas do assistente: `groq` ou `anthropic` | `groq` |
 | `GROQ_API_KEY` / `ANTHROPIC_API_KEY` | chave do provedor escolhido; vazia = perguntas desligadas | vazio |
 | `IA_MODELO` | modelo; vazio = `openai/gpt-oss-120b` (Groq) ou `claude-haiku-5-5` (Anthropic) | vazio |
