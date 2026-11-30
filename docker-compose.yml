@@ -6,6 +6,8 @@
 #
 # Site público em http://localhost:3000 e sistema da equipe em /login. A API não é publicada: o navegador fala só com a web,
 # que repassa /api/* para a API pela rede interna.
+# Em produção, SITE_URL (ex.: https://rcmotos.com.br) e SISTEMA_URL (ex.: https://sistema.rcmotos.com.br) apontam para
+# este mesmo servidor (DNS de "@", "www" e "sistema"); a web separa site e sistema pelo host (ver .env.example).
 
 services:
   db:
@@ -64,6 +66,7 @@ services:
     environment:
       API_URL: http://api:8000
       SITE_URL: ${SITE_URL:-}
+      SISTEMA_URL: ${SISTEMA_URL:-}
       LOJA_WHATSAPP: ${LOJA_WHATSAPP:-}
       LOJA_CIDADE: ${LOJA_CIDADE:-}
       LOJA_ENDERECO: ${LOJA_ENDERECO:-}

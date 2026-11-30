@@ -92,6 +92,10 @@ export default function Conta() {
           </form>
         </Cartao>
       </div>
+      <p className="dica-instalar mt-5 text-center text-xs text-suave">
+        Instale no celular: no navegador, toque em <b>Adicionar à tela inicial</b> (no iPhone, pelo
+        botão Compartilhar).
+      </p>
     </>
   );
 }

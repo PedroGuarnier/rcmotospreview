@@ -250,7 +250,8 @@ export function Moldura({
               </Secao>
             ))}
             <Link href="/privacidade">Privacidade</Link>
-            <a href="/login">Área da equipe</a>
+            {/* sem "Área da equipe": o site é da clientela; a equipe entra pelo endereço do
+                sistema (SISTEMA_URL), pelo app instalado no celular ou por /login */}
           </nav>
         </div>
       </footer>

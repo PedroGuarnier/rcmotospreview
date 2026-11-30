@@ -75,3 +75,13 @@ body {
   text-align: center;
   color: #ecd02f;
 }
+
+/* Dica de instalar o sistema: só em tela de toque (celular) e fora do app já instalado */
+.dica-instalar {
+  display: none;
+}
+@media (pointer: coarse) and (display-mode: browser) {
+  .dica-instalar {
+    display: block;
+  }
+}
