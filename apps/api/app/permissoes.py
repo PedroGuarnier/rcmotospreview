@@ -31,7 +31,11 @@ class P(enum.StrEnum):
     aportes_ver = "aportes.ver"
     historico_ver = "historico.ver"
     historico_veiculo_ver = "historico.veiculo_ver"
-    configuracoes_editar = "configuracoes.editar"  # alíquota de imposto (só o dono)
+    configuracoes_editar = "configuracoes.editar"  # alíquota de imposto e régua (só o dono)
+    # Parcelas, inadimplência, recebimentos e histórico da cobrança
+    cobranca_ver = "cobranca.ver"
+    # Promessa, pausa da régua, contestação, opt-out, reenvio, tentar de novo no Asaas
+    cobranca_gerir = "cobranca.gerir"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -49,6 +53,8 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.comissoes_ver_todas,
             P.painel_ver,
             P.historico_veiculo_ver,
+            P.cobranca_ver,
+            P.cobranca_gerir,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -58,6 +64,8 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.clientes_ver,
             P.comissoes_ver_todas,
             P.comissoes_pagar,
+            P.cobranca_ver,
+            P.cobranca_gerir,
         }
     ),
     Perfil.vendedor: frozenset({P.estoque_ver, P.vendas_registrar, P.clientes_ver}),

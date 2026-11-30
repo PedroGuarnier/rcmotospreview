@@ -12,7 +12,8 @@ import { chegouForaDoSistema } from "./enderecos";
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
-const REPASSAR_IDA = ["cookie", "content-type", "accept", "user-agent", "x-forwarded-for"];
+// asaas-access-token: token do webhook do Asaas (POST /api/webhooks/asaas), conferido pela API.
+const REPASSAR_IDA = ["cookie", "content-type", "accept", "user-agent", "x-forwarded-for", "asaas-access-token"];
 const REPASSAR_VOLTA = ["content-type", "cache-control", "etag", "last-modified", "content-disposition"];
 
 export async function repassar(req: Request, caminho: string[], prefixo = ""): Promise<Response> {

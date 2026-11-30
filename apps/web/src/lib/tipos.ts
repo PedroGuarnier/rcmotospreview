@@ -31,7 +31,9 @@ export type Permissao =
   | "aportes.ver"
   | "historico.ver"
   | "historico.veiculo_ver"
-  | "configuracoes.editar";
+  | "configuracoes.editar"
+  | "cobranca.ver"
+  | "cobranca.gerir";
 
 export interface Usuario {
   id: number;
@@ -123,6 +125,8 @@ export interface Cliente {
   telefone: string | null;
   email: string | null;
   endereco: string | null;
+  /** pediu para não receber cobrança automática */
+  cobranca_optout: boolean;
 }
 
 export interface ComissaoResumo {
@@ -157,6 +161,10 @@ export interface Venda {
   imposto: string | null;
   lucro_liquido: string | null;
   comissao: ComissaoResumo | null;
+  /** parcelado na loja: situação do carnê no Asaas */
+  cobranca: CobrancaResumo | null;
+  /** aviso depois da ação (ex.: cobranças que ficaram no Asaas ao cancelar) */
+  aviso: string | null;
 }
 
 export interface Configuracao {
@@ -510,4 +518,231 @@ export interface RespostaAssistente {
   /** quando acao === "registrado" */
   venda: VendaRegistradaAssistente | null;
   opcoes: OpcaoAssistente[];
+}
+
+// ---------- Cobrança (parcelado na loja, Asaas, régua)
+
+export type StatusCobranca = "aguardando" | "pendente_dados" | "erro" | "criada" | "cancelada";
+export type SituacaoParcela = "aberta" | "vencida" | "paga" | "estornada" | "cancelada";
+export type AcaoEtapa = "mensagem" | "ligacao" | "alerta_interno";
+
+export interface CobrancaResumo {
+  status: StatusCobranca;
+  ilustrativa: boolean;
+  parcelas: number;
+  pagas: number;
+  em_atraso: number;
+  ultimo_erro: string | null;
+  regua_pausada: boolean;
+}
+
+export interface Parcela {
+  id: number;
+  numero: number;
+  vencimento: string;
+  valor: string;
+  situacao: SituacaoParcela;
+  /** 0 se em dia ou paga */
+  dias_atraso: number;
+  asaas_id: string | null;
+  asaas_status: string | null;
+  asaas_status_texto: string | null;
+  valor_pago: string | null;
+  pago_em: string | null;
+  link_fatura: string | null;
+  link_boleto: string | null;
+  tem_pix: boolean;
+  promessa_ate: string | null;
+  promessa_obs: string | null;
+  contestada: boolean;
+  contestacao_motivo: string | null;
+  ligacao_pendente: boolean;
+}
+
+export interface Disparo {
+  id: number;
+  dia: string;
+  parcela_numero: number;
+  etapa: string;
+  etapa_dias: number;
+  acao: AcaoEtapa;
+  canal: string;
+  /** registrado | enviado | falhou | sem_telefone | ligacao_pendente | alerta */
+  status: string;
+  texto: string;
+  detalhe: string | null;
+  criado_em: string;
+}
+
+export interface EventoCobranca {
+  id: number;
+  criado_em: string;
+  tipo: string;
+  /** sistema | asaas | conciliacao | regua | equipe */
+  origem: string;
+  resumo: string;
+  usuario_nome: string | null;
+  parcela_id: number | null;
+}
+
+export interface ClienteCobranca {
+  id: number;
+  nome: string;
+  telefone: string | null;
+  cpf_cnpj: string | null;
+  cobranca_optout: boolean;
+}
+
+export interface CobrancaDetalhe {
+  venda_id: number;
+  veiculo: { id: number; descricao: string; tipo: TipoVeiculo; placa: string | null };
+  cliente: ClienteCobranca;
+  status: StatusCobranca;
+  ilustrativa: boolean;
+  ultimo_erro: string | null;
+  tentativas: number;
+  asaas_parcelamento_id: string | null;
+  regua_pausada: boolean;
+  regua_pausada_motivo: string | null;
+  total: string;
+  pago: string;
+  em_aberto: string;
+  em_atraso: string;
+  parcelas: Parcela[];
+  disparos: Disparo[];
+  eventos: EventoCobranca[];
+}
+
+export interface Devedor {
+  venda_id: number;
+  veiculo_id: number;
+  veiculo: string;
+  cliente: ClienteCobranca;
+  parcelas_atrasadas: number;
+  valor_atrasado: string;
+  dias_atraso: number;
+  primeira_vencida: string;
+  promessa_ate: string | null;
+  regua_pausada: boolean;
+  contestada: boolean;
+  ligacao_pendente: boolean;
+  ultima_mensagem: { dia: string; etapa: string; status: string } | null;
+  ilustrativa: boolean;
+}
+
+export interface Inadimplencia {
+  hoje: string;
+  devedores: Devedor[];
+  total_atrasado: string;
+  ilustrativo: boolean;
+}
+
+export interface ResumoCobranca {
+  hoje: string;
+  vencem_hoje: {
+    parcela_id: number;
+    venda_id: number;
+    veiculo_id: number;
+    cliente: string;
+    numero: number;
+    total_parcelas: number;
+    valor: string;
+    ilustrativa: boolean;
+  }[];
+  valor_vence_hoje: string;
+  em_atraso_valor: string;
+  em_atraso_clientes: number;
+  alertas: {
+    tipo: "alerta_interno" | "ligacao" | "carne";
+    venda_id: number;
+    veiculo_id: number;
+    cliente: string;
+    texto: string;
+  }[];
+  ilustrativo: boolean;
+}
+
+export interface LinhaFinanceiro {
+  venda_id: number;
+  veiculo_id: number;
+  veiculo: string;
+  cliente: string;
+  parcelas: number;
+  valor: string;
+  /** recebido: todas as parcelas confirmadas pelo Asaas */
+  conciliado: boolean;
+  ilustrativa: boolean;
+}
+
+export interface Financeiro {
+  hoje: string;
+  /** último dia do mês que vem */
+  ate: string;
+  a_receber_total: string;
+  a_receber_mes_atual: string;
+  a_receber_mes_que_vem: string;
+  em_atraso_total: string;
+  a_receber: LinhaFinanceiro[];
+  mes: string;
+  recebido_total: string;
+  recebido: LinhaFinanceiro[];
+  ilustrativo: boolean;
+}
+
+export interface EtapaRegua {
+  id: number;
+  dias: number;
+  nome: string;
+  acao: AcaoEtapa;
+  texto: string;
+  ativa: boolean;
+  disparos: number;
+}
+
+export interface HorarioCobranca {
+  /** 0 = segunda … 6 = domingo */
+  dias_semana: number[];
+  hora_inicio: number;
+  hora_fim: number;
+  feriados: string[];
+}
+
+export interface Regua {
+  etapas: EtapaRegua[];
+  horario: HorarioCobranca;
+  variaveis: Record<string, string>;
+  canal: string;
+  asaas_configurado: boolean;
+  simulacao_permitida: boolean;
+}
+
+export interface DisparoSimulado {
+  dia: string;
+  venda_id: number;
+  parcela: string;
+  cliente: string;
+  etapa: string;
+  etapa_dias: number;
+  acao: AcaoEtapa;
+  /** simulado | ligacao_pendente | alerta | sem_telefone | pausada */
+  status: string;
+  texto: string;
+  detalhe: string | null;
+}
+
+export interface Pix {
+  copia_e_cola: string;
+  ilustrativo: boolean;
+}
+
+export interface Conciliacao {
+  carnes: number;
+  corrigidas: number;
+  erros: string[];
+}
+
+export interface Reenvio {
+  status: string;
+  detalhe: string | null;
+  texto: string;
 }

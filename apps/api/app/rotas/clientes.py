@@ -68,6 +68,8 @@ def atualizar(
     if campos.get("nome", cliente.nome) is None:
         raise HTTPException(422, "O nome é obrigatório.")
     _cpf_livre(db, campos.get("cpf_cnpj"), ignorar_id=cliente.id)
+    if "cpf_cnpj" in campos and campos["cpf_cnpj"] != cliente.cpf_cnpj:
+        cliente.asaas_id = None  # outro documento: o cadastro no Asaas é procurado de novo
     for campo, valor in campos.items():
         setattr(cliente, campo, valor)
     db.commit()

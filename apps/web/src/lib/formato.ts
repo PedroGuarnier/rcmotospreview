@@ -1,8 +1,11 @@
 import type {
+  AcaoEtapa,
   FormaPagamento,
   Perfil,
   RegraComissao,
   Situacao,
+  SituacaoParcela,
+  StatusCobranca,
   StatusComissao,
   TipoCusto,
   TipoVeiculo,
@@ -183,3 +186,67 @@ export const COR_SITUACAO: Record<Situacao, "azul" | "verde" | "amarelo" | "cinz
   pos_venda: "verde",
   concluido: "cinza",
 };
+
+export const SITUACAO_PARCELA: Record<SituacaoParcela, string> = {
+  aberta: "A vencer",
+  vencida: "Vencida",
+  paga: "Paga",
+  estornada: "Estornada",
+  cancelada: "Cancelada",
+};
+export const COR_PARCELA: Record<SituacaoParcela, "azul" | "verde" | "vermelho" | "cinza" | "laranja"> = {
+  aberta: "azul",
+  vencida: "vermelho",
+  paga: "verde",
+  estornada: "laranja",
+  cancelada: "cinza",
+};
+
+export const STATUS_COBRANCA: Record<StatusCobranca, string> = {
+  aguardando: "Criando no Asaas",
+  pendente_dados: "Falta o CPF/CNPJ",
+  erro: "Erro no Asaas",
+  criada: "Carnê no Asaas",
+  cancelada: "Cancelado",
+};
+
+export const ACAO_ETAPA: Record<AcaoEtapa, string> = {
+  mensagem: "Mensagem ao cliente",
+  ligacao: "Ligação (marca pendente)",
+  alerta_interno: "Alerta interno",
+};
+
+/** Situação de um disparo da régua, para a tela. */
+export const STATUS_DISPARO: Record<string, string> = {
+  registrado: "Registrada (WhatsApp ainda não ligado)",
+  enviado: "Enviada",
+  falhou: "Falhou",
+  sem_telefone: "Sem telefone",
+  ligacao_pendente: "Ligação pendente",
+  alerta: "Alerta interno",
+  simulado: "Seria enviada",
+  pausada: "Pausada",
+};
+
+/** Versão curta, para listas: "só registrada", "enviada"… */
+export const STATUS_DISPARO_CURTO: Record<string, string> = {
+  registrado: "só registrada",
+  enviado: "enviada",
+  falhou: "falhou",
+  sem_telefone: "sem telefone",
+};
+
+/** -3 → "D−3", 0 → "D0", 2 → "D+2" */
+export function rotuloDia(dias: number): string {
+  if (dias === 0) return "D0";
+  return dias < 0 ? `D−${-dias}` : `D+${dias}`;
+}
+
+export const DIAS_SEMANA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+/** "2026-11-30" + n dias → "2026-12-03" (sem fuso) */
+export function somarDias(iso: string, dias: number): string {
+  const [ano, mes, dia] = iso.split("-").map(Number);
+  const d = new Date(Date.UTC(ano, mes - 1, dia + dias));
+  return d.toISOString().slice(0, 10);
+}

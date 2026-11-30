@@ -46,6 +46,18 @@ const ICONES = {
       <path d="m8 12.5 3 3 5-6.5" />
     </>
   ),
+  cobranca: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  financeiro: (
+    <>
+      <path d="M4 19V5M4 19h16" />
+      <path d="m7 14 4-4 3 3 5-6" />
+    </>
+  ),
   comissoes: (
     <>
       <path d="M19 5 5 19" />
@@ -139,6 +151,8 @@ const MENU: ItemMenu[] = [
   },
   { href: "/procedencia", rotulo: "Procedência", icone: "procedencia", permissao: "procedencia.consultar" },
   { href: "/vendas", rotulo: "Vendas", icone: "vendas", principal: true },
+  { href: "/cobranca", rotulo: "Cobrança", icone: "cobranca", permissao: "cobranca.ver" },
+  { href: "/financeiro", rotulo: "Financeiro", icone: "financeiro", permissao: "cobranca.ver" },
   { href: "/comissoes", rotulo: "Comissões", icone: "comissoes", principal: true },
   { href: "/aportes", rotulo: "Aportes", icone: "aportes", permissao: "aportes.ver" },
   { href: "/usuarios", rotulo: "Equipe", icone: "equipe", permissao: "usuarios.gerir" },
@@ -148,7 +162,8 @@ const MENU: ItemMenu[] = [
 ];
 
 export function paginaInicial(eu: Eu): string {
-  return eu.permissoes.includes("painel.ver") ? "/painel" : "/estoque";
+  if (eu.permissoes.includes("painel.ver")) return "/painel";
+  return eu.permissoes.includes("cobranca.ver") ? "/cobranca" : "/estoque";
 }
 
 export function AreaLogada({ children }: { children: React.ReactNode }) {

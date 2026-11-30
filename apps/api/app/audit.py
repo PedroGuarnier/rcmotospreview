@@ -18,11 +18,14 @@ from app.models import (
     Aporte,
     AuditLog,
     Cliente,
+    Cobranca,
     Comissao,
     Configuracao,
     CustoVeiculo,
+    EtapaRegua,
     FotoVeiculo,
     LaudoProcedencia,
+    Parcela,
     Usuario,
     Veiculo,
     Venda,
@@ -41,6 +44,11 @@ ENTIDADES: dict[type, str] = {
     Aporte: "aporte",
     LaudoProcedencia: "laudo",
     Configuracao: "configuracao",
+    # Cobrança: o detalhe de cada passo fica também em `eventos_cobranca` (e os disparos da
+    # régua em `regua_disparos`), que são registros só de inserção e não entram aqui.
+    Cobranca: "cobranca",
+    Parcela: "parcela",
+    EtapaRegua: "etapa_regua",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -52,6 +60,9 @@ IGNORAR = {
     "versao_sessao",
     "situacao_desde",
     "dados",  # corpo do laudo de procedência (grande; o laudo em si fica guardado)
+    "pix_copia_cola",  # cache do Pix da parcela (o Asaas gera de novo quando precisa)
+    "pix_atualizado_em",
+    "tentou_em",
 }
 SECRETOS = {"senha_hash"}
 
@@ -77,6 +88,12 @@ def _rotulo(obj: Any) -> str:
         return f"da placa {obj.placa}"
     if isinstance(obj, Configuracao):
         return "da loja"
+    if isinstance(obj, Cobranca):
+        return f"carnê da venda nº {obj.venda_id}"
+    if isinstance(obj, Parcela):
+        return f"parcela {obj.numero} da venda nº {obj.venda_id}"
+    if isinstance(obj, EtapaRegua):
+        return f"etapa da régua: {obj.nome}"
     return f"nº {obj.id}"
 
 
@@ -182,4 +199,5 @@ def registrar_evento(
 
 
 def instalar(fabrica_sessao: Any) -> None:
-    event.listen(fabrica_sessao, "after_flush", _apos_flush)
+    if not event.contains(fabrica_sessao, "after_flush", _apos_flush):
+        event.listen(fabrica_sessao, "after_flush", _apos_flush)

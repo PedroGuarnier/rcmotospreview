@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import useSWR from "swr";
 import { ListaEventos } from "@/components/Eventos";
+import { ParcelasDaVenda } from "@/components/cobranca/ParcelasDaVenda";
 import { Semaforo } from "@/components/placa/Laudo";
 import { FormVeiculo } from "@/components/FormVeiculo";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -565,6 +566,8 @@ function Veiculo() {
             </p>
           </Cartao>
         )}
+
+        {v.venda?.forma === "parcelado_loja" && pode("cobranca.ver") && <ParcelasDaVenda vendaId={v.venda.id} />}
 
         {editar && (
           <Secao titulo="Etapa do veículo">

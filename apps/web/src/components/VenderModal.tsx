@@ -145,10 +145,15 @@ export function VenderModal({
                 onChange={(e) => setFone(e.target.value)}
               />
               <Campo
-                rotulo="CPF ou CNPJ (opcional)"
+                rotulo={forma === "parcelado_loja" ? "CPF ou CNPJ" : "CPF ou CNPJ (opcional)"}
                 autoComplete="off"
                 value={cpf}
                 onChange={(e) => setCpf(e.target.value)}
+                dica={
+                  forma === "parcelado_loja"
+                    ? "Necessário para o carnê no Asaas. Sem ele, a venda é gravada e o carnê espera o documento."
+                    : undefined
+                }
               />
             </div>
           </div>

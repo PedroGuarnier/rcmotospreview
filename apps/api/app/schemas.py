@@ -17,11 +17,14 @@ from pydantic import (
 
 from app import validacao
 from app.models import (
+    AcaoEtapa,
     FormaPagamento,
     Perfil,
     RegraComissao,
     Semaforo,
     Situacao,
+    SituacaoParcela,
+    StatusCobranca,
     StatusComissao,
     StatusVenda,
     TipoCusto,
@@ -269,6 +272,7 @@ class ClienteOut(Modelo):
     telefone: str | None
     email: str | None
     endereco: str | None
+    cobranca_optout: bool  # pediu para não receber cobrança automática
 
 
 # ---------- Vendas / comissões ----------
@@ -358,6 +362,10 @@ class VendaOut(BaseModel):
     lucro_liquido: Decimal | None = None
     # comissoes.ver_todas ou a própria
     comissao: ComissaoResumo | None = None
+    # parcelado na loja: situação do carnê no Asaas
+    cobranca: "CobrancaResumo | None" = None
+    # aviso para a tela depois da ação (ex.: cobranças que ficaram no Asaas no cancelamento)
+    aviso: str | None = None
 
 
 class ComissaoOut(BaseModel):
@@ -803,3 +811,286 @@ class AssistenteResposta(BaseModel):
     origem: Literal["regras", "ia"] = "regras"  # "ia": resposta de pergunta sobre o negócio
     venda: AssistenteVendaRegistrada | None = None  # quando acao == "registrado"
     opcoes: list[AssistenteOpcao] = Field(default_factory=list)
+
+
+# ---------- Cobrança (parcelado na loja, Asaas, régua)
+
+
+class CobrancaResumo(BaseModel):
+    status: StatusCobranca
+    ilustrativa: bool
+    parcelas: int
+    pagas: int
+    em_atraso: int
+    ultimo_erro: str | None
+    regua_pausada: bool
+
+
+class ParcelaOut(BaseModel):
+    id: int
+    numero: int
+    vencimento: date
+    valor: Decimal
+    situacao: SituacaoParcela
+    dias_atraso: int  # 0 se em dia ou paga
+    asaas_id: str | None
+    asaas_status: str | None
+    asaas_status_texto: str | None
+    valor_pago: Decimal | None
+    pago_em: date | None
+    link_fatura: str | None
+    link_boleto: str | None
+    tem_pix: bool
+    promessa_ate: date | None
+    promessa_obs: str | None
+    contestada: bool
+    contestacao_motivo: str | None
+    ligacao_pendente: bool
+
+
+class DisparoOut(BaseModel):
+    id: int
+    dia: date
+    parcela_numero: int
+    etapa: str
+    etapa_dias: int
+    acao: AcaoEtapa
+    canal: str
+    status: str
+    texto: str
+    detalhe: str | None
+    criado_em: datetime
+
+
+class EventoCobrancaOut(Modelo):
+    id: int
+    criado_em: datetime
+    tipo: str
+    origem: str
+    resumo: str
+    usuario_nome: str | None
+    parcela_id: int | None
+
+
+class ClienteCobranca(BaseModel):
+    id: int
+    nome: str
+    telefone: str | None
+    cpf_cnpj: str | None
+    cobranca_optout: bool
+
+
+class CobrancaDetalhe(BaseModel):
+    venda_id: int
+    veiculo: VeiculoRef
+    cliente: ClienteCobranca
+    status: StatusCobranca
+    ilustrativa: bool
+    ultimo_erro: str | None
+    tentativas: int
+    asaas_parcelamento_id: str | None
+    regua_pausada: bool
+    regua_pausada_motivo: str | None
+    total: Decimal
+    pago: Decimal
+    em_aberto: Decimal
+    em_atraso: Decimal
+    parcelas: list[ParcelaOut]
+    disparos: list[DisparoOut]
+    eventos: list[EventoCobrancaOut]
+
+
+class UltimaMensagem(BaseModel):
+    dia: date
+    etapa: str
+    status: str
+
+
+class Devedor(BaseModel):
+    venda_id: int
+    veiculo_id: int
+    veiculo: str
+    cliente: ClienteCobranca
+    parcelas_atrasadas: int
+    valor_atrasado: Decimal
+    dias_atraso: int  # da parcela mais antiga
+    primeira_vencida: date
+    promessa_ate: date | None
+    regua_pausada: bool
+    contestada: bool
+    ligacao_pendente: bool
+    ultima_mensagem: UltimaMensagem | None
+    ilustrativa: bool
+
+
+class Inadimplencia(BaseModel):
+    hoje: date
+    devedores: list[Devedor]
+    total_atrasado: Decimal
+    ilustrativo: bool  # há dados de demonstração na lista
+
+
+class ParcelaDoDia(BaseModel):
+    parcela_id: int
+    venda_id: int
+    veiculo_id: int
+    cliente: str
+    numero: int
+    total_parcelas: int
+    valor: Decimal
+    ilustrativa: bool
+
+
+class AlertaCobranca(BaseModel):
+    tipo: Literal["alerta_interno", "ligacao", "carne"]
+    venda_id: int
+    veiculo_id: int
+    cliente: str
+    texto: str
+
+
+class ResumoCobranca(BaseModel):
+    hoje: date
+    vencem_hoje: list[ParcelaDoDia]
+    valor_vence_hoje: Decimal
+    em_atraso_valor: Decimal
+    em_atraso_clientes: int
+    alertas: list[AlertaCobranca]
+    ilustrativo: bool
+
+
+class LinhaFinanceiro(BaseModel):
+    venda_id: int
+    veiculo_id: int
+    veiculo: str
+    cliente: str
+    parcelas: int
+    valor: Decimal
+    # recebido: todas as parcelas da linha estão confirmadas pelo Asaas (webhook/conciliação)
+    conciliado: bool = True
+    ilustrativa: bool = False
+
+
+class Financeiro(BaseModel):
+    hoje: date
+    ate: date  # último dia do mês que vem
+    a_receber_total: Decimal  # vencendo de hoje até `ate`
+    a_receber_mes_atual: Decimal
+    a_receber_mes_que_vem: Decimal
+    em_atraso_total: Decimal
+    a_receber: list[LinhaFinanceiro]
+    mes: str  # AAAA-MM do "recebido"
+    recebido_total: Decimal
+    recebido: list[LinhaFinanceiro]
+    ilustrativo: bool
+
+
+class EtapaOut(Modelo):
+    id: int
+    dias: int
+    nome: str
+    acao: AcaoEtapa
+    texto: str
+    ativa: bool
+    disparos: int = 0
+
+
+TextoEtapa = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+
+
+class EtapaCriar(BaseModel):
+    dias: int = Field(ge=-30, le=90)
+    nome: Texto = Field(max_length=60)
+    acao: AcaoEtapa
+    texto: TextoEtapa
+    ativa: bool = True
+
+
+class EtapaEditar(BaseModel):
+    dias: int | None = Field(None, ge=-30, le=90)
+    nome: Texto | None = Field(None, max_length=60)
+    acao: AcaoEtapa | None = None
+    texto: TextoEtapa | None = None
+    ativa: bool | None = None
+
+
+class HorarioCobranca(BaseModel):
+    dias_semana: list[int] = Field(min_length=1, max_length=7)  # 0 = segunda … 6 = domingo
+    hora_inicio: int = Field(ge=0, le=23)
+    hora_fim: int = Field(ge=1, le=24)
+    feriados: list[date] = Field(default_factory=list, max_length=60)
+
+    @model_validator(mode="after")
+    def _conferir(self) -> Self:
+        if any(d < 0 or d > 6 for d in self.dias_semana):
+            raise ValueError("Dia da semana inválido.")
+        self.dias_semana = sorted(set(self.dias_semana))
+        if self.hora_fim <= self.hora_inicio:
+            raise ValueError("O fim do horário tem de ser depois do início.")
+        self.feriados = sorted(set(self.feriados))
+        return self
+
+
+class ReguaOut(BaseModel):
+    etapas: list[EtapaOut]
+    horario: HorarioCobranca
+    variaveis: dict[str, str]
+    canal: str
+    asaas_configurado: bool
+    simulacao_permitida: bool
+
+
+class SimularRegua(BaseModel):
+    desde: date | None = None  # padrão: hoje
+    ate: date
+
+
+class DisparoSimulado(BaseModel):
+    dia: date
+    venda_id: int
+    parcela: str
+    cliente: str
+    etapa: str
+    etapa_dias: int
+    acao: AcaoEtapa
+    status: str
+    texto: str
+    detalhe: str | None
+
+
+class PromessaCriar(BaseModel):
+    ate: date
+    obs: TextoOpcional = Field(None, max_length=300)
+
+
+class MotivoOpcional(BaseModel):
+    motivo: TextoOpcional = Field(None, max_length=200)
+
+
+class OptOut(BaseModel):
+    ativo: bool
+
+
+class CompletarDados(BaseModel):
+    cpf_cnpj: Annotated[str, AfterValidator(validacao.normalizar_cpf_cnpj)]
+    email: EmailStr | None = None
+
+
+class PixOut(BaseModel):
+    copia_e_cola: str
+    ilustrativo: bool
+
+
+class ConciliacaoOut(BaseModel):
+    carnes: int
+    corrigidas: int
+    erros: list[str]
+
+
+class ReenvioOut(BaseModel):
+    status: str
+    detalhe: str | None
+    texto: str
+
+
+VendaOut.model_rebuild()

@@ -5,10 +5,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app import schemas, servicos
+from app import cobranca, schemas, servicos
 from app.db import obter_db
-from app.models import StatusVenda, Usuario, Venda
+from app.models import Cobranca, FormaPagamento, SituacaoParcela, StatusVenda, Usuario, Venda
 from app.permissoes import P, exigir, pode, usuario_atual
+from app.tempo import hoje
 
 router = APIRouter(prefix="/vendas", tags=["vendas"])
 
@@ -17,6 +18,7 @@ _CARGA = (
     selectinload(Venda.cliente),
     selectinload(Venda.vendedor),
     selectinload(Venda.comissao),
+    selectinload(Venda.cobranca).selectinload(Cobranca.parcelas),
 )
 
 
@@ -31,7 +33,23 @@ def intervalo_do_mes(mes: str) -> tuple[date, date]:
     return inicio, fim
 
 
-def serializar(venda: Venda, usuario: Usuario) -> schemas.VendaOut:
+def resumo_cobranca(venda: Venda) -> schemas.CobrancaResumo | None:
+    c = venda.cobranca
+    if c is None:
+        return None
+    dia = hoje()
+    return schemas.CobrancaResumo(
+        status=c.status,
+        ilustrativa=c.ilustrativa,
+        parcelas=len(c.parcelas),
+        pagas=sum(1 for p in c.parcelas if p.situacao == SituacaoParcela.paga),
+        em_atraso=sum(1 for p in c.parcelas if p.em_aberto and p.vencimento < dia),
+        ultimo_erro=c.ultimo_erro,
+        regua_pausada=c.regua_pausada,
+    )
+
+
+def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> schemas.VendaOut:
     propria = venda.vendedor_id == usuario.id
     dados = {
         "id": venda.id,
@@ -55,6 +73,8 @@ def serializar(venda: Venda, usuario: Usuario) -> schemas.VendaOut:
         "observacoes": venda.observacoes,
         "motivo_cancelamento": venda.motivo_cancelamento,
         "cancelada_em": venda.cancelada_em,
+        "cobranca": resumo_cobranca(venda),
+        "aviso": aviso,
     }
     if pode(usuario, P.custos_ver):
         dados.update(
@@ -118,6 +138,9 @@ def registrar(
             status.HTTP_409_CONFLICT,
             "Não foi possível registrar: veículo já vendido ou CPF/CNPJ já cadastrado.",
         ) from exc
+    # Venda gravada; agora o carnê no Asaas (falha fica registrada, a venda não se perde).
+    if venda.forma == FormaPagamento.parcelado_loja:
+        cobranca.criar_carne(db, venda.id, usuario=usuario)
     return serializar(_obter(db, venda.id, usuario), usuario)
 
 
@@ -138,4 +161,5 @@ def cancelar(
     venda = _obter(db, venda_id, usuario)
     servicos.cancelar_venda(db, venda, dados.motivo, usuario)
     db.commit()
-    return serializar(_obter(db, venda.id, usuario), usuario)
+    aviso = cobranca.cancelar_no_asaas(db, venda.id)
+    return serializar(_obter(db, venda.id, usuario), usuario, aviso)

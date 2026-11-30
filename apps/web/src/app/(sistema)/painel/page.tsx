@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { GraficoMeses } from "@/components/GraficoMeses";
+import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
@@ -128,6 +129,12 @@ function Conteudo() {
           detalhe={`${mes.carro.vendas} ${mes.carro.vendas === 1 ? "carro vendido" : "carros vendidos"}`}
         />
       </div>
+
+      {pode("cobranca.ver") && (
+        <div className="mt-4">
+          <AvisosDoDia />
+        </div>
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Cartao className="p-5 sm:p-6 lg:col-span-2">

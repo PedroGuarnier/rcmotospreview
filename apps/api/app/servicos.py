@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import schemas
+from app import cobranca, schemas
 from app.models import (
     Cliente,
     Comissao,
@@ -143,6 +143,9 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
             status=StatusComissao.pendente,
         )
     mudar_situacao(veiculo, Situacao.vendido)
+    # Parcelado na loja: carnê e parcelas gravados junto com a venda. O carnê no Asaas é
+    # criado depois do commit (`cobranca.criar_carne`), para a venda nunca ficar pela metade.
+    cobranca.preparar_cobranca(db, venda)
     return venda
 
 
@@ -154,6 +157,7 @@ def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> 
             status.HTTP_409_CONFLICT,
             "A comissão desta venda já foi paga. Desfaça o pagamento antes de cancelar.",
         )
+    cobranca.cancelar_cobranca(db, venda)
     venda.status = StatusVenda.cancelada
     venda.cancelada_em = datetime.now(UTC)
     venda.cancelada_por_id = usuario.id

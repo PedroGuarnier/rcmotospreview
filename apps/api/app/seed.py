@@ -14,16 +14,21 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app import audit, procedencia, schemas, servicos
+from app import audit, cobranca, procedencia, regua, schemas, servicos
+from app.cobranca import somar_meses
 from app.config import obter_config
 from app.db import SessionLocal
 from app.models import (
     Aporte,
+    Cobranca,
     CustoVeiculo,
     FormaPagamento,
+    Parcela,
     Perfil,
     RegraComissao,
     Situacao,
+    SituacaoParcela,
+    StatusCobranca,
     TipoCusto,
     TipoVeiculo,
     Usuario,
@@ -56,6 +61,55 @@ def criar_dono(db) -> Usuario:
     db.commit()
     print(f"Dono criado: {email}")
     return dono
+
+
+def cpf_ilustrativo(numero: int) -> str:
+    """CPF com dígitos verificadores válidos, para os clientes de exemplo do parcelado."""
+    nums = [int(c) for c in f"{900000000 + numero:09d}"]
+    for tamanho in (9, 10):
+        resto = sum(n * p for n, p in zip(nums, range(tamanho + 1, 1, -1), strict=True)) % 11
+        nums.append(0 if resto < 2 else 11 - resto)
+    return "".join(map(str, nums))
+
+
+def carnes_ilustrativos(db, dia) -> None:
+    """Os carnês das vendas de exemplo nunca vão ao Asaas: ficam marcados como ilustrativos,
+    com parcelas pagas, vencendo hoje e em atraso, e a régua roda nos dias anteriores."""
+    db.flush()
+    for carne in db.scalars(select(Cobranca)).all():
+        carne.ilustrativa = True
+        carne.status = StatusCobranca.criada
+        primeira_paga = carne.parcelas[0].vencimento < dia - timedelta(days=20)
+        for parcela in carne.parcelas:
+            if parcela.vencimento >= dia:
+                parcela.asaas_status = "PENDING"
+            elif primeira_paga:
+                parcela.situacao = SituacaoParcela.paga
+                parcela.asaas_status = "RECEIVED"
+                parcela.valor_pago = parcela.valor
+                parcela.pago_em = parcela.vencimento - timedelta(days=1)
+            else:
+                parcela.situacao = SituacaoParcela.vencida
+                parcela.asaas_status = "OVERDUE"
+        cobranca.registrar(
+            db,
+            "carne_criado",
+            "Carnê ilustrativo (seed --demo): não existe no Asaas.",
+            venda_id=carne.venda_id,
+        )
+    # Promessa de pagamento na venda cuja 1ª parcela venceu há 8 dias
+    atrasada = db.scalar(
+        select(Parcela).where(
+            Parcela.numero == 1,
+            Parcela.vencimento == dia - timedelta(days=8),
+        )
+    )
+    if atrasada is not None:
+        atrasada.promessa_ate = dia + timedelta(days=3)
+        atrasada.promessa_obs = "Prometeu pagar quando receber o salário (ilustrativo)."
+    db.commit()
+    # Histórico da régua: roda os últimos 20 dias (e hoje) como se tivessem passado.
+    regua.simular(db, dia - timedelta(days=20), dia, gravar=True)
 
 
 def criar_demo(db, dono: Usuario) -> None:
@@ -266,6 +320,34 @@ def criar_demo(db, dono: Usuario) -> None:
             18,
             [("documentacao", "Transferência", 380)],
         ),
+        (
+            "moto",
+            "Honda",
+            "Pop 110i",
+            2023,
+            "Vermelha",
+            6000,
+            "PIL3M48",
+            7200,
+            9900,
+            "a_venda",
+            90,
+            [],
+        ),
+        (
+            "moto",
+            "Yamaha",
+            "Crosser 150",
+            2022,
+            "Preta",
+            21000,
+            "PIM4N50",
+            13200,
+            16900,
+            "a_venda",
+            70,
+            [("manutencao", "Troca de pneus", 520)],
+        ),
     ]
     veiculos = []
     for tipo, marca, modelo, ano, cor, km, placa, compra, preco, situacao, dias, custos in estoque:
@@ -299,21 +381,30 @@ def criar_demo(db, dono: Usuario) -> None:
         veiculos.append(v)
     db.flush()
 
-    # Vendas de exemplo: (índice do veículo, vendedor, valor, forma, dias atrás)
+    # Vendas de exemplo: (índice do veículo, vendedor, valor, forma, dias atrás, plano)
+    # plano do parcelado na loja: (entrada, parcelas, valor da parcela, 1º vencimento)
     vendas = [
-        (7, v1, 17500, FormaPagamento.a_vista, 3),
-        (8, v2, 19500, FormaPagamento.financiado_banco, 9),
-        (9, v1, 28000, FormaPagamento.parcelado_loja, 38),
+        (7, v1, 17500, FormaPagamento.a_vista, 3, None),
+        (8, v2, 19500, FormaPagamento.financiado_banco, 9, None),
+        # 1ª parcela venceu há 8 dias, com promessa de pagamento
+        (9, v1, 28000, FormaPagamento.parcelado_loja, 38, (8000, 10, 2000, dia - timedelta(8))),
+        # 2 parcelas pagas e a 3ª vence hoje
+        (12, v2, 13500, FormaPagamento.parcelado_loja, 70, (4500, 6, 1500, somar_meses(dia, -2))),
+        # 1ª parcela venceu há 16 dias: régua até o alerta interno
+        (13, v1, 16000, FormaPagamento.parcelado_loja, 46, (5200, 12, 900, dia - timedelta(16))),
     ]
-    for i, (indice, vendedor, valor, forma, dias) in enumerate(vendas, start=1):
+    for i, (indice, vendedor, valor, forma, dias, plano) in enumerate(vendas, start=1):
         extras = {}
+        documento = None
         if forma == FormaPagamento.parcelado_loja:
+            entrada, parcelas, valor_parcela, primeiro = plano
             extras = dict(
-                entrada=Decimal("8000"),
-                numero_parcelas=10,
-                valor_parcela=Decimal("2000"),
-                primeiro_vencimento=dia - timedelta(days=dias - 30),
+                entrada=Decimal(entrada),
+                numero_parcelas=parcelas,
+                valor_parcela=Decimal(valor_parcela),
+                primeiro_vencimento=primeiro,
             )
+            documento = cpf_ilustrativo(i)
         elif forma == FormaPagamento.financiado_banco:
             extras = dict(banco="Banco (exemplo)", entrada=Decimal("5000"))
         servicos.registrar_venda(
@@ -321,7 +412,9 @@ def criar_demo(db, dono: Usuario) -> None:
             schemas.VendaCriar(
                 veiculo_id=veiculos[indice].id,
                 cliente_novo=schemas.ClienteCriar(
-                    nome=f"Cliente {i} (exemplo)", telefone=f"8699900000{i}"
+                    nome=f"Cliente {i} (exemplo)",
+                    telefone=f"8699900000{i}",
+                    cpf_cnpj=documento,
                 ),
                 vendedor_id=vendedor.id,
                 valor=Decimal(valor),
@@ -331,6 +424,7 @@ def criar_demo(db, dono: Usuario) -> None:
             ),
             dono,
         )
+    carnes_ilustrativos(db, dia)
     # Laudos de procedência ilustrativos para o que está à venda (provedor de demonstração)
     if procedencia.provedor_ativo() == "demonstracao":
         for v in veiculos:

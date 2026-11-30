@@ -15,9 +15,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import assistente_busca as busca
-from app import assistente_datas, schemas, servicos
+from app import assistente_datas, cobranca, schemas, servicos
 from app.assistente import Interpretacao, _lista, _moeda, _percentual, interpretar
-from app.models import Cliente, FormaPagamento, Situacao, Usuario, Veiculo
+from app.models import Cliente, FormaPagamento, Situacao, StatusCobranca, Usuario, Veiculo
 from app.permissoes import P, pode
 from app.tempo import hoje
 
@@ -441,6 +441,22 @@ def conversar_venda(
                     f"\nComissão de {venda.vendedor.nome}: {_moeda(venda.comissao.valor)} "
                     "(pendente)."
                 )
+            if venda.forma == FormaPagamento.parcelado_loja:
+                # Venda gravada; o carnê no Asaas vem depois (falha não desfaz a venda).
+                carne = cobranca.criar_carne(db, venda.id, usuario=usuario)
+                situacao = carne.status if carne is not None else None
+                if situacao == StatusCobranca.criada:
+                    frase += "\nCarnê criado no Asaas."
+                elif situacao == StatusCobranca.pendente_dados:
+                    frase += (
+                        "\nO carnê ainda não foi criado no Asaas: falta o CPF/CNPJ do "
+                        "comprador. Complete na página do veículo, em Parcelas."
+                    )
+                else:
+                    frase += (
+                        "\nNão consegui criar o carnê no Asaas agora. A venda está gravada; "
+                        "tente de novo na página do veículo, em Parcelas."
+                    )
             paragrafos.append(frase + "\nEla já aparece em Vendas e no painel.")
             return responder(None)
         if _faltando():

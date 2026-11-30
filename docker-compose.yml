@@ -45,6 +45,11 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       IA_MODELO: ${IA_MODELO:-}
+      ASAAS_URL: ${ASAAS_URL:-https://api-sandbox.asaas.com/v3}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
+      ASAAS_AVISOS_DO_ASAAS: ${ASAAS_AVISOS_DO_ASAAS:-false}
+      COBRANCA_CANAL: ${COBRANCA_CANAL:-registro}
       UPLOADS_DIR: /dados/uploads
       DONO_NOME: ${DONO_NOME:-}
       DONO_EMAIL: ${DONO_EMAIL:-}
@@ -56,6 +61,26 @@ services:
       interval: 10s
       timeout: 3s
       retries: 6
+
+  # Agendador da cobrança: régua, conciliação com o Asaas e carnês que ficaram por criar.
+  # Pode haver mais de uma cópia: a trava no banco impede disparo em dobro.
+  tarefas:
+    build: ./apps/api
+    restart: unless-stopped
+    command: ["python", "-m", "app.tarefas"]
+    depends_on:
+      api:
+        condition: service_healthy # a API aplica as migrações ao subir
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rcmotos}:${POSTGRES_PASSWORD:-rcmotos}@db:5432/${POSTGRES_DB:-rcmotos}
+      AMBIENTE: ${AMBIENTE:-desenvolvimento}
+      SEGREDO_JWT: ${SEGREDO_JWT:-}
+      ASAAS_URL: ${ASAAS_URL:-https://api-sandbox.asaas.com/v3}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_AVISOS_DO_ASAAS: ${ASAAS_AVISOS_DO_ASAAS:-false}
+      COBRANCA_CANAL: ${COBRANCA_CANAL:-registro}
+      TAREFAS_INTERVALO_MINUTOS: ${TAREFAS_INTERVALO_MINUTOS:-15}
+      CONCILIACAO_INTERVALO_MINUTOS: ${CONCILIACAO_INTERVALO_MINUTOS:-60}
 
   web:
     build: ./apps/web

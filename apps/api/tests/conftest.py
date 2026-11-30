@@ -18,6 +18,11 @@ os.environ["IA_PROVEDOR"] = "groq"
 os.environ["GROQ_API_KEY"] = ""
 os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["IA_MODELO"] = ""
+# Nem o Asaas: sem chave (test_cobranca.py injeta um Asaas falso com httpx.MockTransport).
+os.environ["ASAAS_URL"] = "https://api-sandbox.asaas.com/v3"
+os.environ["ASAAS_API_KEY"] = ""
+os.environ["ASAAS_WEBHOOK_TOKEN"] = "token-do-webhook-de-teste"
+os.environ["COBRANCA_CANAL"] = "registro"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -257,6 +257,13 @@ class Cliente(Base):
     telefone: Mapped[str | None] = mapped_column(String(20))  # só dígitos, com DDD
     email: Mapped[str | None] = mapped_column(String(255))
     endereco: Mapped[str | None] = mapped_column(String(255))
+    # Cadastro do mesmo cliente no Asaas (reaproveitado nas próximas vendas parceladas).
+    asaas_id: Mapped[str | None] = mapped_column(String(40))
+    # Pediu para não receber cobrança automática (WhatsApp/ligação). A dívida continua;
+    # só a equipe fala com ele. Pausa a régua de todas as vendas dele.
+    cobranca_optout: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -317,6 +324,7 @@ class Venda(Base):
     cliente: Mapped[Cliente] = relationship()
     vendedor: Mapped[Usuario] = relationship(foreign_keys=[vendedor_id])
     comissao: Mapped["Comissao | None"] = relationship(back_populates="venda", uselist=False)
+    cobranca: Mapped["Cobranca | None"] = relationship(back_populates="venda", uselist=False)
 
 
 class Comissao(Base):
@@ -367,6 +375,18 @@ class Configuracao(Base):
     imposto_margem_aliquota: Mapped[Decimal] = mapped_column(
         Percentual, default=Decimal("0"), server_default=text("0")
     )
+    # Régua de cobrança: só dispara nestes dias da semana (0 = segunda … 6 = domingo), fora
+    # dos feriados e dentro do horário (hora cheia, fuso da loja; fim exclusivo).
+    cobranca_dias_semana: Mapped[list[int]] = mapped_column(
+        JSONB, default=lambda: [0, 1, 2, 3, 4], server_default=text("'[0, 1, 2, 3, 4]'::jsonb")
+    )
+    cobranca_hora_inicio: Mapped[int] = mapped_column(Integer, default=9, server_default=text("9"))
+    cobranca_hora_fim: Mapped[int] = mapped_column(Integer, default=18, server_default=text("18"))
+    cobranca_feriados: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )  # "AAAA-MM-DD"
+    # As etapas padrão da régua já foram criadas (se o dono apagar todas, não voltam sozinhas).
+    regua_criada: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -418,6 +438,202 @@ class ContagemSite(Base):
     cliques_cartao: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     cliques_pagina: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     cliques_proposta: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+
+
+# ---------- Cobrança (venda parcelada na loja) ----------
+
+
+class StatusCobranca(enum.StrEnum):
+    """Situação do carnê da venda no Asaas."""
+
+    aguardando = "aguardando"  # gravado aqui; o carnê ainda vai ser criado no Asaas
+    pendente_dados = "pendente_dados"  # falta o CPF/CNPJ do comprador
+    erro = "erro"  # o Asaas recusou ou não respondeu: dá para tentar de novo
+    criada = "criada"  # carnê criado no Asaas (ou ilustrativo, no seed --demo)
+    cancelada = "cancelada"  # venda cancelada
+
+
+class SituacaoParcela(enum.StrEnum):
+    aberta = "aberta"  # a vencer
+    vencida = "vencida"
+    paga = "paga"  # recebida ou confirmada no Asaas
+    estornada = "estornada"
+    cancelada = "cancelada"  # removida no Asaas ou venda cancelada
+
+
+PARCELA_EM_ABERTO = (SituacaoParcela.aberta, SituacaoParcela.vencida)
+
+
+class AcaoEtapa(enum.StrEnum):
+    mensagem = "mensagem"  # lembrete/cobrança ao cliente pelo canal (WhatsApp, quando ligado)
+    ligacao = "ligacao"  # marca "ligação pendente" (a ligação automática vem depois)
+    alerta_interno = "alerta_interno"  # aviso para a equipe, nada vai ao cliente
+
+
+class Cobranca(Base):
+    """O carnê de uma venda parcelada na loja: um por venda."""
+
+    __tablename__ = "cobrancas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id"), unique=True)
+    status: Mapped[StatusCobranca] = mapped_column(
+        _enum(StatusCobranca), default=StatusCobranca.aguardando
+    )
+    # Vai como externalReference de cada cobrança no Asaas. Aleatória por carnê: repetir a
+    # criação encontra o que já existe (idempotência) e um banco zerado não confunde com
+    # cobranças antigas da mesma conta.
+    referencia: Mapped[str] = mapped_column(String(40), unique=True)
+    # Dados de demonstração (seed --demo): nunca vai ao Asaas.
+    ilustrativa: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    asaas_cliente_id: Mapped[str | None] = mapped_column(String(40))
+    asaas_parcelamento_id: Mapped[str | None] = mapped_column(String(60))
+    tentativas: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    tentou_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_erro: Mapped[str | None] = mapped_column(String(500))
+    # Pausa manual da régua da venda toda (ex.: alguém da equipe assumiu a conversa).
+    regua_pausada: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    regua_pausada_motivo: Mapped[str | None] = mapped_column(String(200))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    venda: Mapped[Venda] = relationship(back_populates="cobranca")
+    parcelas: Mapped[list["Parcela"]] = relationship(
+        back_populates="cobranca", cascade="all, delete-orphan", order_by="Parcela.numero"
+    )
+
+
+class Parcela(Base):
+    __tablename__ = "parcelas"
+    __table_args__ = (
+        Index("uq_parcelas_numero", "cobranca_id", "numero", unique=True),
+        Index("ix_parcelas_vencimento", "vencimento"),
+        Index(
+            "uq_parcelas_asaas_id",
+            "asaas_id",
+            unique=True,
+            postgresql_where=text("asaas_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cobranca_id: Mapped[int] = mapped_column(ForeignKey("cobrancas.id", ondelete="CASCADE"))
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id"), index=True)
+    numero: Mapped[int] = mapped_column(Integer)
+    vencimento: Mapped[date] = mapped_column(Date)
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    situacao: Mapped[SituacaoParcela] = mapped_column(
+        _enum(SituacaoParcela), default=SituacaoParcela.aberta
+    )
+    # Espelho do Asaas (a fonte da verdade sobre o que foi pago)
+    asaas_id: Mapped[str | None] = mapped_column(String(40))
+    asaas_status: Mapped[str | None] = mapped_column(String(40))
+    valor_pago: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    pago_em: Mapped[date | None] = mapped_column(Date)
+    link_fatura: Mapped[str | None] = mapped_column(String(300))
+    link_boleto: Mapped[str | None] = mapped_column(String(300))
+    linha_digitavel: Mapped[str | None] = mapped_column(String(80))
+    pix_copia_cola: Mapped[str | None] = mapped_column(Text)
+    pix_atualizado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Pausas da régua desta parcela
+    promessa_ate: Mapped[date | None] = mapped_column(Date)
+    promessa_obs: Mapped[str | None] = mapped_column(String(300))
+    contestada: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    contestacao_motivo: Mapped[str | None] = mapped_column(String(300))
+    # Etapa "ligação" da régua chegou: a ligação automática (voz) vem numa próxima etapa.
+    ligacao_pendente: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    cobranca: Mapped[Cobranca] = relationship(back_populates="parcelas")
+    venda: Mapped[Venda] = relationship()
+
+    @property
+    def em_aberto(self) -> bool:
+        return self.situacao in PARCELA_EM_ABERTO
+
+
+class EtapaRegua(Base):
+    """Uma etapa da régua de cobrança, editável pelo dono: D−3 lembrete, D0, D+2…"""
+
+    __tablename__ = "regua_etapas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dias: Mapped[int] = mapped_column(Integer, unique=True)  # em relação ao vencimento
+    nome: Mapped[str] = mapped_column(String(60))
+    acao: Mapped[AcaoEtapa] = mapped_column(_enum(AcaoEtapa))
+    texto: Mapped[str] = mapped_column(Text)  # com variáveis: {nome}, {valor}, {pix}…
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class DisparoRegua(Base):
+    """Cada etapa disparada para uma parcela. A chave única (parcela, etapa) garante no banco
+    que a mesma etapa nunca dispara duas vezes para a mesma parcela."""
+
+    __tablename__ = "regua_disparos"
+    __table_args__ = (Index("uq_regua_disparos", "parcela_id", "etapa_id", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    parcela_id: Mapped[int] = mapped_column(ForeignKey("parcelas.id", ondelete="CASCADE"))
+    # Etapa com disparo não é apagada (é desativada): o histórico continua apontando para ela.
+    etapa_id: Mapped[int] = mapped_column(ForeignKey("regua_etapas.id"), index=True)
+    dia: Mapped[date] = mapped_column(Date)  # o "hoje" da régua (pode ser simulado)
+    acao: Mapped[AcaoEtapa] = mapped_column(_enum(AcaoEtapa))
+    canal: Mapped[str] = mapped_column(String(20))
+    # registrado | enviado | falhou | sem_telefone | ligacao_pendente | alerta
+    status: Mapped[str] = mapped_column(String(20))
+    texto: Mapped[str] = mapped_column(Text)
+    detalhe: Mapped[str | None] = mapped_column(String(300))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    parcela: Mapped[Parcela] = relationship()
+    etapa: Mapped[EtapaRegua] = relationship()
+
+
+class EventoCobranca(Base):
+    """Tudo o que acontece na cobrança, desde a criação: quem, quando, o quê. Só inserção.
+
+    `asaas_evento_id` (id do evento do webhook) é único: o mesmo evento entregue de novo
+    pelo Asaas é reconhecido e ignorado.
+    """
+
+    __tablename__ = "eventos_cobranca"
+    __table_args__ = (
+        Index("ix_eventos_cobranca_venda", "venda_id", "criado_em"),
+        Index("ix_eventos_cobranca_criado_em", "criado_em"),
+        Index(
+            "uq_eventos_cobranca_asaas",
+            "asaas_evento_id",
+            unique=True,
+            postgresql_where=text("asaas_evento_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    tipo: Mapped[str] = mapped_column(String(40))
+    # sistema | asaas (webhook) | conciliacao | regua | equipe
+    origem: Mapped[str] = mapped_column(String(20))
+    venda_id: Mapped[int | None] = mapped_column(ForeignKey("vendas.id"))
+    parcela_id: Mapped[int | None] = mapped_column(ForeignKey("parcelas.id", ondelete="SET NULL"))
+    cliente_id: Mapped[int | None] = mapped_column(ForeignKey("clientes.id"))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_nome: Mapped[str | None] = mapped_column(String(120))
+    resumo: Mapped[str] = mapped_column(String(500))
+    dados: Mapped[dict | None] = mapped_column(JSONB)
+    asaas_evento_id: Mapped[str | None] = mapped_column(String(150))
 
 
 class AuditLog(Base):

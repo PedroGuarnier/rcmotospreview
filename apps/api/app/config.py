@@ -51,6 +51,27 @@ class Config(BaseSettings):
     anthropic_api_key: str = ""
     ia_modelo: str = ""  # vazio = o padrão do provedor (app/ia/provedores.py)
 
+    # Asaas (cobrança das vendas parceladas na loja). Conta no nome da loja. Sem a chave, as
+    # vendas parceladas são gravadas e o carnê fica "erro: Asaas não configurado" até ligar.
+    asaas_url: str = "https://api-sandbox.asaas.com/v3"  # produção: https://api.asaas.com/v3
+    asaas_api_key: str = ""
+    # Token que o Asaas manda no cabeçalho asaas-access-token de cada webhook (definido ao
+    # cadastrar o webhook no Asaas). Vazio = webhook recusado.
+    asaas_webhook_token: str = ""
+    # false = o Asaas não manda e-mail/SMS próprios ao cliente (quem avisa é a régua daqui).
+    asaas_avisos_do_asaas: bool = False
+
+    # Régua de cobrança: por onde as mensagens saem. "registro" = só grava o que seria enviado
+    # (o WhatsApp oficial entra aqui quando a Meta aprovar).
+    cobranca_canal: Literal["registro"] = "registro"
+    # Agendador (python -m app.tarefas): de quanto em quanto tempo roda a régua e a conciliação.
+    tarefas_intervalo_minutos: int = 15
+    conciliacao_intervalo_minutos: int = 60
+
+    @property
+    def asaas_sandbox(self) -> bool:
+        return "sandbox" in self.asaas_url
+
     @field_validator("ia_provedor", mode="before")
     @classmethod
     def _provedor_vazio_usa_padrao(cls, valor: str | None) -> str:

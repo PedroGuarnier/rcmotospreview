@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Exigir } from "@/components/Sessao";
+import { ConfigRegua } from "@/components/cobranca/ConfigRegua";
 import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
@@ -15,7 +16,14 @@ function Conteudo() {
   const { data, error, mutate } = useSWR<Configuracao>("/configuracoes", buscar);
   if (error) return <Aviso>{mensagemDe(error)}</Aviso>;
   if (!data) return <Carregando />;
-  return <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />;
+  return (
+    <>
+      <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />
+      <div className="mt-4 max-w-3xl">
+        <ConfigRegua />
+      </div>
+    </>
+  );
 }
 
 function Imposto({ atual, aoSalvar }: { atual: string; aoSalvar: (nova: Configuracao) => void }) {

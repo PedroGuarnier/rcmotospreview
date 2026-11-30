@@ -1,0 +1,149 @@
+"""Agendador da cobrança: roda a régua e a conciliação com o Asaas de tempos em tempos.
+
+    python -m app.tarefas                       # laço (serviço "tarefas" do docker-compose)
+    python -m app.tarefas --uma-vez             # um ciclo e sai
+    python -m app.tarefas --simular-ate 2026-12-31 [--desde 2026-11-30] [--gravar]
+
+Cada ciclo: tenta de novo os carnês que ficaram por criar no Asaas, concilia (no intervalo
+de CONCILIACAO_INTERVALO_MINUTOS) e roda a régua do dia (só no horário comercial
+configurado). Duas cópias rodando ao mesmo tempo não disparam nada em dobro: o ciclo pega
+uma trava no Postgres e, além disso, cada disparo tem chave única no banco.
+
+--simular-ate roda a régua dia a dia com datas simuladas e mostra o que seria enviado, sem
+gravar nada (com --gravar, grava como se os dias tivessem passado). Recusado em produção.
+"""
+
+import argparse
+import sys
+import time
+from datetime import date
+
+from app import audit, cobranca, regua
+from app.config import obter_config
+from app.db import SessionLocal
+from app.tempo import agora, hoje
+
+DIAS = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+ROTULO_STATUS = {
+    "registrado": "registrada",
+    "enviado": "enviada",
+    "falhou": "FALHOU",
+    "sem_telefone": "sem telefone",
+    "ligacao_pendente": "ligação pendente",
+    "alerta": "alerta interno",
+    "simulado": "seria enviada",
+    "pausada": "pausada",
+}
+
+
+def _log(texto: str) -> None:
+    print(f"[{agora():%d/%m/%Y %H:%M}] {texto}", flush=True)
+
+
+def ciclo(conciliar_agora: bool) -> dict:
+    """Um ciclo do agendador. Devolve o que fez (para log e testes)."""
+    with regua.trava() as obtida:
+        if not obtida:
+            return {"pulado": "outra execução em andamento"}
+        with SessionLocal() as db:
+            feito: dict = {"carnes": cobranca.criar_carnes_pendentes(db)}
+            if conciliar_agora:
+                feito["conciliacao"] = cobranca.conciliar(db)
+            feito["regua"] = regua.rodar_regua(db, hoje(), momento=agora())
+            return feito
+
+
+def laco() -> None:
+    cfg = obter_config()
+    intervalo = max(cfg.tarefas_intervalo_minutos, 1) * 60
+    conciliacao = max(cfg.conciliacao_intervalo_minutos, 1) * 60
+    ultima_conciliacao = 0.0
+    _log(
+        f"Agendador da cobrança: a cada {intervalo // 60} min "
+        f"(conciliação a cada {conciliacao // 60} min)."
+    )
+    while True:
+        inicio = time.monotonic()
+        conciliar_agora = inicio - ultima_conciliacao >= conciliacao
+        try:
+            feito = ciclo(conciliar_agora)
+        except Exception as exc:  # o laço não pode morrer por uma falha passageira
+            _log(f"Erro no ciclo: {type(exc).__name__}: {exc}")
+        else:
+            if "pulado" in feito:
+                _log(f"Ciclo pulado: {feito['pulado']}.")
+            else:
+                if conciliar_agora:
+                    ultima_conciliacao = inicio
+                    c = feito["conciliacao"]
+                    _log(
+                        f"Conciliação: {c['carnes']} carnês conferidos, "
+                        f"{c['corrigidas']} parcelas corrigidas."
+                    )
+                    for erro in c["erros"]:
+                        _log(f"  erro: {erro}")
+                if feito["carnes"]:
+                    _log(f"Carnês tentados de novo no Asaas: {feito['carnes']}.")
+                if feito["regua"]:
+                    _log(f"Régua: {len(feito['regua'])} disparos.")
+        time.sleep(max(intervalo - (time.monotonic() - inicio), 5))
+
+
+def imprimir_simulacao(disparos: list[regua.Disparo]) -> None:
+    if not disparos:
+        print("Nada a disparar no período.")
+        return
+    dia_atual = None
+    for d in disparos:
+        if d.dia != dia_atual:
+            dia_atual = d.dia
+            print(f"\n=== {d.dia:%d/%m/%Y} ({DIAS[d.dia.weekday()]})")
+        print(
+            f"- Venda nº {d.venda_id}, parcela {d.parcela} — {d.cliente} — "
+            f"{d.etapa} (D{d.etapa_dias:+d}): {ROTULO_STATUS.get(d.status, d.status)}"
+            + (f" [{d.detalhe}]" if d.detalhe else "")
+        )
+        if d.texto:
+            for linha in d.texto.splitlines():
+                print(f"    | {linha}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="python -m app.tarefas", description=__doc__.split("\n")[0]
+    )
+    parser.add_argument("--uma-vez", action="store_true", help="roda um ciclo e sai")
+    parser.add_argument("--simular-ate", type=date.fromisoformat, metavar="AAAA-MM-DD")
+    parser.add_argument("--desde", type=date.fromisoformat, metavar="AAAA-MM-DD")
+    parser.add_argument("--gravar", action="store_true", help="na simulação, grava os disparos")
+    args = parser.parse_args(argv)
+    audit.instalar(SessionLocal)
+
+    if args.simular_ate:
+        if obter_config().producao:
+            sys.exit("Simulação de datas não roda em produção.")
+        desde = args.desde or hoje()
+        with SessionLocal() as db:
+            try:
+                disparos = regua.simular(db, desde, args.simular_ate, gravar=args.gravar)
+            except ValueError as exc:
+                sys.exit(str(exc))
+        print(
+            f"Régua de {desde:%d/%m/%Y} a {args.simular_ate:%d/%m/%Y}"
+            + (
+                " (GRAVADO no banco)"
+                if args.gravar
+                else " (simulação: nada foi gravado nem enviado)"
+            )
+        )
+        imprimir_simulacao(disparos)
+        return
+    if args.uma_vez:
+        feito = ciclo(conciliar_agora=True)
+        print(feito if "pulado" in feito else {**feito, "regua": len(feito["regua"])})
+        return
+    laco()
+
+
+if __name__ == "__main__":
+    main()

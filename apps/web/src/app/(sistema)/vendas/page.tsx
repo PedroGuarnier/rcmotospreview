@@ -8,6 +8,7 @@ import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, SeletorMes, T
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   FORMA,
+  STATUS_COBRANCA,
   cpfCnpj,
   data,
   mesAtual,
@@ -38,7 +39,8 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
   function cancelar(e: React.FormEvent) {
     e.preventDefault();
     executar(async () => {
-      await api(`/vendas/${venda.id}/cancelar`, { corpo: { motivo } });
+      const cancelada = await api<Venda>(`/vendas/${venda.id}/cancelar`, { corpo: { motivo } });
+      if (cancelada.aviso) alert(cancelada.aviso);
       aoMudar();
       aoFechar();
     });
@@ -66,6 +68,15 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
         {venda.numero_parcelas && (
           <Linha rotulo="Parcelas">
             {venda.numero_parcelas}× {moeda(venda.valor_parcela)} · 1º venc. {data(venda.primeiro_vencimento)}
+          </Linha>
+        )}
+        {venda.cobranca && (
+          <Linha rotulo="Carnê">
+            <Link href={`/estoque/${venda.veiculo.id}#parcelas`} className="text-azul hover:underline">
+              {venda.cobranca.ilustrativa ? "Ilustrativo" : STATUS_COBRANCA[venda.cobranca.status]} ·{" "}
+              {venda.cobranca.pagas}/{venda.cobranca.parcelas} pagas
+              {venda.cobranca.em_atraso > 0 && ` · ${venda.cobranca.em_atraso} em atraso`}
+            </Link>
           </Linha>
         )}
         {venda.lucro !== null && (

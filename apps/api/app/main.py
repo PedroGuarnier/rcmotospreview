@@ -12,6 +12,7 @@ from app.rotas import (
     assistente,
     auth,
     clientes,
+    cobranca,
     comissoes,
     configuracoes,
     historico,
@@ -22,6 +23,7 @@ from app.rotas import (
     usuarios,
     veiculos,
     vendas,
+    webhooks,
 )
 
 cfg = obter_config()
@@ -49,6 +51,8 @@ for modulo in (
     procura,
     configuracoes,
     assistente,
+    cobranca,
+    webhooks,
     publico,
 ):
     app.include_router(modulo.router)
