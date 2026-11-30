@@ -30,6 +30,21 @@ página inicial de `apps/web`.
 
 A página inicial (`/`) é o site da loja; o sistema da equipe fica em `/login`.
 
+**Dois endereços, um servidor.** Com `SITE_URL` (ex. `https://rcmotos.com.br`) e `SISTEMA_URL`
+(ex. `https://sistema.rcmotos.com.br`) preenchidas, o mesmo app separa os dois pelo endereço
+(`apps/web/src/proxy.ts`): no site, rotas do sistema redirecionam (307) para o `SISTEMA_URL`; no
+sistema, `/` abre `/inicio` (página inicial do perfil, ou login) e páginas do site voltam para o
+`SITE_URL`; `www.` vai para o site (308). O sistema nunca é indexado (`noindex` e robots
+`Disallow: /`), e o cookie de sessão vale só no endereço do sistema. Sem `SISTEMA_URL`, tudo fica
+num endereço só (modo de desenvolvimento). No registro.br, `@`, `www` e `sistema` apontam para o
+mesmo servidor; o proxy reverso precisa repassar o `Host` original (`X-Forwarded-Host` é
+ignorado). Trocar os endereços só exige reiniciar, sem novo build.
+
+**App no celular.** No endereço do sistema, "Adicionar à tela inicial" instala o sistema com o
+ícone da RC Motos, em tela cheia (manifesto em `/sistema.webmanifest`, ícones em
+`public/icones/`, gerados por `apps/web/scripts/gerar-icones.py`; com um logo em alta resolução,
+rode o script de novo).
+
 O site é a vitrine da loja: os produtos vêm primeiro, a procedência é um apoio.
 
 - **Primeira dobra**: os veículos que chegaram por último já aparecem ao lado do título, com
@@ -315,5 +330,6 @@ Docker (`.env` na raiz): veja [`.env.example`](.env.example).
 |---|---|---|
 | `API_URL` | endereço interno da API | `http://localhost:8000` |
 | `SITE_URL` | endereço público do site (SEO) | vazio |
+| `SISTEMA_URL` | endereço do sistema da equipe; vazio = sistema em `/login` no mesmo endereço do site | vazio |
 | `LOJA_WHATSAPP`, `LOJA_CIDADE`, `LOJA_ENDERECO`, `LOJA_HORARIO`, `LOJA_INSTAGRAM` | dados da loja mostrados no site | vazios |
 | `LOJA_CNPJ`, `LOJA_RAZAO_SOCIAL` | rodapé do site (CNPJ inválido não aparece) | vazios |
