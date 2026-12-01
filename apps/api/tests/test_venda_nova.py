@@ -139,8 +139,9 @@ def test_partes_precisam_somar_o_valor(dono):
     venda = r.json()
     assert venda["forma"] == "a_vista" and venda["entrada"] is None
     assert [p["descricao"] for p in venda["pagamentos"]] == [
-        "Entrada (Pix): R$ 4.900,00",
-        "Entrada (cartão de crédito): R$ 10.000,00",
+        # venda à vista: o recebimento não sai como "entrada" (daria a entender um saldo)
+        "À vista (Pix): R$ 4.900,00",
+        "À vista (cartão de crédito): R$ 10.000,00",
     ]
     assert venda["preco_anunciado"] == "14900.00"
     assert all(p["recebido_em"] == hoje().isoformat() for p in venda["pagamentos"])
@@ -300,6 +301,25 @@ def test_cancelar_venda_tira_a_troca_intacta_e_bloqueia_a_alterada(dono, db):
     assert db.get(Veiculo, biz_id) is not None
 
 
+def test_cancelar_venda_bloqueia_troca_com_qualquer_edicao(dono, db):
+    """QA: a troca com só as observações editadas (ou um laudo consultado depois) também conta
+    como alterada: o cancelamento não pode apagar o que a equipe já anotou."""
+    a = novo_veiculo(dono)
+    partes = [
+        {"tipo": "troca", "valor": "8000", "troca": BIZ},
+        {"tipo": "entrada", "valor": "6900"},
+    ]
+    venda = vender(dono, a["id"], partes).json()
+    biz_id = venda["pagamentos"][0]["veiculo_troca_id"]
+    r = dono.patch(f"/veiculos/{biz_id}", json={"observacoes": "Revisar o freio traseiro"})
+    assert r.status_code == 200
+    r = dono.post(f"/vendas/{venda['id']}/cancelar", json={"motivo": "Desistiu"})
+    assert r.status_code == 409 and "teve os dados alterados" in r.json()["detail"]
+    db.expire_all()
+    assert db.get(Veiculo, biz_id) is not None
+    assert db.get(Venda, venda["id"]).status == StatusVenda.ativa
+
+
 # ---------- financiamento e gravame
 
 
@@ -401,6 +421,25 @@ def test_parcelado_vencimento_fora_do_prazo(dono):
         assert r.status_code == 422, dias
 
 
+def test_parcelado_vencimento_no_passado_bloqueia(dono, asaas_falso):
+    """QA: venda lançada com data antiga. O padrão (venda + 30 dias) já passou e o Asaas não cria
+    carnê com vencimento no passado: a venda é recusada antes de gravar, com a data a corrigir."""
+    v = novo_veiculo(dono)
+    partes = [
+        {"tipo": "entrada", "valor": "4900"},
+        {"tipo": "parcelado_loja", "valor": "10000", "numero_parcelas": 3},
+    ]
+    antiga = (hoje() - timedelta(days=45)).isoformat()
+    r = vender(dono, v["id"], partes, data_venda=antiga)
+    assert r.status_code == 422 and "já passou" in r.json()["detail"]
+    assert dono.get(f"/veiculos/{v['id']}").json()["situacao"] == "a_venda"
+    assert not asaas_falso.parcelamentos
+    # com o 1º vencimento a partir de hoje, vale
+    partes[1]["primeiro_vencimento"] = (hoje() + timedelta(days=5)).isoformat()
+    r = vender(dono, v["id"], partes, data_venda=antiga)
+    assert r.status_code == 201, r.text
+
+
 # ---------- comprador: endereço e cadastro existente
 
 
@@ -432,6 +471,47 @@ def test_endereco_do_comprador_e_completar_cliente_existente(dono, db):
     assert r.status_code == 201
     cliente = db.get(Cliente, antigo.json()["id"])
     assert cliente.cpf_cnpj == gerar_cpf(777) and cliente.telefone == "86988887777"
+
+
+def test_notificacao_extrajudicial_usa_o_endereco_em_campos(dono):
+    """O endereço do comprador cadastrado na venda (em campos) preenche a notificação
+    extrajudicial da linha do veículo, que antes saía com "[preencher]"."""
+    v = novo_veiculo(dono)
+    venda = vender(dono, v["id"], [{"tipo": "entrada", "valor": "14900"}]).json()
+    n = dono.get(f"/linha/vendas/{venda['id']}/notificacao").json()
+    assert n["valores"]["endereco_comprador"] == (
+        "Rua das Flores, 120, casa 2 — Centro, Teresina/PI — CEP 64000-100"
+    )
+
+
+def test_previa_avisa_cpf_de_outro_cliente(dono):
+    """QA: o resumo mostrava o nome digitado, mas a venda ia para o cadastro que já tinha o
+    CPF. Agora o resumo mostra esse cliente e avisa; completar com CPF alheio dá 409 já na
+    prévia (antes, só ao confirmar)."""
+    antiga = dono.post("/clientes", json={"nome": "Maria Já Cadastrada", "cpf_cnpj": CPF})
+    assert antiga.status_code == 201
+    v = novo_veiculo(dono)
+    corpo = {
+        "veiculo_id": v["id"],
+        "cliente_novo": {"nome": "Outro Nome", "cpf_cnpj": CPF},
+        "valor": "14900",
+        "pagamentos": [{"tipo": "entrada", "valor": "14900"}],
+    }
+    previa = dono.post("/vendas/previa", json=corpo).json()
+    assert previa["comprador"] == "Maria Já Cadastrada"
+    assert any("já é do cliente Maria Já Cadastrada" in a for a in previa["avisos"])
+
+    sem_cpf = dono.post("/clientes", json={"nome": "Sem CPF"}).json()
+    corpo = {
+        "veiculo_id": v["id"],
+        "cliente_id": sem_cpf["id"],
+        "cliente_completar": {"cpf_cnpj": CPF},
+        "valor": "14900",
+        "pagamentos": [{"tipo": "entrada", "valor": "14900"}],
+    }
+    r = dono.post("/vendas/previa", json=corpo)
+    assert r.status_code == 409 and "Maria Já Cadastrada" in r.json()["detail"]
+    assert dono.post("/vendas", json=corpo).status_code == 409
 
 
 # ---------- permissões da configuração e dos documentos
@@ -547,6 +627,18 @@ def test_documentos_preenchidos(dono, asaas_falso):
 
     garantia = dono.get(f"/vendas/{venda['id']}/documentos/garantia").json()["valores"]
     assert garantia["garantia_ate"] == (hoje() + timedelta(days=90)).strftime("%d/%m/%Y")
+
+
+def test_contrato_a_vista_nao_fala_em_entrada(dono):
+    """QA: venda à vista (só recebimentos no ato): o contrato e o recibo dizem "À vista", não
+    "Entrada" (que daria a entender um saldo a pagar)."""
+    v = novo_veiculo(dono)
+    venda = vender(dono, v["id"], [{"tipo": "entrada", "valor": "14900", "meio": "pix"}]).json()
+    contrato = dono.get(f"/vendas/{venda['id']}/documentos/contrato").json()["valores"]
+    assert contrato["forma_pagamento"] == "À vista (Pix): R$ 14.900,00"
+    recibo = dono.get(f"/vendas/{venda['id']}/documentos/recibo").json()["valores"]
+    assert recibo["forma_recibo"] == "À vista (Pix): R$ 14.900,00"
+    assert recibo["valor_recibo"] == "R$ 14.900,00"
 
 
 def test_modelo_editado_pelo_dono(dono):

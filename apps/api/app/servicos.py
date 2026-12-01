@@ -191,12 +191,23 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
     calculada, lucro/imposto/comissão (filtrados pelo perfil) e o que vai acontecer."""
 
     veiculo, vendedor, data_venda, plano = _conferir_venda(db, dados, usuario, travar=False)
+    existente: Cliente | None = None  # cliente novo com o CPF de um cadastro que já existe
     if dados.cliente_id is not None:
         cliente = db.get(Cliente, dados.cliente_id)
         if cliente is None:
             raise erro(status.HTTP_404_NOT_FOUND, "Cliente não encontrado.")
         completar = dados.cliente_completar
         cpf = cliente.cpf_cnpj or (completar.cpf_cnpj if completar else None)
+        if completar is not None and completar.cpf_cnpj and not cliente.cpf_cnpj:
+            outro = db.scalar(
+                select(Cliente).where(
+                    Cliente.cpf_cnpj == completar.cpf_cnpj, Cliente.id != cliente.id
+                )
+            )
+            if outro is not None:  # a gravação recusa; o resumo avisa antes
+                raise erro(
+                    status.HTTP_409_CONFLICT, f"Este CPF/CNPJ já está cadastrado: {outro.nome}."
+                )
         tem_endereco = bool(
             cliente.endereco_completo or (completar and (completar.logradouro or completar.cep))
         )
@@ -206,6 +217,16 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
         novo = dados.cliente_novo
         cpf, nome = novo.cpf_cnpj, novo.nome
         tem_endereco = bool(novo.logradouro or novo.cep or novo.endereco)
+        # Mesmo CPF de um cliente cadastrado: a gravação usa o cadastro dele (completa o que
+        # faltava). O resumo mostra esse nome e avisa, para não sair contrato no nome errado.
+        existente = (
+            db.scalar(select(Cliente).where(Cliente.cpf_cnpj == novo.cpf_cnpj))
+            if novo.cpf_cnpj
+            else None
+        )
+        if existente is not None:
+            nome = existente.nome
+            tem_endereco = tem_endereco or bool(existente.endereco_completo)
     if plano.parcelado is not None and not cpf:
         raise erro(422, _SEM_CPF_NO_PARCELADO)
 
@@ -245,6 +266,11 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
     vai.append("Documentos para imprimir: contrato, recibo e termo de garantia.")
 
     avisos: list[str] = []
+    if existente is not None:
+        avisos.append(
+            f"Este CPF/CNPJ já é do cliente {existente.nome}: a venda vai para o cadastro dele "
+            "(o que faltava nele é completado)."
+        )
     if not cpf:
         avisos.append("Comprador sem CPF/CNPJ: o contrato sai com o documento em branco.")
     if not tem_endereco:
@@ -268,7 +294,9 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
             schemas.PagamentoPrevia(
                 tipo=p.tipo,
                 valor=p.valor,
-                descricao=venda_pagamentos.descrever(p),
+                descricao=venda_pagamentos.descrever(
+                    p, a_vista=venda_pagamentos.so_no_ato(plano.partes)
+                ),
                 numero_parcelas=p.numero_parcelas,
                 valor_parcela=p.valor_parcela,
                 total_parcelado=(p.valor_parcela * p.numero_parcelas)

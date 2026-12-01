@@ -16,10 +16,10 @@ import useSWR from "swr";
 import { useEu, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Etiqueta, Selecao, Titulo, useAcao } from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
-import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, telefone } from "@/lib/formato";
+import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, somarDias, telefone } from "@/lib/formato";
 import type { Cliente, ConfigVenda, PessoaRef, TipoPagamento, VeiculoDetalhe, Venda } from "@/lib/tipos";
 import { TIPO_PAGAMENTO, centavos, documentoValido, paraCampo } from "@/lib/venda";
-import { DadosDoCliente, EscolherComprador, erroDocumento } from "./Comprador";
+import { DadosDoCliente, EscolherComprador, erroDocumento, erroEmail } from "./Comprador";
 import { DocumentosDaVenda, PartesDaVenda } from "./Documentos";
 import { EditorParte, Saldo } from "./Pagamento";
 import { CLIENTE_VAZIO, type DadosCliente, type Parte, corpoDaVenda, novaParte, parcelaDe, somaPartes } from "./estado";
@@ -116,12 +116,24 @@ function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
   );
 }
 
-/** Rodapé com os botões da etapa: fica preso no fim da tela, acima da barra do celular. */
-function Rodape({ children }: { children: React.ReactNode }) {
+/**
+ * Rodapé com os botões da etapa: fica preso no fim da tela, acima da barra do celular. O erro da
+ * API e o motivo de o botão estar desativado ficam AQUI, junto do botão: em formulário longo,
+ * um aviso no fim da página ficava fora da tela e o toque parecia não fazer nada.
+ */
+function Rodape({ children, erro, motivo }: { children: React.ReactNode; erro?: string | null; motivo?: string | null }) {
   return (
     <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-5 lg:bottom-4">
-      <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-borda bg-white/95 p-2.5 shadow-lg backdrop-blur sm:p-3 [&>button]:flex-1 sm:[&>button]:flex-none">
-        {children}
+      <div className="space-y-2 rounded-2xl border border-borda bg-white/95 p-2.5 shadow-lg backdrop-blur sm:p-3">
+        <Aviso>{erro}</Aviso>
+        {!erro && motivo && (
+          <p role="status" className="px-1 text-sm text-suave">
+            {motivo}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -201,6 +213,16 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
 
   const compradorPronto = cliente !== null || (novo && dados.nome.trim().length > 1);
   const docInvalido = erroDocumento(dados.cpf_cnpj);
+  const emailInvalido = !!erroEmail(dados.email);
+  const motivoComprador = !compradorPronto
+    ? novo
+      ? "Falta o nome do comprador."
+      : "Escolha o comprador ou cadastre um novo."
+    : docInvalido
+      ? "Confira o CPF/CNPJ do comprador."
+      : emailInvalido
+        ? "Confira o e-mail do comprador."
+        : null;
 
   const corpo = useMemo(
     () =>
@@ -217,6 +239,12 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
     [veiculoId, cliente, dados, valor, partes, vendedorId, dataVenda, observacoes],
   );
 
+
+  // O erro da API vale para os dados enviados: mudou qualquer coisa, ele some (senão o erro de
+  // uma troca já removida continuaria na tela).
+  const chaveCorpo = useMemo(() => JSON.stringify(corpo), [corpo]);
+  const [corpoDoErro, setCorpoDoErro] = useState<string | null>(null);
+  const erro = acao.erro && corpoDoErro === chaveCorpo ? acao.erro : null;
 
   const mudarDados = (campo: keyof DadosCliente, valorCampo: string) => setDados((d) => ({ ...d, [campo]: valorCampo }));
   const mudarParte = (chave: number, mudanca: Partial<Parte>) =>
@@ -257,6 +285,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
   }
 
   function confirmar() {
+    setCorpoDoErro(chaveCorpo);
     acao.executar(async () => {
       const venda = await api<Venda>("/vendas", { corpo });
       aoRegistrar(venda);
@@ -265,6 +294,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
   }
 
   function irParaResumo() {
+    setCorpoDoErro(chaveCorpo);
     setPrevia(null);
     acao.executar(async () => {
       setPrevia(await api<Previa>("/vendas/previa", { corpo }));
@@ -293,8 +323,30 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
   });
   const trocaIncompleta = partes.some((p) => p.tipo === "troca" && (!p.troca.marca.trim() || !p.troca.modelo.trim()));
   const partesInvalidas = partes.some((p) => (centavos(p.valor) ?? 0) <= 0);
+  const vencimentoPassado = partes.some(
+    (p) => p.tipo === "parcelado_loja" && (p.vencimento || somarDias(dataVenda, 30)) < hojeIso(),
+  );
+  const motivoPagamento = trocaIncompleta
+    ? "Falta a marca ou o modelo do veículo da troca."
+    : parcelaCurta
+      ? "Confira o parcelado: o número de parcelas e o valor da parcela."
+      : faltaCpf
+        ? "Falta o CPF/CNPJ do comprador para o carnê."
+        : partesInvalidas
+          ? "Toda parte precisa de um valor maior que zero."
+          : vencimentoPassado
+            ? "O 1º vencimento do carnê já passou: escolha uma data a partir de hoje."
+            : !compradorPronto
+              ? "Falta o comprador."
+              : docInvalido
+                ? "Confira o CPF/CNPJ do comprador."
+                : emailInvalido
+                  ? "Confira o e-mail do comprador."
+                  : null;
   const podeResumo =
     compradorPronto &&
+    !emailInvalido &&
+    !vencimentoPassado &&
     !docInvalido &&
     partes.length > 0 &&
     diferenca === 0 &&
@@ -329,8 +381,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
               mudar={mudarDados}
             />
           </Cartao>
-          <Aviso>{acao.erro}</Aviso>
-          <Rodape>
+          <Rodape erro={erro} motivo={motivoComprador}>
             {rapido && (
               <p className="w-full px-1 text-sm sm:mr-auto sm:w-auto">
                 <b>À vista</b> por <b className="num">{moeda(valorCentavos / 100)}</b>
@@ -338,7 +389,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
                 <b>{vendedores?.find((x) => String(x.id) === vendedorId)?.nome ?? eu.nome}</b> · {data(dataVenda)}
               </p>
             )}
-            <Botao tom="neutro" disabled={!compradorPronto || !!docInvalido} onClick={() => irPara("pagamento")}>
+            <Botao tom="neutro" disabled={!!motivoComprador} onClick={() => irPara("pagamento")}>
               {rapido ? (
                 <>
                   <span className="sm:hidden">Outra forma</span>
@@ -351,7 +402,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
             {rapido && (
               <Botao
                 tom="amarelo"
-                disabled={!compradorPronto || !!docInvalido}
+                disabled={!!motivoComprador}
                 ocupado={acao.ocupado}
                 onClick={confirmar}
               >
@@ -438,8 +489,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
           />
-          <Aviso>{acao.erro}</Aviso>
-          <Rodape>
+          <Rodape erro={erro} motivo={podeResumo || diferenca !== 0 ? null : motivoPagamento}>
             <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1">
               <Saldo diferenca={diferenca} aoCompletar={partes.length ? ajustarUltima : undefined} />
             </div>
@@ -450,29 +500,13 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
               Ver resumo
             </Botao>
           </Rodape>
-          {!podeResumo && diferenca === 0 && (
-            <p className="mt-2 text-sm text-suave">
-              {trocaIncompleta
-                ? "Falta a marca ou o modelo do veículo da troca."
-                : parcelaCurta
-                  ? "Confira o parcelado: o número de parcelas e o valor da parcela."
-                  : faltaCpf
-                    ? "Falta o CPF/CNPJ do comprador para o carnê."
-                    : partesInvalidas
-                      ? "Toda parte precisa de um valor maior que zero."
-                      : !compradorPronto
-                        ? "Falta o comprador."
-                        : null}
-            </p>
-          )}
         </>
       )}
 
       {etapa === "resumo" && previa && (
         <>
           <Resumo previa={previa} cliente={cliente} dados={dados} cpf={cpfAtual} />
-          <Aviso>{acao.erro}</Aviso>
-          <Rodape>
+          <Rodape erro={erro}>
             <Botao tom="neutro" onClick={() => irPara("pagamento")}>
               Voltar e corrigir
             </Botao>

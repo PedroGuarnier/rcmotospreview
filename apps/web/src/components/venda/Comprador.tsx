@@ -17,6 +17,14 @@ export function erroDocumento(texto: string): string | null {
   return documentoValido(texto) ? null : "CPF/CNPJ inválido: confira os números.";
 }
 
+/** E-mail digitado sem cara de e-mail (null = vazio ou válido). A API recusa com uma mensagem
+ * técnica em inglês; aqui a pessoa vê o problema no campo antes de seguir. */
+export function erroEmail(texto: string): string | null {
+  const email = texto.trim();
+  if (!email) return null;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? null : "E-mail inválido: confira o endereço.";
+}
+
 /** Endereço em campos (CEP, rua, número…). `faltando`: só os que o cadastro não tem. */
 function Endereco({ dados, mudar }: { dados: DadosCliente; mudar: Mudar }) {
   return (
@@ -148,8 +156,11 @@ export function DadosDoCliente({
             rotulo="E-mail (opcional)"
             type="email"
             autoComplete="off"
+            maxLength={255}
             value={dados.email}
             onChange={(e) => mudar("email", e.target.value)}
+            aria-invalid={erroEmail(dados.email) ? true : undefined}
+            dica={erroEmail(dados.email) ?? undefined}
           />
         )}
       </div>

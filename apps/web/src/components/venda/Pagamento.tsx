@@ -1,7 +1,7 @@
 "use client";
 
 import { Botao, Campo, CampoValor, Selecao } from "@/components/ui";
-import { moeda, percentual, somarDias } from "@/lib/formato";
+import { hojeIso, moeda, percentual, somarDias } from "@/lib/formato";
 import type { MeioPagamento, TipoVeiculo } from "@/lib/tipos";
 import { MEIO, TIPO_PAGAMENTO, centavos, paraCampo } from "@/lib/venda";
 import { CampoDocumento } from "./Comprador";
@@ -175,6 +175,10 @@ function Parcelado({
   const total = parcela * n;
   const acrescimo = total - principal;
   const curta = n > 0 && total < principal;
+  const vencimento = parte.vencimento || somarDias(dataVenda, 30);
+  const amanhaDaVenda = somarDias(dataVenda, 1);
+  const minimoVencimento = amanhaDaVenda > hojeIso() ? amanhaDaVenda : hojeIso();
+  const vencimentoPassado = vencimento < hojeIso();
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -196,9 +200,13 @@ function Parcelado({
           rotulo="1º vencimento"
           type="date"
           required
-          min={somarDias(dataVenda, 1)}
-          value={parte.vencimento || somarDias(dataVenda, 30)}
+          min={minimoVencimento}
+          value={vencimento}
           onChange={(e) => mudar({ vencimento: e.target.value })}
+          aria-invalid={vencimentoPassado ? true : undefined}
+          // Venda lançada com data antiga: o padrão (venda + 30 dias) pode já ter passado, e o
+          // Asaas não cria carnê com vencimento no passado.
+          dica={vencimentoPassado ? "Já passou: escolha uma data a partir de hoje." : undefined}
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

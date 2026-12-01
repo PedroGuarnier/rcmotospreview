@@ -53,7 +53,9 @@ def serializar_pagamento(parte: VendaPagamento) -> schemas.PagamentoOut:
         taxa_mes=parte.taxa_mes,
         total_parcelado=parte.total_parcelado,
         observacao=parte.observacao,
-        descricao=venda_pagamentos.descrever(parte),
+        descricao=venda_pagamentos.descrever(
+            parte, a_vista=venda_pagamentos.so_no_ato(parte.venda.pagamentos)
+        ),
     )
 
 

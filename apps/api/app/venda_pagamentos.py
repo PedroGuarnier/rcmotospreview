@@ -91,7 +91,7 @@ def configuracao(db: Session) -> ConfiguracaoVenda:
     """A linha única de configuração da venda (criada na primeira vez, com os padrões)."""
     cfg = db.get(ConfiguracaoVenda, 1)
     if cfg is None:
-        cfg = ConfiguracaoVenda(id=1, crediario_taxa_mes=Decimal("0"), garantia_dias=90)
+        cfg = ConfiguracaoVenda(id=1, crediario_taxa_mes=Decimal("0.00"), garantia_dias=90)
         db.add(cfg)
         db.flush()
     return cfg
@@ -339,6 +339,15 @@ def conferir(
             parcelado.primeiro_vencimento = data_venda + timedelta(days=DIAS_PRIMEIRO_VENCIMENTO)
         if parcelado.primeiro_vencimento <= data_venda:
             raise _erro(422, "O 1º vencimento do carnê precisa ser depois da data da venda.")
+        if parcelado.primeiro_vencimento < hoje():
+            # Venda lançada com data antiga: o padrão (venda + 30 dias) pode já ter passado, e o
+            # Asaas não aceita carnê com vencimento no passado (o carnê ficaria com erro).
+            raise _erro(
+                422,
+                f"O 1º vencimento do carnê ({_data(parcelado.primeiro_vencimento)}) já passou: o "
+                "Asaas não cria carnê com vencimento no passado. Escolha uma data a partir de "
+                f"hoje ({_data(hoje())}).",
+            )
         if parcelado.primeiro_vencimento > data_venda + timedelta(days=PRIMEIRO_VENCIMENTO_MAXIMO):
             raise _erro(
                 422,
@@ -372,12 +381,19 @@ def descrever_troca(troca: Any) -> str:
     return ", ".join(partes)
 
 
-def descrever(parte: VendaPagamento | schemas.PagamentoCriar) -> str:
-    """Uma linha para tela e documentos: "Entrada (Pix): R$ 2.000,00"."""
+def so_no_ato(partes: list[VendaPagamento] | list[schemas.PagamentoCriar]) -> bool:
+    """Venda à vista: todas as partes são recebimentos no ato (nada de troca, banco ou carnê)."""
+    return bool(partes) and all(p.tipo == TipoPagamento.entrada for p in partes)
+
+
+def descrever(parte: VendaPagamento | schemas.PagamentoCriar, *, a_vista: bool = False) -> str:
+    """Uma linha para tela e documentos: "Entrada (Pix): R$ 2.000,00". Na venda à vista
+    (`a_vista`, ver `so_no_ato`) o recebimento sai como "À vista (Pix): …": "entrada" no
+    contrato daria a entender que falta um saldo."""
     t = parte.tipo
     if t == TipoPagamento.entrada:
         meio = f" ({MEIO[parte.meio]})" if parte.meio else ""
-        return f"Entrada{meio}: {moeda(parte.valor)}"
+        return f"{'À vista' if a_vista else 'Entrada'}{meio}: {moeda(parte.valor)}"
     if t == TipoPagamento.troca:
         troca = descrever_troca(parte.troca or {})
         return f"Troca ({troca}), avaliada em {moeda(parte.valor)}"
@@ -506,6 +522,12 @@ def _troca_intacta(veiculo: Veiculo, parte: VendaPagamento) -> str | None:
         return "teve os valores alterados"
     if veiculo.renave_entrada_em is not None:
         return "já tem a entrada no RENAVE anotada"
+    # Qualquer outra edição depois do cadastro (observações, protocolo…): `atualizado_em` só
+    # muda numa transação depois da venda. Laudo de procedência consultado depois também conta.
+    if veiculo.atualizado_em > veiculo.criado_em:
+        return "teve os dados alterados"
+    if any(laudo.criado_em > veiculo.criado_em for laudo in veiculo.laudos):
+        return "já tem consulta de procedência feita depois da troca"
     return None
 
 

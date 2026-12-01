@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import linha
 from app.models import ConfiguracaoVenda, TipoPagamento, Venda, VendaPagamento
-from app.venda_pagamentos import MEIO, descrever, descrever_troca, moeda
+from app.venda_pagamentos import MEIO, descrever, descrever_troca, moeda, so_no_ato
 
 TipoDocumento = Literal["contrato", "recibo", "garantia"]
 TIPOS: tuple[TipoDocumento, ...] = ("contrato", "recibo", "garantia")
@@ -374,7 +374,8 @@ def valores(
         "valor_extenso": por_extenso(venda.valor),
         "preco_anunciado": moeda(venda.preco_anunciado) if venda.preco_anunciado else None,
         "desconto": _desconto(venda),
-        "forma_pagamento": "; ".join(descrever(p) for p in partes) or None,
+        "forma_pagamento": "; ".join(descrever(p, a_vista=so_no_ato(partes)) for p in partes)
+        or None,
         "troca": _clausula_troca(partes),
         "gravame": _clausula_gravame(partes),
         "prazo_transferencia": _data(linha.prazo_transferencia(venda)),
@@ -419,6 +420,6 @@ def _valores_recibo(
         "valor_recibo": moeda(total) if total > 0 else None,
         "valor_recibo_extenso": por_extenso(total) if total > 0 else None,
         "referente": referente,
-        "forma_recibo": "; ".join(descrever(p) for p in no_ato) or None,
+        "forma_recibo": "; ".join(descrever(p, a_vista=so_no_ato(partes)) for p in no_ato) or None,
         "data_recibo": _data(venda.data_venda),
     }
