@@ -18,6 +18,24 @@ export function faltando(modelo: string, valores: Record<string, string | null>,
   return usadas.filter((v) => v in variaveis && !valores[v]).map((v) => semFonte(variaveis[v]));
 }
 
+/** Linha de assinatura ("______") ou "1. ______" (testemunha): nunca quebra no meio; na tela
+ * estreita do celular, o traço é cortado na largura em vez de deixar um pedaço na linha de baixo. */
+const SO_TRACO = /^\s*_{5,}\s*$/;
+const TRACO_NUMERADO = /(\d+\.\s*_{3,})/;
+const SEM_QUEBRA = "inline-block max-w-full overflow-hidden whitespace-nowrap align-bottom";
+
+function semQuebrarTraco(texto: string, chave: string): React.ReactNode[] {
+  return texto.split(TRACO_NUMERADO).map((pedaco, i) =>
+    i % 2 === 1 ? (
+      <span key={`${chave}-${i}`} className={SEM_QUEBRA}>
+        {pedaco}
+      </span>
+    ) : (
+      pedaco
+    ),
+  );
+}
+
 function Linha({
   linha,
   valores,
@@ -28,6 +46,7 @@ function Linha({
   variaveis: Record<string, string>;
 }) {
   if (!linha.trim()) return <p aria-hidden className="h-[1em]" />;
+  if (SO_TRACO.test(linha)) return <p className="overflow-hidden whitespace-nowrap">{linha}</p>;
   if (linha.startsWith("MODELO PROVISÓRIO")) {
     return (
       <p className="my-1 border-2 border-vermelho px-3 py-2 text-center font-bold uppercase tracking-wide text-vermelho">
@@ -38,7 +57,7 @@ function Linha({
   const partes: React.ReactNode[] = [];
   let ultimo = 0;
   for (const m of linha.matchAll(VARIAVEL)) {
-    partes.push(linha.slice(ultimo, m.index));
+    partes.push(...semQuebrarTraco(linha.slice(ultimo, m.index), `t${ultimo}`));
     const nome = m[1];
     const valor = valores[nome];
     if (valor) {
@@ -57,7 +76,7 @@ function Linha({
     }
     ultimo = (m.index ?? 0) + m[0].length;
   }
-  partes.push(linha.slice(ultimo));
+  partes.push(...semQuebrarTraco(linha.slice(ultimo), `t${ultimo}`));
   // Linha só de maiúsculas ("CONTRATO DE COMPRA E VENDA"): título centralizado.
   const titulo = /^[A-ZÀ-Ý() ]{4,60}$/.test(linha.trim());
   return <p className={titulo ? "my-2 text-center text-lg font-bold tracking-wide" : ""}>{partes}</p>;

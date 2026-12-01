@@ -25,7 +25,7 @@ function IconeArquivo({ formato }: { formato: Documento["formato"] }) {
   return (
     <span
       aria-hidden
-      className={`grid size-11 shrink-0 place-items-center rounded-full text-[11px] font-semibold uppercase ${
+      className={`grid size-11 shrink-0 place-items-center rounded-full text-xs font-semibold uppercase ${
         formato === "pdf" ? "bg-vermelho/10 text-vermelho" : "bg-azul/10 text-azul"
       }`}
     >

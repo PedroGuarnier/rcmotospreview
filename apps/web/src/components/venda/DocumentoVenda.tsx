@@ -3,7 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
-import { Aviso, Botao, Carregando, classeBotao } from "@/components/ui";
+import { Aviso, Botao, Carregando, classeBotao, classeChip } from "@/components/ui";
 import { ErroApi, buscar, mensagemDe } from "@/lib/api";
 import type { DocumentoVenda as Dados, TipoDocumentoVenda } from "@/lib/tipos";
 
@@ -56,11 +56,7 @@ export function DocumentoVenda({
               key={t}
               href={`/vendas/${d.venda_id}/documento/${t}`}
               aria-current={t === tipo && !parte ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-                t === tipo && !parte
-                  ? "border-azul bg-azul text-white"
-                  : "border-borda bg-white text-tinta hover:border-tinta"
-              }`}
+              className={classeChip(t === tipo && !parte)}
             >
               {OUTROS[t]}
             </Link>

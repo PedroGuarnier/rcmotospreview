@@ -89,24 +89,27 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
         <Campo rotulo="Chassi (opcional)" maxLength={17} autoCapitalize="characters" {...campo("chassi", (v) => v.toUpperCase())} />
       </div>
       {/* Avaliação pela tabela FIPE: referência para decidir o valor abaixo; vai para o veículo. */}
-      {consultandoFipe ? (
-        <ConsultaFipe
-          tipo={t.tipo}
-          tipoFixo
-          sugestao={{ marca: t.marca, modelo: t.modelo, ano: Number(t.ano_modelo) || null }}
-          comparar={[{ rotulo: "Avaliação", valor: valorParaApi(parte.valor) }]}
-          aoEscolher={(fipe) => mudar({ troca: { ...t, fipe } })}
-        />
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-bloco bg-gelo px-5 py-4">
-          <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
-            Compare a avaliação com a tabela FIPE do mês. Fica guardada no veículo.
-          </p>
-          <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
-            Consultar FIPE
-          </Botao>
-        </div>
-      )}
+      <div className="rounded-bloco bg-gelo p-4 sm:p-5">
+        <p className="sobre mb-3 text-suave">Avaliação FIPE (opcional)</p>
+        {consultandoFipe ? (
+          <ConsultaFipe
+            tipo={t.tipo}
+            tipoFixo
+            sugestao={{ marca: t.marca, modelo: t.modelo, ano: Number(t.ano_modelo) || null }}
+            comparar={[{ rotulo: "Avaliação", valor: valorParaApi(parte.valor) }]}
+            aoEscolher={(fipe) => mudar({ troca: { ...t, fipe } })}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
+              Compare a avaliação com a tabela FIPE do mês. Fica guardada no veículo.
+            </p>
+            <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
+              Consultar FIPE
+            </Botao>
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <CampoValor
           rotulo="Valor da avaliação"
@@ -314,26 +317,40 @@ export function EditorParte(props: {
   );
 }
 
-/** "Falta R$ X" / "Sobra R$ X" / "Fechou". `diferenca` em centavos: valor − soma das partes. */
+/**
+ * "Falta R$ X" / "Sobra R$ X" / "Fechou", como texto colorido no rodapé (sem faixa cheia, para o
+ * rodapé preso não tomar a tela do celular). `diferenca` em centavos: valor − soma das partes.
+ */
 export function Saldo({ diferenca, aoCompletar }: { diferenca: number; aoCompletar?: () => void }) {
-  const fechou = diferenca === 0;
+  if (diferenca === 0) {
+    return (
+      <p role="status" className="mr-auto shrink-0 px-2 text-sm font-semibold text-verde sm:px-0">
+        <span aria-hidden>✓</span>
+        <span className="max-sm:sr-only"> As partes fecham o valor da venda.</span>
+      </p>
+    );
+  }
+  const falta = diferenca > 0;
   return (
-    <div
-      role="status"
-      className={`flex min-h-11 flex-wrap items-center justify-between gap-2 rounded-bloco px-4 py-1.5 text-sm font-semibold ${
-        fechou ? "bg-verde text-white" : diferenca > 0 ? "bg-amarelo text-tinta" : "bg-vermelho text-white"
-      }`}
-    >
-      <span className="num">
-        {fechou
-          ? "As partes fecham o valor da venda."
-          : diferenca > 0
-            ? `Falta ${moeda(diferenca / 100)} para fechar o valor.`
-            : `Sobra ${moeda(-diferenca / 100)}: as partes passam do valor.`}
-      </span>
-      {!fechou && aoCompletar && (
-        <Botao pequeno tom="neutro" onClick={aoCompletar}>
-          Ajustar a última parte
+    <div className="flex basis-full flex-wrap items-center gap-x-2 sm:min-w-0 sm:flex-1 sm:basis-auto">
+      <p role="status" className={`num px-2 text-sm font-semibold sm:px-0 ${falta ? "text-laranja" : "text-vermelho"}`}>
+        {falta ? (
+          <>
+            Falta {moeda(diferenca / 100)}
+            <span className="max-sm:hidden"> para fechar o valor</span>.
+          </>
+        ) : (
+          <>
+            Sobra {moeda(-diferenca / 100)}
+            <span className="max-sm:hidden">: as partes passam do valor</span>.
+          </>
+        )}
+      </p>
+      {aoCompletar && (
+        <Botao pequeno tom="fantasma" aria-label="Ajustar a última parte" onClick={aoCompletar}>
+          <span>
+            Ajustar<span className="max-sm:hidden"> a última parte</span>
+          </span>
         </Botao>
       )}
     </div>

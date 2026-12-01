@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { usePode } from "@/components/Sessao";
-import { AreaTexto, Aviso, Botao, Campo, CampoValor, Modal, Selecao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, CampoValor, Modal, RODAPE_MODAL, Selecao, useAcao } from "@/components/ui";
 import { ErroApi, api, mensagemDe } from "@/lib/api";
 import { FORMA_DESPESA, baixarArquivo } from "@/lib/gestao";
 import { hojeIso, mesAtual, mesLongo, mesVizinho, valorParaApi, valorParaCampo } from "@/lib/formato";
@@ -225,8 +225,8 @@ export function FormDespesa({
           </p>
         )}
         <Aviso>{erro}</Aviso>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
+        <div className={`${RODAPE_MODAL} flex flex-wrap items-center justify-between gap-2`}>
+          <span className="empty:hidden">
             {despesa && editar && (
               <Botao
                 tom="perigo"
@@ -240,7 +240,7 @@ export function FormDespesa({
               </Botao>
             )}
           </span>
-          <span className="flex flex-wrap gap-2">
+          <span className="ml-auto flex flex-wrap gap-2">
             <Botao tom="neutro" onClick={aoFechar}>
               {editar ? "Cancelar" : "Fechar"}
             </Botao>
@@ -346,8 +346,8 @@ export function FormRecorrente({
         </div>
         <AreaTexto rotulo="Observação" maxLength={2000} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         <Aviso>{erro}</Aviso>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="flex flex-wrap gap-2">
+        <div className={`${RODAPE_MODAL} flex flex-wrap items-center justify-between gap-2`}>
+          <span className="flex flex-wrap gap-2 empty:hidden">
             {recorrente && (
               <>
                 <Botao tom="neutro" disabled={ocupado} onClick={() => enviar({ ativa: !recorrente.ativa })}>
@@ -370,7 +370,7 @@ export function FormRecorrente({
               </>
             )}
           </span>
-          <span className="flex flex-wrap gap-2">
+          <span className="ml-auto flex flex-wrap gap-2">
             <Botao tom="neutro" onClick={aoFechar}>
               Cancelar
             </Botao>

@@ -364,7 +364,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={ativo(item.href) ? "page" : undefined}
-                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-[11px] ${
+                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-xs ${
                   ativo(item.href) ? "font-semibold text-tinta" : "text-suave"
                 }`}
               >

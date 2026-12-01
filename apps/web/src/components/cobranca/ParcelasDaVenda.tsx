@@ -4,7 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
 import { TITULO_SECAO } from "@/components/gestao/visual";
-import { AreaTexto, Aviso, Botao, CLASSE_AREA, Campo, Carregando, Cartao, Etiqueta, Modal, classeBotao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, CLASSE_AREA, Campo, Carregando, Cartao, Etiqueta, Modal, Resumo, classeBotao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   COR_PARCELA,
@@ -472,11 +472,8 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         </div>
       )}
 
-      <details className="group divisor mt-5 pt-4">
-        <summary className="cursor-pointer list-none py-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-          <span className="text-azul group-open:hidden">▸</span>
-          <span className="hidden text-azul group-open:inline">▾</span> Mensagens da régua ({c.disparos.length})
-        </summary>
+      <details className="group divisor mt-5 pt-3">
+        <Resumo>Mensagens da régua ({c.disparos.length})</Resumo>
         {c.disparos.length === 0 ? (
           <p className="mt-2 text-sm text-suave">Nenhuma mensagem ainda.</p>
         ) : (
@@ -500,11 +497,8 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         )}
       </details>
 
-      <details className="group mt-2">
-        <summary className="cursor-pointer list-none py-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-          <span className="text-azul group-open:hidden">▸</span>
-          <span className="hidden text-azul group-open:inline">▾</span> Histórico da cobrança ({c.eventos.length})
-        </summary>
+      <details className="group mt-1">
+        <Resumo>Histórico da cobrança ({c.eventos.length})</Resumo>
         <ol className="mt-3 space-y-2 text-sm">
           {c.eventos.map((e) => (
             <li key={e.id} className="flex flex-col gap-0.5 border-l-[1.5px] border-dotted border-divisor pl-3 sm:flex-row sm:gap-3">

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { useEu } from "@/components/Sessao";
-import { AreaTexto, Aviso, Botao, Campo, CampoValor, Selecao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, BOTOES_RODAPE, Botao, Campo, CampoValor, RODAPE_MODAL, Selecao, useAcao } from "@/components/ui";
 import { api, buscar } from "@/lib/api";
 import { TIPO, hojeIso, somarDias, telefone as formatarTelefone, valorParaApi, valorParaCampo } from "@/lib/formato";
 import { ORIGEM, SITUACAO_INTERESSADO, SITUACOES_INTERESSADO } from "@/lib/relacionamento";
@@ -141,8 +141,8 @@ export function FormInteressado({
         />
       </div>
 
-      <fieldset className="space-y-4 rounded-bloco border-[1.5px] border-dotted border-divisor p-4 sm:p-5">
-        <legend className="px-2 text-base font-semibold">O que procura</legend>
+      <fieldset className="space-y-4 min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
+        <legend className="sobre float-left mb-3 w-full text-suave">O que procura</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           <Selecao
             rotulo="Tipo"
@@ -216,7 +216,7 @@ export function FormInteressado({
       )}
 
       <Aviso>{erro}</Aviso>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className={`${RODAPE_MODAL} ${BOTOES_RODAPE}`}>
         <Botao tom="neutro" onClick={aoCancelar}>
           Cancelar
         </Botao>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { TITULO_SECAO } from "@/components/gestao/visual";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, Variaveis, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   ACAO_ETAPA,
@@ -82,7 +82,7 @@ function Horario({ regua, aoSalvar }: { regua: Regua; aoSalvar: (r: Regua) => vo
                 aria-pressed={marcado}
                 onClick={() => setDias(marcado ? dias.filter((d) => d !== i) : [...dias, i].sort())}
                 className={`min-h-11 min-w-14 rounded-full border-[1.5px] px-3 text-sm font-medium transition-colors ${
-                  marcado ? "border-tinta bg-tinta text-white" : "border-borda bg-white hover:border-tinta"
+                  marcado ? "border-tinta bg-tinta text-white" : "border-tinta/45 bg-white hover:border-tinta"
                 }`}
               >
                 {rotulo}
@@ -176,19 +176,7 @@ function EditorEtapa({
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(variaveis).map(([nomeVar, descricao]) => (
-          <button
-            key={nomeVar}
-            type="button"
-            title={descricao}
-            onClick={() => setTexto((t) => `${t}{${nomeVar}}`)}
-            className="min-h-11 rounded-full border border-borda bg-white px-3 font-mono text-xs text-azul hover:border-azul lg:min-h-8"
-          >
-            {`{${nomeVar}}`}
-          </button>
-        ))}
-      </div>
+      <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
       {texto && (
         <div className="rounded-bloco bg-white p-4 text-sm">
           <p className="sobre mb-1.5 text-suave">Prévia (exemplo ilustrativo)</p>
@@ -341,9 +329,9 @@ export function ConfigRegua() {
                       </Etiqueta>
                       {!e.ativa && <Etiqueta>Desativada</Etiqueta>}
                     </span>
-                    <span className="mt-1 line-clamp-2 block text-sm text-suave">{e.texto}</span>
+                    <span className="mt-1 line-clamp-2 text-sm text-suave [overflow-wrap:anywhere]">{e.texto}</span>
                   </span>
-                  <span className="text-xs text-suave">
+                  <span className="ml-[3.75rem] basis-full text-xs text-suave sm:ml-0 sm:basis-auto">
                     {e.disparos} {e.disparos === 1 ? "disparo" : "disparos"}
                   </span>
                 </button>

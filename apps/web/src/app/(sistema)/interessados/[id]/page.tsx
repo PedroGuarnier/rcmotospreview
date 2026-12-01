@@ -14,6 +14,7 @@ import {
   Campo,
   Carregando,
   Cartao,
+  Chip,
   Etiqueta,
   Modal,
   classeBotao,
@@ -214,7 +215,12 @@ function Interessado() {
 
   if (error) {
     return (
-      <Aviso>{error instanceof ErroApi && error.status === 404 ? "Interessado não encontrado." : mensagemDe(error)}</Aviso>
+      <>
+        <Link href="/interessados" className={`${classeBotao("fantasma", true)} -ml-4 mb-3`}>
+          ‹ Interessados
+        </Link>
+        <Aviso>{error instanceof ErroApi && error.status === 404 ? "Interessado não encontrado." : mensagemDe(error)}</Aviso>
+      </>
     );
   }
   if (!i) return <Carregando />;
@@ -379,20 +385,15 @@ function Interessado() {
           <Secao titulo="Situação">
             <div className="flex flex-wrap gap-2">
               {SITUACOES_INTERESSADO.map((s) => (
-                <button
+                <Chip
                   key={s}
-                  type="button"
+                  ativo={s === i.situacao}
                   disabled={acao.ocupado || s === i.situacao || s === "comprou"}
-                  aria-pressed={s === i.situacao}
                   onClick={() => mudarSituacao(s)}
-                  className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-                    s === i.situacao
-                      ? "border-azul bg-azul text-white"
-                      : "border-borda bg-white hover:border-tinta disabled:opacity-50 disabled:hover:border-borda"
-                  }`}
+                  className={s === i.situacao ? "" : "disabled:opacity-50 disabled:hover:border-tinta/45"}
                 >
                   {SITUACAO_INTERESSADO[s]}
-                </button>
+                </Chip>
               ))}
             </div>
             <Aviso>{acao.erro}</Aviso>

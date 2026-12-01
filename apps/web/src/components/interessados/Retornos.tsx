@@ -10,7 +10,8 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
-import { Aviso, Botao, Cartao, Etiqueta, classeBotao, useAcao } from "@/components/ui";
+import { Aviso, Botao, Cartao, Etiqueta, useAcao } from "@/components/ui";
+import { LINK_CANTO } from "@/components/gestao/visual";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda } from "@/lib/formato";
 import { ORIGEM } from "@/lib/relacionamento";
@@ -94,7 +95,7 @@ export function LinhaAviso({ aviso, aoMudar }: { aviso: AvisoInteressado; aoMuda
         <Botao tom="neutro" pequeno ocupado={ocupado} onClick={() => resolver("enviado")}>
           Já avisei
         </Botao>
-        <Botao tom="fantasma" pequeno disabled={ocupado} onClick={() => resolver("descartado")}>
+        <Botao tom="fantasma" pequeno className="max-sm:-ml-4" disabled={ocupado} onClick={() => resolver("descartado")}>
           Descartar
         </Botao>
       </div>
@@ -138,9 +139,9 @@ export function Retornos() {
 
   return (
     <Cartao className="pad-cartao">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="titulo-display text-[26px] sm:text-[28px]">Interessados para hoje</h2>
-        <Link href="/interessados?retorno=1" className={`${classeBotao("fantasma", true)} -mr-4`}>
+        <Link href="/interessados?retorno=1" className={LINK_CANTO}>
           Ver todos
         </Link>
       </div>

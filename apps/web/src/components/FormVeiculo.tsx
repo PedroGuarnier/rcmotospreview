@@ -127,8 +127,9 @@ export function FormVeiculo({
           dica="Obrigatório para colocar à venda"
         />
       </div>
-      <fieldset className="rounded-bloco border-[1.5px] border-dotted border-divisor px-4 pb-4 pt-2 sm:px-5 sm:pb-5">
-        <legend className="px-2 text-sm font-semibold">Avaliação FIPE (opcional)</legend>
+      {/* Bloco interno (gelo, sem borda); a legenda flutua para ficar dentro do bloco, como sobretítulo */}
+      <fieldset className="min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
+        <legend className="sobre float-left mb-3 w-full text-suave">Avaliação FIPE (opcional)</legend>
         {consultandoFipe ? (
           <ConsultaFipe
             tipo={tipo}

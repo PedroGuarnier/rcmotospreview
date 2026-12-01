@@ -3,7 +3,21 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Exigir, useEu } from "@/components/Sessao";
-import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Etiqueta, Modal, Selecao, Titulo, useAcao } from "@/components/ui";
+import {
+  Aviso,
+  BOTOES_RODAPE,
+  Botao,
+  Campo,
+  CampoValor,
+  Carregando,
+  Cartao,
+  Etiqueta,
+  Modal,
+  RODAPE_MODAL,
+  Selecao,
+  Titulo,
+  useAcao,
+} from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { PERFIL, REGRA, regraDescrita, valorParaApi, valorParaCampo } from "@/lib/formato";
 import type { Perfil, RegraComissao, Usuario } from "@/lib/tipos";
@@ -202,7 +216,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
         )}
 
         <Aviso>{erro}</Aviso>
-        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+        <div className={`${RODAPE_MODAL} ${BOTOES_RODAPE}`}>
           <Botao tom="neutro" onClick={aoFechar}>
             Cancelar
           </Botao>
@@ -234,22 +248,21 @@ function Conteudo() {
                 <button
                   type="button"
                   onClick={() => setEditando(u)}
-                  className={`-mx-3 flex w-[calc(100%+1.5rem)] flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-bloco px-3 py-2.5 text-left transition-colors hover:bg-gelo ${
+                  className={`-mx-3 block w-[calc(100%+1.5rem)] rounded-bloco px-3 py-2.5 text-left transition-colors hover:bg-gelo ${
                     u.ativo ? "" : "opacity-60"
                   }`}
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">{u.nome}</span>
-                    <span className="block truncate text-sm text-suave">
-                      {u.email}
-                      {u.comissao_regra && u.comissao_valor && ` · ${regraDescrita(u.comissao_regra, u.comissao_valor)}`}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                  {/* Etiquetas sempre logo depois do nome; e-mail e regra de comissão na linha de baixo */}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 max-w-full truncate font-semibold">{u.nome}</span>
+                    <Etiqueta cor={u.perfil === "dono" ? "azul" : "cinza"}>{PERFIL[u.perfil]}</Etiqueta>
                     {!u.ativo && <Etiqueta cor="vermelho">Desativado</Etiqueta>}
                     {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
                     {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
-                    <Etiqueta cor={u.perfil === "dono" ? "azul" : "cinza"}>{PERFIL[u.perfil]}</Etiqueta>
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-suave">
+                    {u.email}
+                    {u.comissao_regra && u.comissao_valor && ` · ${regraDescrita(u.comissao_regra, u.comissao_valor)}`}
                   </span>
                 </button>
               </li>

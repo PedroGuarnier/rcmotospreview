@@ -209,7 +209,7 @@ function ValorEscolhido({
     .map((c) => ({ ...c, dif: diferencaFipe(c.valor, valor) }))
     .filter((c) => c.dif !== null);
   return (
-    <div className="rounded-bloco bg-gelo px-5 py-4" role="status">
+    <div className="rounded-bloco bg-white px-5 py-4" role="status">
       <p className="sobre text-suave">
         Valor FIPE{referencia ? ` · ${mesReferencia(referencia)}` : ""}
       </p>
@@ -382,7 +382,7 @@ export function ConsultaFipe({
               aria-pressed={tipo === t}
               onClick={() => trocarTipo(t)}
               className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-                tipo === t ? "border-tinta bg-tinta text-white" : "border-borda bg-white hover:border-tinta"
+                tipo === t ? "border-tinta bg-tinta text-white" : "border-tinta/45 bg-white hover:border-tinta"
               }`}
             >
               {TIPO[t]}

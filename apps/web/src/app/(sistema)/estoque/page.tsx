@@ -57,27 +57,29 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
           </p>
         </div>
       </Link>
-      <div className="mt-auto flex items-end justify-between gap-3 px-5 pb-5 pt-3 sm:px-6 sm:pb-6">
-        <div>
+      {/* Preço e "Vender" na mesma linha; o custo em linha inteira embaixo (o preço fica na mesma
+          altura nos cartões lado a lado, com ou sem botão) */}
+      <div className="mt-auto px-5 pb-5 pt-3 sm:px-6 sm:pb-6">
+        <div className="flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
           <p className="num text-xl font-semibold">{v.preco_venda ? moeda(v.preco_venda) : "Sem preço"}</p>
-          {v.custo_total !== null && (
-            <p className="num mt-0.5 text-xs text-suave">
-              Custo {moeda(v.custo_total)}
-              {v.lucro_previsto !== null && (
-                <>
-                  {" · "}
-                  <span className={Number(v.lucro_previsto) < 0 ? "text-vermelho" : "text-verde"}>
-                    lucro previsto {moeda(v.lucro_previsto)}
-                  </span>
-                </>
-              )}
-            </p>
+          {aoVender && (
+            <Botao tom="amarelo" pequeno onClick={aoVender}>
+              Vender
+            </Botao>
           )}
         </div>
-        {aoVender && (
-          <Botao tom="amarelo" pequeno onClick={aoVender}>
-            Vender
-          </Botao>
+        {v.custo_total !== null && (
+          <p className="num mt-0.5 text-xs text-suave">
+            Custo {moeda(v.custo_total)}
+            {v.lucro_previsto !== null && (
+              <>
+                {" · "}
+                <span className={Number(v.lucro_previsto) < 0 ? "text-vermelho" : "text-verde"}>
+                  lucro previsto {moeda(v.lucro_previsto)}
+                </span>
+              </>
+            )}
+          </p>
         )}
       </div>
     </article>
@@ -150,19 +152,25 @@ function Estoque() {
           aria-label="Buscar no estoque"
           className={CLASSE_CAMPO}
         />
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {FILTROS.map((f) => (
-            <Chip key={f.valor} ativo={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
-              {f.rotulo}
+        {/* Celular: uma linha que rola, com o pontilhado entre situação e tipo. Acima disso, os dois
+            grupos quebram como blocos; o pontilhado só aparece quando cabem na mesma linha (xl). */}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-x-4 sm:px-0">
+          <div className="flex shrink-0 gap-2 sm:min-w-0 sm:shrink sm:flex-wrap">
+            {FILTROS.map((f) => (
+              <Chip key={f.valor} ativo={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
+                {f.rotulo}
+              </Chip>
+            ))}
+          </div>
+          <span className="mx-1 shrink-0 border-l-[1.5px] border-dotted border-divisor sm:max-xl:hidden" aria-hidden />
+          <div className="flex shrink-0 gap-2">
+            <Chip ativo={tipo === "moto"} onClick={() => setTipo(tipo === "moto" ? "" : "moto")}>
+              Motos
             </Chip>
-          ))}
-          <span className="mx-1 shrink-0 border-l-[1.5px] border-dotted border-divisor" aria-hidden />
-          <Chip ativo={tipo === "moto"} onClick={() => setTipo(tipo === "moto" ? "" : "moto")}>
-            Motos
-          </Chip>
-          <Chip ativo={tipo === "carro"} onClick={() => setTipo(tipo === "carro" ? "" : "carro")}>
-            Carros
-          </Chip>
+            <Chip ativo={tipo === "carro"} onClick={() => setTipo(tipo === "carro" ? "" : "carro")}>
+              Carros
+            </Chip>
+          </div>
         </div>
       </div>
 

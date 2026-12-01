@@ -61,9 +61,35 @@ export default function Comissoes() {
           {todas && (
             <Cartao className="pad-cartao">
               <h2 className="titulo-display mb-4 text-[26px] sm:text-[28px]">Por vendedor</h2>
-              {/* Rolagem lateral só dentro da tabela, nunca da página */}
-              <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
-                <table className="num w-full min-w-[440px] text-left text-sm">
+              {/* Celular: lista (nome e vendas; embaixo comissão · pago · a pagar), sem rolagem lateral */}
+              <ul className="lista-pontilhada divisor sm:hidden">
+                {rel.por_vendedor.map((g) => (
+                  <li key={g.vendedor.id} className="py-3.5">
+                    <p className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate font-semibold">{g.vendedor.nome}</span>
+                      <span className="shrink-0 text-sm text-suave">
+                        {g.vendas} {g.vendas === 1 ? "venda" : "vendas"}
+                      </span>
+                    </p>
+                    <dl className="num mt-2 grid grid-cols-3 gap-2 text-sm">
+                      <div>
+                        <dt className="text-xs text-suave">Comissão</dt>
+                        <dd className="font-semibold">{moeda(g.total)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-suave">Pago</dt>
+                        <dd>{moeda(g.pago)}</dd>
+                      </div>
+                      <div className="text-right">
+                        <dt className="text-xs text-suave">A pagar</dt>
+                        <dd>{moeda(g.pendente)}</dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              <div className="max-sm:hidden">
+                <table className="num w-full text-left text-sm">
                   <thead className="text-xs uppercase tracking-wider text-suave">
                     <tr className="divisor-baixo">
                       <th className="pb-2.5 pr-3 font-semibold">Vendedor</th>

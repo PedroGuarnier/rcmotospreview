@@ -117,7 +117,7 @@ function Balao({ de, ia, children }: { de: Mensagem["de"]; ia?: boolean; childre
       <div className="entrar min-w-0 max-w-[85%] whitespace-pre-line break-words rounded-bloco rounded-tl-md bg-white px-4 py-3 text-base leading-relaxed sm:max-w-xl">
         <span className="sr-only">Assistente: </span>
         {ia && (
-          <span className="sobre mb-1 block text-[11px] text-suave">
+          <span className="sobre mb-1 block text-suave">
             Consulta ao sistema · IA
           </span>
         )}
@@ -443,7 +443,7 @@ export function Assistente() {
                         }}
                         className="flex w-full items-start gap-3 rounded-bloco border-[1.5px] border-dotted border-azul/40 bg-white px-4 py-3 text-left text-sm leading-snug transition-colors hover:border-solid hover:border-azul sm:max-w-xl"
                       >
-                        <span className="mt-px shrink-0 rounded-full bg-amarelo/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
+                        <span className="mt-px shrink-0 rounded-full bg-amarelo/40 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide">
                           Exemplo
                         </span>
                         <span>{exemplo}</span>
@@ -538,7 +538,7 @@ export function Assistente() {
               enviar(texto);
             }}
           >
-            <div className="assistente__caixa flex items-end gap-2 rounded-[1.75rem] border-[1.5px] border-borda bg-white p-1.5 pl-2">
+            <div className="assistente__caixa flex items-end gap-2 rounded-[1.75rem] border-[1.5px] border-tinta/45 bg-white p-1.5 pl-2">
               <textarea
                 ref={campo}
                 rows={1}

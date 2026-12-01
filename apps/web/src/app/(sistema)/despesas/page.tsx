@@ -13,6 +13,7 @@ import {
   Cartao,
   Etiqueta,
   Modal,
+  Resumo,
   SeletorMes,
   Selecao,
   Titulo,
@@ -202,11 +203,9 @@ function Categorias({ categorias, aoMudar }: { categorias: CategoriaDespesa[]; a
 
   return (
     <Cartao className="pad-cartao mt-4 lg:mt-6">
-      <details>
-        <summary className="cursor-pointer">
-          <h2 className={`inline ${TITULO_SECAO}`}>Categorias</h2>
-          <span className="text-sm text-suave"> · {categorias.filter((c) => c.ativa).length} ativas</span>
-        </summary>
+      <h2 className={TITULO_SECAO}>Categorias</h2>
+      <details className="group mt-2">
+        <Resumo>Ver categorias · {categorias.filter((c) => c.ativa).length} ativas</Resumo>
         <p className="mb-3 mt-2 text-xs text-suave">
           Categoria com despesa lançada não pode ser excluída: desative para tirar da lista de lançamento.
         </p>

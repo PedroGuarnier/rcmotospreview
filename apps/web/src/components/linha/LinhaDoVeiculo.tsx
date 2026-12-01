@@ -395,7 +395,7 @@ function Debitos({
                     </Botao>
                     <Botao
                       pequeno
-                      tom="fantasma"
+                      tom="perigo"
                       ocupado={ocupado}
                       onClick={() => {
                         if (!confirm(`Excluir o débito “${d.descricao}”?`)) return;

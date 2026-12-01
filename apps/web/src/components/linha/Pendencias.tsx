@@ -3,7 +3,8 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
-import { Aviso, Carregando, Cartao, Etiqueta, classeBotao } from "@/components/ui";
+import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
+import { LINK_CANTO } from "@/components/gestao/visual";
 import { buscar, mensagemDe } from "@/lib/api";
 import { STATUS_AVISO, data } from "@/lib/formato";
 import type { Gravidade, Pendencia, Pendencias, TipoPendencia } from "@/lib/tipos";
@@ -62,7 +63,7 @@ export function PendenciasLinha({ comLinkQuadro = true }: { comLinkQuadro?: bool
       <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h2 className="titulo-display text-[26px] sm:text-[28px]">Pendências da linha do veículo</h2>
         {comLinkQuadro && (
-          <Link href="/quadro" className={`${classeBotao("fantasma", true)} -mr-4`}>
+          <Link href="/quadro" className={LINK_CANTO}>
             Abrir o quadro
           </Link>
         )}

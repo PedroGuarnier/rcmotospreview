@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { Resumo } from "@/components/ui";
 import { mesCurto, mesLongo, moeda, moedaCurta } from "@/lib/formato";
 import type { MesPainel } from "@/lib/tipos";
 
-// Par validado (daltonismo e contraste em fundo claro) com o validador de paleta.
+// Cores do tema (azul e tinta): as duas passam de 3:1 sobre o branco e se distinguem pela
+// claridade; as colunas de cada mês ficam lado a lado com um vão branco entre elas.
 const SERIES = [
-  { chave: "faturamento", rotulo: "Faturamento", cor: "#4A45E8" },
-  { chave: "lucro", rotulo: "Lucro", cor: "#B8860B" },
+  { chave: "faturamento", rotulo: "Faturamento", cor: "var(--color-azul)" },
+  { chave: "lucro", rotulo: "Lucro", cor: "var(--color-tinta)" },
 ] as const;
 
 function teto(valor: number): number {
@@ -37,7 +39,7 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
       </figcaption>
 
       <div className="flex gap-2">
-        <div className="relative h-52 w-14 shrink-0 text-right text-[11px] text-suave" aria-hidden>
+        <div className="relative h-52 w-14 shrink-0 text-right text-xs text-suave" aria-hidden>
           {linhas.map((v) => (
             <span key={v} className="num absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>
               {v === 0 ? "0" : moedaCurta(v).replace("R$ ", "")}
@@ -106,7 +108,7 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
           )}
         </div>
       </div>
-      <div className="ml-16 flex text-center text-[10px] tracking-tight text-suave sm:text-[11px] sm:tracking-normal" aria-hidden>
+      <div className="ml-16 flex text-center text-xs tracking-tight text-suave sm:tracking-normal" aria-hidden>
         {meses.map((m) => (
           <span key={m.mes} className="flex-1 pt-1.5">
             {mesCurto(m.mes)}
@@ -114,8 +116,8 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
         ))}
       </div>
 
-      <details className="divisor mt-5 pt-3 text-sm">
-        <summary className="cursor-pointer py-2 font-medium text-azul">Ver em tabela</summary>
+      <details className="group divisor mt-5 pt-2 text-sm">
+        <Resumo>Ver em tabela</Resumo>
         {/* w-0 + min-w-full: a tabela larga rola só aqui dentro e não alarga o cartão nem a página */}
         <div className="mt-2 w-0 min-w-full overflow-x-auto">
           <table className="num w-full min-w-[520px] text-left text-sm">

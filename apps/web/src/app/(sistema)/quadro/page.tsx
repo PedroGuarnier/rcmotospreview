@@ -26,6 +26,7 @@ function MenuMover({
 }) {
   const pode = usePode();
   const menu = useRef<HTMLDetailsElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
   const [aberto, setAberto] = useState(false);
   const destinos = (c.vendido ? ETAPAS_VENDIDO : SITUACOES_ESTOQUE).filter((s) => s !== c.situacao);
 
@@ -46,7 +47,21 @@ function MenuMover({
   }, [aberto]);
 
   return (
-    <details ref={menu} className="relative" onToggle={(e) => setAberto(e.currentTarget.open)}>
+    <details
+      ref={menu}
+      className="relative"
+      onToggle={(e) => {
+        const abriu = e.currentTarget.open;
+        setAberto(abriu);
+        // Só apresentação: perto do fim da tela, rola até o menu aparecer inteiro (acima da barra do celular).
+        if (abriu) {
+          const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          requestAnimationFrame(() =>
+            lista.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: suave ? "smooth" : "auto" }),
+          );
+        }
+      }}
+    >
       <summary
         className={`${classeBotao("neutro", true)} cursor-pointer list-none [&::-webkit-details-marker]:hidden ${
           ocupado ? "pointer-events-none opacity-50" : ""
@@ -54,7 +69,10 @@ function MenuMover({
       >
         Mover <span aria-hidden>▾</span>
       </summary>
-      <div className="absolute right-0 z-20 mt-1.5 w-64 rounded-bloco border-[1.5px] border-borda bg-white p-2">
+      <div
+        ref={lista}
+        className="absolute right-0 z-20 mt-1.5 w-64 scroll-mb-[calc(5rem+env(safe-area-inset-bottom))] scroll-mt-20 rounded-bloco border-[1.5px] border-borda bg-white p-2 lg:scroll-mb-4"
+      >
         <p className="sobre px-3 pb-1.5 pt-2 text-suave">Mover para</p>
         {destinos.map((s) => {
           const bloqueio = s === "a_venda" ? c.bloqueio_a_venda : null;
@@ -112,11 +130,10 @@ function Cartao({
     >
       <Link href={`/estoque/${c.id}`} className="group flex gap-3">
         <div className="h-14 w-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-gelo">
-          {c.foto_capa ? (
+          {/* Sem foto: fica só o fundo gelo (o nome do veículo está ao lado) */}
+          {c.foto_capa && (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
             <img src={c.foto_capa} alt="" loading="lazy" className="size-full object-cover" draggable={false} />
-          ) : (
-            <span className="grid size-full place-items-center text-[10px] text-suave">Sem foto</span>
           )}
         </div>
         <div className="min-w-0">

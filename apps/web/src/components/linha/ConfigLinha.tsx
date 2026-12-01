@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Variaveis, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import type { ConfigLinha, EtapaTransferencia } from "@/lib/tipos";
 
@@ -23,24 +23,6 @@ const EXEMPLO: Record<string, string> = {
 
 function previa(texto: string) {
   return texto.replace(/\{(\w+)\}/g, (inteiro, nome: string) => EXEMPLO[nome] ?? inteiro);
-}
-
-function Variaveis({ variaveis, aoEscolher }: { variaveis: Record<string, string>; aoEscolher: (v: string) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {Object.entries(variaveis).map(([nome, descricao]) => (
-        <button
-          key={nome}
-          type="button"
-          title={descricao}
-          onClick={() => aoEscolher(`{${nome}}`)}
-          className="min-h-9 rounded-full border-[1.5px] border-borda bg-white px-3 font-mono text-xs text-azul hover:border-azul lg:min-h-7 lg:px-2.5"
-        >
-          {`{${nome}}`}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function EditorLembrete({
@@ -149,7 +131,7 @@ function ModeloNotificacao({ c, aoSalvar }: { c: ConfigLinha; aoSalvar: (c: Conf
           setSalvo(false);
           setModelo(e.target.value);
         }}
-        className="[&_textarea]:font-mono [&_textarea]:text-[13px]"
+        className="[&_textarea]:text-sm"
       />
       <Variaveis variaveis={c.variaveis_notificacao} aoEscolher={(v) => setModelo((t) => `${t}${v}`)} />
       <p className="text-xs text-suave">

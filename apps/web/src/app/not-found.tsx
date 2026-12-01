@@ -13,7 +13,7 @@ export const metadata: Metadata = {
  */
 export default function NaoEncontrada() {
   return (
-    <main className="grid min-h-dvh place-items-center bg-tinta px-5 py-12 text-white">
+    <main className="fundo-escuro grid min-h-dvh place-items-center bg-tinta px-5 py-12 text-white">
       <div className="w-full max-w-xl">
         <Link href="/" className="inline-flex items-center gap-3" aria-label="RC Motos — início">
           <Image src="/logo.png" alt="" width={48} height={48} />
@@ -29,9 +29,9 @@ export default function NaoEncontrada() {
         </p>
         <Link
           href="/#vitrine"
-          className="display mt-8 inline-flex min-h-13 items-center rounded-md bg-amarelo px-6 text-lg tracking-wide text-tinta transition-colors hover:bg-white"
+          className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-amarelo px-6 text-base font-medium text-tinta transition-colors hover:bg-amarelo-escuro"
         >
-          Ver a vitrine
+          Ver a vitrine <span aria-hidden>→</span>
         </Link>
       </div>
     </main>

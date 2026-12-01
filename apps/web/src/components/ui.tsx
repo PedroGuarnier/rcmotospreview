@@ -21,9 +21,13 @@
  *   className={classeBotao("secundario")}.
  * - Formulário: <Campo>, <CampoValor> (R$), <Selecao>, <AreaTexto>, todos com <Rotulo>.
  *   Controle próprio com a mesma aparência: CLASSE_CAMPO (pílula) ou CLASSE_AREA (textarea, 20px).
- * - Filtro que liga/desliga: <Chip ativo={…} onClick={…}> (pílula, aria-pressed, 44px no celular).
+ * - Filtro que liga/desliga, abas e seletores de opção: <Chip ativo={…} onClick={…}> (pílula,
+ *   aria-pressed, 44px no celular; selecionado em navy). Link com cara de chip: classeChip(ativo).
+ *   O amarelo fica reservado para a ação principal (nunca para "selecionado").
+ * - Abrir/fechar: <details className="group"><Resumo>Ver em tabela</Resumo>…</details>.
  * - Situação/categoria: <Etiqueta cor="…"> (pílula). Mensagem: <Aviso tom="erro"|"info">.
- *   Lista vazia: <Vazio>. Carregando: <Carregando>. Janela: <Modal> (40px; folha de baixo no celular).
+ *   Lista vazia: <Vazio>. Carregando: <Carregando>. Janela: <Modal> (40px; folha de baixo no celular);
+ *   formulário longo nela: botões em <div className={`${RODAPE_MODAL} ${BOTOES_RODAPE}`}>.
  * - Largura da página: max-w-pagina (1280px). Raios: rounded-cartao, rounded-bloco, rounded-full.
  * - Sem shadow-* (o tema não tem mais sombras): menu suspenso usa "border border-borda".
  * - Negrito (600/700) só onde carrega significado: valor principal, cabeçalho de tabela, nome do
@@ -151,7 +155,15 @@ export function Etiqueta({
   return sobreFoto ? <span className="inline-flex rounded-full bg-white">{etiqueta}</span> : etiqueta;
 }
 
-/** Filtro em pílula que liga/desliga (aria-pressed); 44px de alvo no celular. */
+/** As classes do <Chip>, para um <Link> ou aba com a mesma cara (selecionado = navy cheio). */
+export function classeChip(ativo: boolean): string {
+  return `inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+    ativo ? "border-tinta bg-tinta text-white" : "border-tinta/45 bg-white text-tinta hover:border-tinta"
+  }`;
+}
+
+/** Filtro em pílula que liga/desliga (aria-pressed); 44px de alvo no celular.
+ * Em grupo de abas (role="tab"), passe aria-selected e aria-pressed={undefined}. */
 export function Chip({
   ativo,
   className = "",
@@ -163,12 +175,25 @@ export function Chip({
       type="button"
       aria-pressed={ativo}
       {...props}
-      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-        ativo ? "border-tinta bg-tinta text-white" : "border-borda bg-white text-tinta hover:border-tinta"
-      } ${className}`}
+      className={`${classeChip(ativo)} ${className}`}
     >
       {children}
     </button>
+  );
+}
+
+/** Cabeçalho de "abrir/fechar": use dentro de <details className="group">. Pílula de 44px com
+ * realce no hover e a seta ▾ própria (gira ao abrir), no lugar do triângulo nativo. */
+export function Resumo({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <summary
+      className={`-mx-3 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full px-3 text-sm font-semibold hover:bg-gelo [&::-webkit-details-marker]:hidden ${className}`}
+    >
+      <span className="min-w-0">{children}</span>
+      <span aria-hidden className="shrink-0 text-suave transition-transform group-open:rotate-180">
+        ▾
+      </span>
+    </summary>
   );
 }
 
@@ -199,7 +224,7 @@ export function Vazio({ children }: { children: React.ReactNode }) {
 }
 
 const CAMPO =
-  "w-full min-h-12 rounded-full border-[1.5px] border-borda bg-white px-5 text-base text-tinta placeholder:text-suave/70 focus:border-azul focus:outline-none focus:ring-3 focus:ring-azul/20 disabled:bg-gelo disabled:text-suave";
+  "w-full min-h-12 rounded-full border-[1.5px] border-tinta/45 bg-white px-5 text-base text-tinta placeholder:text-suave/70 focus:border-azul focus:outline-none focus:ring-3 focus:ring-azul/20 disabled:bg-gelo disabled:text-suave";
 
 /** A mesma aparência dos campos, para controles próprios (ex.: lista com busca da FIPE). */
 export const CLASSE_CAMPO = CAMPO;
@@ -328,6 +353,15 @@ export function CampoValor({
   );
 }
 
+/** Rodapé de ações de formulário longo dentro do <Modal>: fica preso no pé da janela enquanto o
+ * conteúdo rola (pontilhado em cima), para o botão de salvar estar sempre à vista. O "bottom" e a
+ * margem negativos descontam o respiro de baixo do <Modal> (o sticky conta a partir dele). */
+export const RODAPE_MODAL =
+  "sticky -bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-10 -mx-5 -mb-[max(1.5rem,env(safe-area-inset-bottom))] divisor bg-white px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-bottom-10 sm:-mx-10 sm:-mb-10 sm:px-10 sm:pb-8";
+
+/** Botões do rodapé: lado a lado ocupando a linha; se não couberem, a ação principal (a última) sobe. */
+export const BOTOES_RODAPE = "flex flex-wrap-reverse gap-2 [&>*]:flex-auto sm:justify-end sm:[&>*]:flex-none";
+
 /** Janela modal: folha que sobe no celular, caixa centralizada no computador. */
 export function Modal({
   titulo,
@@ -390,6 +424,32 @@ export function Modal({
         </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** Pílulas de variável de modelo ({loja}, {cpf}…): tocar insere a variável no texto. Uma só para a
+ * régua, a notificação e os documentos da venda (44px no celular; DM Sans, sem fonte de máquina). */
+export function Variaveis({
+  variaveis,
+  aoEscolher,
+}: {
+  variaveis: Record<string, string>;
+  aoEscolher: (variavel: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {Object.entries(variaveis).map(([nome, descricao]) => (
+        <button
+          key={nome}
+          type="button"
+          title={descricao}
+          onClick={() => aoEscolher(`{${nome}}`)}
+          className="min-h-11 rounded-full border-[1.5px] border-borda bg-white px-3 text-xs font-medium text-azul transition-colors hover:border-azul lg:min-h-9"
+        >
+          {`{${nome}}`}
+        </button>
+      ))}
     </div>
   );
 }

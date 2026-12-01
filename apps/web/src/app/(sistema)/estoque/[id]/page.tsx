@@ -623,7 +623,7 @@ function Veiculo() {
                   className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-10 ${
                     s === v.situacao
                       ? "border-tinta bg-tinta text-white"
-                      : "border-borda bg-white hover:border-tinta disabled:opacity-50 disabled:hover:border-borda"
+                      : "border-tinta/45 bg-white hover:border-tinta disabled:opacity-50 disabled:hover:border-tinta/45"
                   }`}
                 >
                   {SITUACAO[s]}

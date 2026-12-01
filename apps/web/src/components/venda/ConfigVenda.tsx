@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Chip, Variaveis, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
 import type { ConfigVenda as Config, ModelosVenda, TipoDocumentoVenda } from "@/lib/tipos";
@@ -158,21 +158,9 @@ function Modelo({
           setSalvo(false);
           setTexto(e.target.value);
         }}
-        className="[&_textarea]:font-mono [&_textarea]:text-[13px]"
+        className="[&_textarea]:text-sm"
       />
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(variaveis).map(([nome, descricao]) => (
-          <button
-            key={nome}
-            type="button"
-            title={descricao}
-            onClick={() => setTexto((t) => `${t}{${nome}}`)}
-            className="min-h-11 rounded-full border-[1.5px] lg:min-h-9 border-borda bg-white px-3 font-mono text-xs text-azul transition-colors hover:border-azul"
-          >
-            {`{${nome}}`}
-          </button>
-        ))}
-      </div>
+      <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
       <p className="text-xs text-suave">
         Razão social, CNPJ, endereço e cidade da loja vêm da configuração do site (LOJA_*). O que faltar sai marcado para
         preencher na hora de imprimir.
@@ -223,18 +211,16 @@ export function ConfigVenda() {
       </p>
       <div role="tablist" className="mb-4 flex flex-wrap gap-2">
         {data.modelos.map((m) => (
-          <button
+          <Chip
             key={m.tipo}
-            type="button"
+            ativo={m.tipo === aba}
             role="tab"
             aria-selected={m.tipo === aba}
+            aria-pressed={undefined}
             onClick={() => setAba(m.tipo)}
-            className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-              m.tipo === aba ? "border-azul bg-azul text-white" : "border-borda bg-white hover:border-tinta"
-            }`}
           >
             {m.titulo}
-          </button>
+          </Chip>
         ))}
       </div>
       <Modelo

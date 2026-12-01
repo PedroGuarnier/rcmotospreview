@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { Aviso, Carregando, Cartao, SeletorMes } from "@/components/ui";
+import { Aviso, Carregando, Cartao, Resumo, SeletorMes } from "@/components/ui";
 import { TITULO_SECAO } from "./visual";
 import { buscar, mensagemDe } from "@/lib/api";
 import { diferenca } from "@/lib/gestao";
@@ -52,7 +52,7 @@ function Evolucao({ serie, mes }: { serie: ResultadoMes[]; mes: string }) {
           })}
         </div>
       </div>
-      <div className="mt-1.5 flex gap-1.5 text-center text-[11px] text-suave sm:gap-2.5" aria-hidden>
+      <div className="mt-1.5 flex gap-1.5 text-center text-xs text-suave sm:gap-2.5" aria-hidden>
         {serie.map((m) => (
           <span key={m.mes} className={`num flex-1 ${m.mes === mes ? "font-semibold text-tinta" : ""}`}>
             {mesCurto(m.mes)}
@@ -63,8 +63,8 @@ function Evolucao({ serie, mes }: { serie: ResultadoMes[]; mes: string }) {
           </span>
         ))}
       </div>
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer py-1.5 font-medium text-azul">Ver em tabela</summary>
+      <details className="group mt-3 text-sm">
+        <Resumo>Ver em tabela</Resumo>
         {/* w-0 + min-w-full: a tabela larga rola só aqui dentro, sem alargar o cartão */}
         <div className="mt-2 w-0 min-w-full overflow-x-auto">
           <table className="num w-full min-w-[560px] text-left text-sm">
@@ -196,8 +196,8 @@ export function ResultadoDoMes({ comSeletor = false }: { comSeletor?: boolean })
             </table>
 
             {(r.despesas_por_categoria.length > 0 || r.comissoes_por_vendedor.length > 0) && (
-              <details className="mt-4 text-sm">
-                <summary className="cursor-pointer py-1.5 font-medium text-azul">Detalhe das despesas e comissões</summary>
+              <details className="group mt-3 text-sm">
+                <Resumo>Detalhe das despesas e comissões</Resumo>
                 <div className="mt-3 grid gap-5 sm:grid-cols-2">
                   <div>
                     <p className="sobre mb-1.5 text-suave">Despesas por categoria</p>

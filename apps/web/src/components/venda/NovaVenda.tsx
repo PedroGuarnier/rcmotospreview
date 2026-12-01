@@ -82,15 +82,15 @@ function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
             aria-current={i === indice ? "step" : undefined}
             className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-[1.5px] px-2 text-sm font-medium transition-colors disabled:cursor-default sm:justify-start sm:px-2 sm:text-base ${
               i === indice
-                ? "border-azul bg-azul text-white"
+                ? "border-tinta bg-tinta text-white"
                 : i < indice
-                  ? "border-azul/40 bg-white text-azul hover:border-azul"
+                  ? "border-tinta/45 bg-white text-tinta hover:border-tinta"
                   : "border-borda bg-transparent text-suave"
             }`}
           >
             <span
               className={`hidden size-7 shrink-0 place-items-center rounded-full text-xs font-semibold sm:grid ${
-                i === indice ? "bg-amarelo text-tinta" : i < indice ? "bg-azul/10" : "bg-white"
+                i === indice ? "bg-amarelo text-tinta" : i < indice ? "bg-gelo" : "bg-white"
               }`}
             >
               {i < indice ? "✓" : i + 1}
@@ -136,7 +136,7 @@ function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
 function Rodape({ children, erro, motivo }: { children: React.ReactNode; erro?: string | null; motivo?: string | null }) {
   return (
     <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] z-20 mt-6 lg:bottom-4">
-      <div className="space-y-3 rounded-cartao border-[1.5px] border-tinta/15 bg-white p-3 sm:p-4 sm:pl-6">
+      <div className="space-y-2 rounded-cartao border-[1.5px] border-tinta/15 bg-white p-2 sm:space-y-3 sm:p-4 sm:pl-6">
         <Aviso>{erro}</Aviso>
         {!erro && motivo && (
           <p role="status" className="px-2 text-sm text-suave sm:px-0">
@@ -515,9 +515,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
             onChange={(e) => setObservacoes(e.target.value)}
           />
           <Rodape erro={erro} motivo={podeResumo || diferenca !== 0 ? null : motivoPagamento}>
-            <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1">
-              <Saldo diferenca={diferenca} aoCompletar={partes.length ? ajustarUltima : undefined} />
-            </div>
+            <Saldo diferenca={diferenca} aoCompletar={partes.length ? ajustarUltima : undefined} />
             <Botao tom="neutro" onClick={() => irPara("comprador")}>
               Voltar
             </Botao>

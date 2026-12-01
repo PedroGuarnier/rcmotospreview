@@ -5,7 +5,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { LINHA_CLICAVEL, TITULO_SECAO } from "@/components/gestao/visual";
 import { usePode } from "@/components/Sessao";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, Selecao, Vazio, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Chip, Etiqueta, Modal, Resumo, Selecao, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { CANAL_ACEITE, COR_ACORDO, STATUS_ACORDO, data, dataHora, moeda } from "@/lib/formato";
 import type { Acordo, CanalAceite, CobrancaDetalhe } from "@/lib/tipos";
@@ -254,8 +254,8 @@ function AcordoDaVenda({ a, aoMudar }: { a: Acordo; aoMudar: () => void }) {
         ))}
 
       {!encerrado && (
-        <details className="mt-2">
-          <summary className="cursor-pointer py-1.5 text-sm font-medium text-azul">Pagamentos do acordo</summary>
+        <details className="group mt-2">
+          <Resumo>Pagamentos do acordo</Resumo>
           <div className="mt-2 rounded-bloco bg-gelo px-4 py-2">
             <TabelaPagamentos pagamentos={a.pagamentos} />
           </div>
@@ -372,18 +372,16 @@ export function ListaAcordos() {
         <h2 className={TITULO_SECAO}>Acordos</h2>
         <div role="tablist" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 py-0.5">
           {ABAS.map((a) => (
-            <button
+            <Chip
               key={a.valor}
-              type="button"
+              ativo={aba === a.valor}
               role="tab"
               aria-selected={aba === a.valor}
+              aria-pressed={undefined}
               onClick={() => setAba(a.valor)}
-              className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-                aba === a.valor ? "bg-amarelo text-tinta" : "text-tinta hover:bg-gelo"
-              }`}
             >
               {a.rotulo}
-            </button>
+            </Chip>
           ))}
         </div>
       </div>
