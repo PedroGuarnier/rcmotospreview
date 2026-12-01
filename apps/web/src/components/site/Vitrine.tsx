@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
 import { ORDENS, type Ordem, semAcento } from "./anuncio";
+import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { Barras } from "./pecas";
 
@@ -103,11 +104,14 @@ export function Vitrine({
       </div>
 
       {veiculos.length === 0 ? (
-        <div className="vitrine__vazia" data-revelar>
-          <p>A vitrine está sendo atualizada neste momento. Chame a loja e a gente diz o que tem no pátio hoje.</p>
-          <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener">
-            Perguntar no WhatsApp
-          </a>
+        <div className="vitrine__sem-resultado">
+          <div className="vitrine__vazia" data-revelar>
+            <p>A vitrine está sendo atualizada neste momento. Chame a loja e a gente diz o que tem no pátio hoje.</p>
+            <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener">
+              Perguntar no WhatsApp
+            </a>
+          </div>
+          <AviseMe tipo={tipo} />
         </div>
       ) : (
         <>
@@ -173,19 +177,23 @@ export function Vitrine({
           </p>
 
           {lista.length === 0 ? (
-            <div className="vitrine__vazia">
-              <p>
-                Nada encontrado com esse filtro. Pode ser que o veículo que você procura esteja chegando — pergunte à
-                loja.
-              </p>
-              <div className="vitrine__vazia-acoes">
-                <button type="button" className="acao acao--tinta acao--sem-seta" onClick={limpar}>
-                  Limpar filtros
-                </button>
-                <a className="acao acao--linha" href={linkLoja} target="_blank" rel="noopener">
-                  Perguntar no WhatsApp
-                </a>
+            <div className="vitrine__sem-resultado">
+              <div className="vitrine__vazia">
+                <p>
+                  Nada encontrado com esse filtro. Pode ser que o veículo que você procura esteja chegando: deixe seu
+                  WhatsApp e a loja avisa quando chegar.
+                </p>
+                <div className="vitrine__vazia-acoes">
+                  <button type="button" className="acao acao--tinta acao--sem-seta" onClick={limpar}>
+                    Limpar filtros
+                  </button>
+                  <a className="acao acao--linha" href={linkLoja} target="_blank" rel="noopener">
+                    Perguntar no WhatsApp
+                  </a>
+                </div>
               </div>
+              {/* a busca que não achou nada já vira o "o que procura" */}
+              <AviseMe procuraInicial={busca.trim()} tipo={tipo} />
             </div>
           ) : (
             <div className="grade">

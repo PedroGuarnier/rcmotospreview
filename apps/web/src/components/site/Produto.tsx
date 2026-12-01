@@ -12,9 +12,11 @@ import {
   caminhoVitrine,
   chegouEstaSemana,
   linkVeiculo,
+  nomeComAno,
   nomeVeiculo,
   queroEsse,
 } from "./anuncio";
+import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { contarClique, contarVisita } from "./contagem";
 import { Galeria } from "./Galeria";
@@ -212,6 +214,29 @@ export function Produto({
           </div>
         </section>
       )}
+
+      {/* Não é bem este? A pessoa deixa o WhatsApp e a loja avisa quando chegar um parecido. */}
+      <section className="claro avise-secao" aria-labelledby="titulo-avise">
+        <div className="avise-secao__grade">
+          <div>
+            <p className="sobretitulo">
+              <Barras /> Não é bem este?
+            </p>
+            <h2 id="titulo-avise" className="outdoor avise-secao__titulo">
+              Quer algo <em>parecido?</em>
+            </h2>
+            <p className="avise-secao__texto">
+              Conte o que você procura. Quando chegar {veiculo.tipo === "moto" ? "uma moto parecida" : "um carro parecido"},
+              a loja chama você no WhatsApp.
+            </p>
+          </div>
+          <AviseMe
+            procuraInicial={`Algo parecido com ${veiculo.tipo === "moto" ? "a" : "o"} ${nomeComAno(veiculo)}`}
+            tipo={veiculo.tipo}
+            veiculoId={veiculo.id}
+          />
+        </div>
+      </section>
 
       {outros.length > 0 && (
         <section className="claro outros" aria-labelledby="titulo-outros">

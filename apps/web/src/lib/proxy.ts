@@ -14,7 +14,14 @@ const API_URL = process.env.API_URL ?? "http://localhost:8000";
 
 // asaas-access-token: token do webhook do Asaas (POST /api/webhooks/asaas), conferido pela API.
 const REPASSAR_IDA = ["cookie", "content-type", "accept", "user-agent", "x-forwarded-for", "asaas-access-token"];
-const REPASSAR_VOLTA = ["content-type", "cache-control", "etag", "last-modified", "content-disposition"];
+const REPASSAR_VOLTA = [
+  "content-type",
+  "cache-control",
+  "etag",
+  "last-modified",
+  "content-disposition",
+  "x-content-type-options", // documentos anexados: o navegador não adivinha o tipo
+];
 
 export async function repassar(req: Request, caminho: string[], prefixo = ""): Promise<Response> {
   const origem = new URL(req.url);

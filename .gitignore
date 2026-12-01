@@ -17,6 +17,8 @@ node_modules/
 
 # Fotos enviadas (ficam em volume / armazenamento, não no git)
 apps/api/uploads/
+# Documentos anexados (privados: CRLV, CNH, contratos)
+apps/api/documentos/
 
 # Sistema / editor
 .DS_Store

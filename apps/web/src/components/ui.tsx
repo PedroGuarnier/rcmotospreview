@@ -138,6 +138,9 @@ export function Vazio({ children }: { children: React.ReactNode }) {
 const CAMPO =
   "w-full min-h-11 rounded-xl border border-borda bg-white px-3.5 text-[15px] text-tinta placeholder:text-suave/60 focus:border-azul focus:outline-none focus:ring-2 focus:ring-azul/20 disabled:bg-gelo";
 
+/** A mesma aparência dos campos, para controles próprios (ex.: lista com busca da FIPE). */
+export const CLASSE_CAMPO = CAMPO;
+
 export function Rotulo({
   rotulo,
   dica,

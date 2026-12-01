@@ -16,10 +16,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 
 RUN useradd --system --uid 1001 app \
-    && mkdir -p /dados/uploads \
+    && mkdir -p /dados/uploads /dados/documentos \
     && chown -R app /dados
 USER app
-ENV UPLOADS_DIR=/dados/uploads
+ENV UPLOADS_DIR=/dados/uploads \
+    DOCUMENTOS_DIR=/dados/documentos
 
 EXPOSE 8000
 # Aplica as migrações pendentes e sobe a API.

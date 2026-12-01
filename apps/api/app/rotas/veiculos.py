@@ -86,6 +86,12 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
         renavam=veiculo.renavam,
         data_compra=veiculo.data_compra,
         observacoes=veiculo.observacoes,
+        # avaliação FIPE guardada (referência pública)
+        fipe_codigo=veiculo.fipe_codigo,
+        fipe_valor=veiculo.fipe_valor,
+        fipe_referencia=veiculo.fipe_referencia,
+        fipe_descricao=veiculo.fipe_descricao,
+        fipe_chave=veiculo.fipe_chave,
         fotos=[
             schemas.FotoOut(id=f.id, url=fotos.url(f.arquivo), miniatura_url=fotos.url(f.miniatura))
             for f in veiculo.fotos

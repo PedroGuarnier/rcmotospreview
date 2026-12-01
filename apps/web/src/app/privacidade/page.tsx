@@ -12,7 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const canonico = siteUrl();
   return {
     title: { absolute: "Privacidade — RC Motos" },
-    description: "O que o site da RC Motos faz com os seus dados: sem cadastro, sem cookies de rastreamento.",
+    description:
+      "O que o site da RC Motos faz com os seus dados: sem cadastro, sem cookies de rastreamento, e o pedido “me avise quando chegar”.",
     robots: catalogo?.ilustrativo ? ROBOTS_DEMONSTRACAO : { index: true, follow: true },
     alternates: canonico ? { canonical: `${canonico}/privacidade` } : undefined,
   };
@@ -26,6 +27,10 @@ export default function Privacidade() {
   const loja = obterLoja();
   const linkLoja = linkWhats(loja.whatsapp, "Olá! Tenho uma dúvida sobre os meus dados (privacidade).");
   const empresa = [loja.razaoSocial, loja.cnpj && `CNPJ ${loja.cnpj}`].filter(Boolean).join(", ");
+  // Prazo de guarda dos pedidos "me avise": o mesmo que o agendador da API cumpre (12 meses).
+  const meses = Number(process.env.INTERESSADOS_RETENCAO_MESES ?? "12");
+  const retencao =
+    Number.isInteger(meses) && meses > 0 ? (meses === 1 ? "1 mês" : `${meses} meses`) : "12 meses";
   const terceiros = [loja.endereco && "o endereço abre no Google Maps", loja.instagram && "o perfil abre no Instagram"]
     .filter(Boolean)
     .join(" e ");
@@ -51,7 +56,10 @@ export default function Privacidade() {
             <li>
               Não usa cookies de rastreamento nem de publicidade, nem ferramentas de análise de outras empresas.
             </li>
-            <li>Não tem formulário que grave o que você digita.</li>
+            <li>
+              Não grava o que você digita, com uma exceção: o pedido “Me avise quando chegar”, e só se você marcar que
+              concorda (explicado logo abaixo).
+            </li>
           </ul>
         </section>
 
@@ -67,6 +75,39 @@ export default function Privacidade() {
           <p>
             Para evitar abuso, o servidor limita quantas contagens e consultas de placa podem vir da mesma conexão
             por minuto. Para isso ele lembra o endereço da conexão por um minuto, só na memória, sem gravar.
+          </p>
+        </section>
+
+        <section aria-labelledby="priv-avise">
+          <h2 id="priv-avise">“Me avise quando chegar”</h2>
+          <p>
+            Na página de um veículo e na vitrine, quando a busca não acha o que você quer, você pode pedir para a loja
+            avisar quando chegar algo parecido. Só nesse caso o site guarda dados seus:
+          </p>
+          <ul>
+            <li>
+              <strong>O que é guardado:</strong> o nome e o WhatsApp que você digitar, o que você procura (o texto que
+              escreveu e, se pediu a partir de um anúncio, qual era o veículo), a data e a hora do pedido e o texto
+              com que você concordou.
+            </li>
+            <li>
+              <strong>Para quê:</strong> só para a equipe de vendas da loja chamar você no WhatsApp quando chegar um
+              veículo como o que procura. Não é usado para propaganda, não é vendido nem passado para outras empresas.
+            </li>
+            <li>
+              <strong>Por quanto tempo:</strong> enquanto a loja estiver procurando o veículo para você. Se ninguém
+              falar com você nem mexer no pedido por {retencao}, ele é apagado sozinho. Se você comprar na loja, os
+              dados passam a fazer parte do cadastro da compra.
+            </li>
+            <li>
+              <strong>Como pedir para apagar:</strong> mande uma mensagem no WhatsApp da loja pedindo a exclusão, ou
+              responda “não quero mais” quando a loja chamar. O pedido é apagado do sistema; fica só o histórico interno
+              da loja registrando que ele existiu e foi apagado (sem o seu número completo).
+            </li>
+          </ul>
+          <p>
+            Para evitar abuso, o formulário aceita poucos pedidos seguidos da mesma conexão (o endereço da conexão
+            fica só na memória do servidor, por um minuto) e tem um campo escondido que só robôs preenchem.
           </p>
         </section>
 
@@ -111,7 +152,7 @@ export default function Privacidade() {
           </a>
         </section>
 
-        <p className="dado privacidade__data">Atualizada em 26/11/2026</p>
+        <p className="dado privacidade__data">Atualizada em 01/12/2026</p>
       </article>
     </Moldura>
   );

@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
+import { Retornos } from "@/components/interessados/Retornos";
 import { PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo } from "@/components/ui";
@@ -131,6 +132,13 @@ function Conteudo() {
           detalhe={`${mes.carro.vendas} ${mes.carro.vendas === 1 ? "carro vendido" : "carros vendidos"}`}
         />
       </div>
+
+      {/* Interessados: retornos de hoje e atrasados, e "chegou o que procuravam" (some sem pendência) */}
+      {pode("interessados.ver") && (
+        <div className="mt-4 empty:hidden">
+          <Retornos />
+        </div>
+      )}
 
       {pode("cobranca.ver") && (
         <div className="mt-4 space-y-4">

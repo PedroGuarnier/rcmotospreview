@@ -446,6 +446,44 @@ def consultar_aportes(db: Session, usuario: Usuario, entrada: dict) -> dict:
     )
 
 
+# ---- Tabela FIPE ("quanto vale uma Biz 125 2021 na FIPE?"): cache do mês ou API Parallelum
+
+
+def consultar_fipe(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    from app import fipe  # import tardio: só quem pergunta da FIPE carrega o cliente HTTP
+
+    tipo = _tipo(entrada)
+    marca = str(entrada.get("marca") or "").strip()
+    modelo = str(entrada.get("modelo") or "").strip()
+    if tipo is None or not marca or not modelo:
+        raise ErroFerramenta("Informe tipo (moto ou carro), marca e modelo.")
+    ano = entrada.get("ano")
+    if ano is not None and (not isinstance(ano, int) or not 1950 <= ano <= 2100):
+        raise ErroFerramenta("ano inválido.")
+    try:
+        achado = fipe.procurar(db, tipo, marca[:60], modelo[:80], ano)
+    except fipe.FipeIndisponivel as erro:
+        raise ErroFerramenta(str(erro)) from erro
+    except fipe.FipeNaoEncontrado:
+        achado = None
+    if achado is None:
+        raise ErroFerramenta(
+            "Não achei esse veículo e ano na tabela FIPE. Confira marca, modelo e ano, ou use a "
+            "consulta FIPE no cadastro do veículo."
+        )
+    return _limpo(
+        {
+            "veiculo_na_fipe": achado["descricao"],
+            "valor_fipe": reais(achado["valor"]),
+            "mes_de_referencia": achado["mes_referencia"],
+            "codigo_fipe": achado["codigo_fipe"],
+            "aviso": "a FIPE não respondeu agora: este é o valor guardado de outro mês"
+            if achado["desatualizado"]
+            else None,
+        }
+    )
+
+
 # ---------------------------------------------------------------------------------------
 # Definições para o modelo
 # ---------------------------------------------------------------------------------------
@@ -543,6 +581,22 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         (),
         consultar_aportes,
         P.aportes_ver,
+    ),
+    Ferramenta(
+        "consultar_fipe",
+        "Valor da tabela FIPE de um veículo (referência de mercado, não é o preço da loja): "
+        "tipo, marca, modelo e ano do modelo. Devolve o nome do veículo na FIPE, o valor, o mês "
+        "de referência e o código FIPE. Se a versão exata não for dita, usa a mais simples do "
+        "modelo: diga na resposta qual versão foi consultada.",
+        {
+            "tipo": _TIPO,
+            "marca": {"type": "string", "description": "ex.: Honda"},
+            "modelo": {"type": "string", "description": "ex.: Biz 125"},
+            "ano": {"type": "integer", "description": "ano do modelo; vazio = o mais recente"},
+        },
+        ("tipo", "marca", "modelo"),
+        consultar_fipe,
+        P.estoque_ver,
     ),
 )
 _POR_NOME = {f.nome: f for f in FERRAMENTAS}

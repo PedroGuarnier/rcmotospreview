@@ -36,7 +36,13 @@ export type Permissao =
   | "cobranca.gerir"
   | "linha.pos_venda"
   | "cobranca.negociar"
-  | "cobranca.aprovar_acordo";
+  | "cobranca.aprovar_acordo"
+  // interessados e documentos
+  | "interessados.ver"
+  | "interessados.gerir"
+  | "documentos.veiculo"
+  | "documentos.cliente_ver"
+  | "documentos.cliente_editar";
 
 export interface Usuario {
   id: number;
@@ -119,6 +125,12 @@ export interface VeiculoDetalhe extends Veiculo {
     imposto: string | null;
     lucro_liquido: string | null;
   } | null;
+  // avaliação FIPE guardada no veículo (referência; vê quem vê o estoque)
+  fipe_codigo: string | null;
+  fipe_valor: string | null;
+  fipe_referencia: string | null;
+  fipe_descricao: string | null;
+  fipe_chave: string | null;
 }
 
 export interface Cliente {
@@ -1081,4 +1093,171 @@ export interface Acordo {
   /** pagamentos do acordo já pagos */
   pagos: number;
   em_aberto: string;
+}
+
+// ---------- Interessados (CRM), "me avise quando chegar", documentos e FIPE
+
+export type OrigemInteressado = "loja" | "whatsapp" | "instagram" | "site" | "indicacao" | "outro";
+export type SituacaoInteressado = "novo" | "em_contato" | "negociando" | "comprou" | "desistiu";
+export type StatusAvisoInteressado = "pendente" | "enviado" | "descartado";
+
+export interface VeiculoInteresse {
+  id: number;
+  descricao: string;
+  tipo: TipoVeiculo;
+  situacao: Situacao;
+  preco_venda: string | null;
+  foto_capa: string | null;
+}
+
+export interface AvisoInteressado {
+  id: number;
+  interessado_id: number;
+  interessado_nome: string;
+  telefone: string;
+  responsavel: PessoaRef | null;
+  veiculo: VeiculoInteresse;
+  mensagem: string;
+  /** wa.me com a mensagem pronta */
+  link_whatsapp: string;
+  status: StatusAvisoInteressado;
+  criado_em: string;
+  resolvido_em: string | null;
+}
+
+export interface AnotacaoInteressado {
+  id: number;
+  texto: string;
+  /** null = registrado pelo sistema */
+  autor_nome: string | null;
+  criado_em: string;
+}
+
+export interface InteressadoResumo {
+  id: number;
+  nome: string;
+  telefone: string;
+  tipo: TipoVeiculo | null;
+  marcas: string[];
+  modelos: string[];
+  ano_min: number | null;
+  ano_max: number | null;
+  preco_min: string | null;
+  preco_max: string | null;
+  observacao: string | null;
+  /** "moto Honda Biz, até R$ 13.000" (vazio sem critério) */
+  resumo: string;
+  origem: OrigemInteressado;
+  situacao: SituacaoInteressado;
+  responsavel: PessoaRef | null;
+  proximo_contato: string | null;
+  /** retorno vencido há N dias (0 = hoje) */
+  dias_atraso: number | null;
+  ultimo_contato_em: string | null;
+  criado_em: string;
+  avisos_pendentes: number;
+  link_whatsapp: string;
+}
+
+export interface InteressadoDetalhe extends InteressadoResumo {
+  cliente: PessoaRef | null;
+  consentimento_em: string | null;
+  consentimento_texto: string | null;
+  anotacoes: AnotacaoInteressado[];
+  veiculos: VeiculoInteresse[];
+  avisos: AvisoInteressado[];
+  /** à venda agora e combinando (calculado na hora) */
+  combinam_agora: VeiculoInteresse[];
+  /** só o tipo (ou nada): não combina com nenhum veículo */
+  sem_criterio: boolean;
+}
+
+export interface InteressadosLista {
+  interessados: InteressadoResumo[];
+  total: number;
+}
+
+export interface Retornos {
+  hoje: string;
+  retornos: InteressadoResumo[];
+  avisos: AvisoInteressado[];
+}
+
+export interface InteressadoDoVeiculo {
+  id: number;
+  nome: string;
+  situacao: SituacaoInteressado;
+  responsavel: PessoaRef | null;
+  resumo: string;
+  motivo: "marcou" | "combina";
+  aviso_id: number | null;
+  aviso_status: StatusAvisoInteressado | null;
+}
+
+export type TipoDocumento =
+  | "crlv"
+  | "nota_compra"
+  | "vistoria"
+  | "cnh_rg"
+  | "comprovante_residencia"
+  | "contrato"
+  | "outro";
+
+export interface Documento {
+  id: number;
+  tipo: TipoDocumento;
+  descricao: string | null;
+  nome_original: string;
+  formato: "pdf" | "jpg" | "png";
+  /** bytes */
+  tamanho: number;
+  criado_em: string;
+  enviado_por: string | null;
+  /** /documentos/{id}/arquivo (com login e permissão; pela web: /api/documentos/...) */
+  url: string;
+}
+
+export interface CompraDoCliente {
+  venda_id: number;
+  data_venda: string;
+  valor: string;
+  status: "ativa" | "cancelada";
+  veiculo: { id: number; descricao: string; tipo: TipoVeiculo; placa: string | null };
+}
+
+export interface ClienteFicha {
+  cliente: Cliente;
+  compras: CompraDoCliente[];
+  interessados: { id: number; nome: string; situacao: SituacaoInteressado; resumo: string }[];
+}
+
+export interface ItemFipe {
+  codigo: string;
+  nome: string;
+}
+
+export interface ListaFipe {
+  itens: ItemFipe[];
+  /** AAAA-MM em que a lista foi buscada */
+  mes: string;
+  /** a FIPE não respondeu: lista guardada de outro mês */
+  desatualizado: boolean;
+}
+
+export interface ValorFipe {
+  tipo: TipoVeiculo;
+  /** refaz a consulta: "moto:80:11239:2025-1" */
+  chave: string;
+  codigo_fipe: string;
+  valor: string;
+  /** "dezembro de 2026" */
+  mes_referencia: string;
+  marca: string;
+  modelo: string;
+  ano_modelo: number | null;
+  zero_km: boolean;
+  combustivel: string;
+  descricao: string;
+  /** a FIPE não respondeu: valor guardado de outro mês */
+  desatualizado: boolean;
 }

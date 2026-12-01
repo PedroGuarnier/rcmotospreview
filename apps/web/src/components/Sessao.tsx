@@ -104,6 +104,20 @@ const ICONES = {
       <path d="M4 20.5c1-4 4-6 8-6s7 2 8 6" />
     </>
   ),
+  // interessados (quem procura) e clientes (quem comprou)
+  interessados: (
+    <>
+      <circle cx="10" cy="8" r="3.5" />
+      <path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.4 0 2.7.3 3.7 1M18 13v7M14.5 16.5h7" />
+    </>
+  ),
+  clientes: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <circle cx="9" cy="11" r="2.2" />
+      <path d="M5.8 16c.5-1.6 1.7-2.5 3.2-2.5s2.7.9 3.2 2.5M15 10h3M15 13.5h3" />
+    </>
+  ),
 } as const;
 
 function Icone({ nome }: { nome: keyof typeof ICONES }) {
@@ -160,6 +174,9 @@ const MENU: ItemMenu[] = [
   },
   { href: "/procedencia", rotulo: "Procedência", icone: "procedencia", permissao: "procedencia.consultar" },
   { href: "/vendas", rotulo: "Vendas", icone: "vendas", principal: true },
+  // quem procurou a loja (retornos e "chegou o que procurava") e a ficha de quem comprou
+  { href: "/interessados", rotulo: "Interessados", icone: "interessados", permissao: "interessados.ver" },
+  { href: "/clientes", rotulo: "Clientes", icone: "clientes", permissao: "clientes.ver" },
   { href: "/cobranca", rotulo: "Cobrança", icone: "cobranca", permissao: "cobranca.ver" },
   { href: "/financeiro", rotulo: "Financeiro", icone: "financeiro", permissao: "cobranca.ver" },
   { href: "/comissoes", rotulo: "Comissões", icone: "comissoes", principal: true },

@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import date
 
-from app import acordos, audit, cobranca, linha, regua
+from app import acordos, audit, cobranca, interessados, linha, regua
 from app.config import obter_config
 from app.db import SessionLocal
 from app.tempo import agora, hoje
@@ -56,6 +56,8 @@ def ciclo(conciliar_agora: bool) -> dict:
             feito["regua"] = regua.rodar_regua(db, hoje(), momento=agora())
             # Linha do veículo: alertas de débito, lembretes e prazo da transferência.
             feito["linha"] = linha.rodar_avisos(db, hoje(), momento=agora())
+            # Interessados: apaga quem não comprou e está parado além do prazo de guarda (LGPD).
+            feito["interessados_apagados"] = interessados.apagar_antigos(db, hoje())
             return feito
 
 
@@ -101,6 +103,8 @@ def laco() -> None:
                     _log(f"Régua: {len(feito['regua'])} disparos.")
                 if feito.get("linha"):
                     _log(f"Linha do veículo: {len(feito['linha'])} avisos.")
+                if feito.get("interessados_apagados"):
+                    _log(f"Interessados apagados (guarda): {feito['interessados_apagados']}.")
         time.sleep(max(intervalo - (time.monotonic() - inicio), 5))
 
 
@@ -153,6 +157,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     audit.instalar(SessionLocal)
     linha.instalar(SessionLocal)
+    interessados.instalar(SessionLocal)
 
     if args.simular_ate:
         if obter_config().producao:
