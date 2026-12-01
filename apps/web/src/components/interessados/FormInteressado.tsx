@@ -31,13 +31,13 @@ export function AtalhosRetorno({ aoEscolher }: { aoEscolher: (iso: string) => vo
     ["1 semana", 7],
   ];
   return (
-    <div className="mt-1.5 flex flex-wrap gap-1.5">
+    <div className="mt-2 flex flex-wrap gap-1.5">
       {opcoes.map(([rotulo, dias]) => (
         <button
           key={rotulo}
           type="button"
           onClick={() => aoEscolher(somarDias(hojeIso(), dias))}
-          className="min-h-8 rounded-full border border-borda bg-white px-3 text-xs font-semibold hover:border-azul"
+          className="min-h-11 rounded-full border-[1.5px] border-borda bg-white px-3.5 text-sm transition-colors hover:border-tinta lg:min-h-8 lg:text-xs"
         >
           {rotulo}
         </button>
@@ -127,8 +127,8 @@ export function FormInteressado({
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={salvar} className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Nome" required maxLength={160} autoComplete="off" {...campo("nome")} />
         <Campo
           rotulo="WhatsApp"
@@ -141,9 +141,9 @@ export function FormInteressado({
         />
       </div>
 
-      <fieldset className="space-y-3 rounded-2xl border border-borda p-4">
-        <legend className="px-1 text-sm font-semibold">O que procura</legend>
-        <div className="grid gap-3 sm:grid-cols-3">
+      <fieldset className="space-y-4 rounded-bloco border-[1.5px] border-dotted border-divisor p-4 sm:p-5">
+        <legend className="px-2 text-base font-semibold">O que procura</legend>
+        <div className="grid gap-4 sm:grid-cols-3">
           <Selecao
             rotulo="Tipo"
             valor={tipo}
@@ -157,7 +157,7 @@ export function FormInteressado({
           <Campo rotulo="Marcas" placeholder="Honda, Yamaha" dica="Separe por vírgula" {...campo("marcas")} />
           <Campo rotulo="Modelos" placeholder="Biz, CG 160" dica="Separe por vírgula" {...campo("modelos")} />
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Campo rotulo="Ano de" inputMode="numeric" maxLength={4} placeholder="2019" {...campo("ano_min")} />
           <Campo rotulo="Ano até" inputMode="numeric" maxLength={4} {...campo("ano_max")} />
           <CampoValor rotulo="Preço de" valor={precoMin} aoMudar={setPrecoMin} />
@@ -175,7 +175,7 @@ export function FormInteressado({
         </p>
       </fieldset>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Selecao
           rotulo="Origem"
           valor={origem}

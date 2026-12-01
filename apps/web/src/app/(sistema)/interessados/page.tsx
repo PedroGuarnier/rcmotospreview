@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { Atraso, BotaoWhats, LinhaAviso } from "@/components/interessados/Retornos";
 import { FormInteressado } from "@/components/interessados/FormInteressado";
 import { Exigir, useEu, usePode } from "@/components/Sessao";
-import { Aviso, Botao, Carregando, Etiqueta, Modal, Selecao, Titulo, Vazio } from "@/components/ui";
+import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Modal, Selecao, Titulo, Vazio } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data, telefone } from "@/lib/formato";
 import { COR_SITUACAO_INTERESSADO, ORIGEM, SITUACAO_INTERESSADO, retornoRelativo } from "@/lib/relacionamento";
@@ -32,8 +32,8 @@ function Chip({ ativo, children, onClick }: { ativo: boolean; children: React.Re
       type="button"
       aria-pressed={ativo}
       onClick={onClick}
-      className={`min-h-9 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors ${
-        ativo ? "border-azul bg-azul text-white" : "border-borda bg-white text-tinta hover:border-azul"
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+        ativo ? "border-azul bg-azul text-white" : "border-borda bg-white text-tinta hover:border-tinta"
       }`}
     >
       {children}
@@ -44,10 +44,10 @@ function Chip({ ativo, children, onClick }: { ativo: boolean; children: React.Re
 function CartaoInteressado({ i }: { i: InteressadoResumo }) {
   const retorno = retornoRelativo(i.proximo_contato);
   return (
-    <li className="flex flex-col gap-3 rounded-2xl border border-borda bg-white p-4 sm:flex-row sm:items-center">
+    <li className="flex flex-col gap-3 px-3 py-4 sm:flex-row sm:items-center sm:px-4">
       <Link href={`/interessados/${i.id}`} className="group min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-2">
-          <b className="truncate text-[15px] group-hover:text-azul">{i.nome}</b>
+          <span className="truncate text-base font-semibold group-hover:text-azul">{i.nome}</span>
           <Etiqueta cor={COR_SITUACAO_INTERESSADO[i.situacao]}>{SITUACAO_INTERESSADO[i.situacao]}</Etiqueta>
           {i.avisos_pendentes > 0 && (
             <Etiqueta cor="verde">
@@ -128,14 +128,14 @@ function Lista() {
       </Titulo>
 
       {retornos && retornos.avisos.length > 0 && (
-        <section aria-labelledby="titulo-avisos" className="mb-5 rounded-2xl border border-verde/30 bg-verde/5 p-4 sm:p-5">
-          <h2 id="titulo-avisos" className="font-bold">
+        <section aria-labelledby="titulo-avisos" className="superficie pad-cartao mb-8 border-verde/30 bg-verde/5">
+          <h2 id="titulo-avisos" className="titulo-display text-[26px] sm:text-[28px]">
             Chegou o que procuravam ({retornos.avisos.length})
           </h2>
-          <p className="text-sm text-suave">
+          <p className="mt-1 text-sm text-suave">
             Abra a conversa com a mensagem pronta e marque “Já avisei”. Nada é enviado sozinho.
           </p>
-          <ul className="divide-y divide-borda">
+          <ul className="lista-pontilhada mt-2">
             {retornos.avisos.map((a) => (
               <LinhaAviso
                 key={a.id}
@@ -150,7 +150,7 @@ function Lista() {
         </section>
       )}
 
-      <div className="mb-5 space-y-3">
+      <div className="mb-6 space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row">
           <input
             type="search"
@@ -158,7 +158,7 @@ function Lista() {
             onChange={(e) => setTexto(e.target.value)}
             placeholder="Buscar por nome, WhatsApp, marca ou modelo…"
             aria-label="Buscar interessados"
-            className="min-h-11 w-full flex-1 rounded-full border border-borda bg-white px-5 text-[15px] focus:border-azul focus:outline-none focus:ring-2 focus:ring-azul/20"
+            className={`${CLASSE_CAMPO} flex-1`}
           />
           <Selecao
             rotulo="Responsável"
@@ -188,11 +188,11 @@ function Lista() {
       )}
       {lista && lista.interessados.length > 0 && (
         <>
-          <p className="mb-3 text-sm text-suave">
+          <p className="mb-3 pl-1 text-sm text-suave">
             {lista.total} {lista.total === 1 ? "interessado" : "interessados"}
             {lista.total > lista.interessados.length && ` · mostrando ${lista.interessados.length}`}
           </p>
-          <ul className="space-y-3">
+          <ul className="superficie lista-pontilhada px-2 py-2 sm:px-4 sm:py-3 lg:px-6">
             {lista.interessados.map((i) => (
               <CartaoInteressado key={i.id} i={i} />
             ))}
