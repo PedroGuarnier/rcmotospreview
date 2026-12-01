@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import AnotacaoInteressado, AuditLog, Interessado, OrigemInteressado
-from app.rotas import publico
+from app.rotas import publico, publico_interesse
 from app.tempo import hoje
 from tests.conftest import novo_veiculo
 
@@ -22,8 +22,10 @@ PEDIDO = {
 @pytest.fixture(autouse=True)
 def _limite_zerado():
     publico._acessos.clear()
+    publico_interesse._pedidos_recentes.clear()
     yield
     publico._acessos.clear()
+    publico_interesse._pedidos_recentes.clear()
 
 
 def _pedir(cliente, **campos):
@@ -74,6 +76,11 @@ def test_consentimento_e_obrigatorio(anonimo, db):
         {"tipo": "aviao"},
         {"veiculo_id": 0},
         {"admin": True},  # campo que não existe
+        # consentimento explícito: só o booleano true (nada de "true", 1 ou "sim")
+        {"consentimento": "true"},
+        {"consentimento": 1},
+        {"consentimento": "sim"},
+        {"nome": "\x00\x01"},  # só caractere de controle: vazio
     ],
 )
 def test_validacao(anonimo, db, campos):
@@ -134,3 +141,28 @@ def test_pedido_do_site_aparece_para_a_equipe(anonimo, vendedor, db):
     [i] = r["retornos"]
     assert i["origem"] == OrigemInteressado.site and i["responsavel"] is None
     assert i["dias_atraso"] == 0
+
+
+def test_caractere_de_controle_nao_derruba_a_rota(anonimo, db):
+    """NUL no texto era erro 500 (o Postgres recusa NUL): agora sai antes de gravar."""
+    r = _pedir(anonimo, nome="Cla\x00ra", procura="Biz\x00 125\x07", site="\x00")
+    assert r.status_code == 200 and r.json() == {"recebido": True}
+    i = db.scalar(select(Interessado))
+    assert i.nome == "Clara" and "\x00" not in i.observacao
+
+
+def test_teto_geral_vale_mesmo_trocando_o_endereco(anonimo, db):
+    """Quem troca o X-Forwarded-For a cada pedido escapa do limite por conexão, mas não do teto
+    da loja inteira."""
+    teto = publico_interesse.LIMITE_GERAL_POR_MINUTO
+    respostas = [
+        anonimo.post(
+            "/publico/avise-me",
+            json={**PEDIDO, "whatsapp": f"869{n:08d}"},
+            headers={"x-forwarded-for": f"203.0.113.{n}"},
+        ).status_code
+        for n in range(teto + 2)
+    ]
+    assert respostas[:teto] == [200] * teto
+    assert respostas[teto:] == [429, 429]
+    assert _total(db) == teto

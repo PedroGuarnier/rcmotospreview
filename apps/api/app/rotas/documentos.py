@@ -78,7 +78,7 @@ def _anexar(
             Documento(
                 **dono,
                 tipo=tipo,
-                descricao=(descricao or "").strip()[:200] or None,
+                descricao=schemas.sem_controle(descricao or "").strip()[:200] or None,
                 nome_original=documentos.nome_seguro(arquivo.filename, formato),
                 arquivo=relativo,
                 formato=formato,

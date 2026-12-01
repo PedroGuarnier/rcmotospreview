@@ -1,4 +1,5 @@
 import enum
+import re
 import unicodedata
 from datetime import date, datetime
 from decimal import Decimal
@@ -11,6 +12,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StrictBool,
     StringConstraints,
     model_validator,
 )
@@ -1549,16 +1551,41 @@ class NotificacaoModeloEditar(BaseModel):
 
 # ---------- Interessados (CRM), "me avise quando chegar", documentos e FIPE ----------
 
+# Caracteres de controle (NUL e companhia) saem antes de tudo: o Postgres recusa NUL em texto
+# (seria erro 500, inclusive na rota pública do site). Quebra de linha e tabulação ficam.
+_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sem_controle(valor: Any) -> Any:
+    return _CONTROLE.sub("", valor) if isinstance(valor, str) else valor
+
+
+SemControle = BeforeValidator(sem_controle)
+TextoLimpo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1), SemControle]
 TelefoneObrigatorio = Annotated[str, AfterValidator(validacao.normalizar_telefone)]
 TermoInteresse = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), SemControle
 ]
-TextoLongo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+TextoLongo = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000), SemControle
+]
 ObservacaoInteresse = Annotated[
     str | None,
     StringConstraints(max_length=2000),
+    SemControle,
     AfterValidator(_vazio_para_none(str.strip)),
 ]
+
+
+def _data_de_retorno(dia: date | None) -> date | None:
+    """Próximo contato: data plausível (um 01/01/1900 digitado errado viraria "atrasado 46 mil
+    dias" no topo da lista de todo mundo)."""
+    if dia is not None and not date(2000, 1, 1) <= dia <= date(2100, 12, 31):
+        raise ValueError("Data do próximo contato fora do esperado.")
+    return dia
+
+
+DataRetorno = Annotated[date | None, AfterValidator(_data_de_retorno)]
 
 
 def _sem_repetir(termos: list[str]) -> list[str]:
@@ -1600,13 +1627,13 @@ class _Interesse(BaseModel):
 
 
 class InteressadoCriar(_Interesse):
-    nome: Texto = Field(max_length=160)
+    nome: TextoLimpo = Field(max_length=160)
     telefone: TelefoneObrigatorio
     origem: OrigemInteressado = OrigemInteressado.loja
     situacao: SituacaoInteressado = SituacaoInteressado.novo
     # Ausente = quem está cadastrando; null = sem responsável (todos os vendedores veem)
     responsavel_id: int | None = None
-    proximo_contato: date | None = None
+    proximo_contato: DataRetorno = None
     veiculo_ids: Annotated[list[int], Field(max_length=20)] = []
     anotacao: ObservacaoInteresse = None  # primeira anotação do atendimento
 
@@ -1614,7 +1641,7 @@ class InteressadoCriar(_Interesse):
 class InteressadoEditar(BaseModel):
     """Só os campos enviados mudam (null limpa o que pode ficar vazio)."""
 
-    nome: Texto | None = Field(None, max_length=160)
+    nome: TextoLimpo | None = Field(None, max_length=160)
     telefone: Telefone = None
     tipo: TipoVeiculo | None = None
     marcas: Annotated[list[TermoInteresse], Field(max_length=10)] | None = None
@@ -1627,7 +1654,7 @@ class InteressadoEditar(BaseModel):
     origem: OrigemInteressado | None = None
     situacao: SituacaoInteressado | None = None
     responsavel_id: int | None = None
-    proximo_contato: date | None = None
+    proximo_contato: DataRetorno = None
     cliente_id: int | None = None  # comprou: liga ao cadastro do cliente
 
     @model_validator(mode="after")
@@ -1642,7 +1669,7 @@ class InteressadoEditar(BaseModel):
 class AnotacaoCriar(BaseModel):
     texto: TextoLongo
     # opcionais, para registrar o contato e marcar o próximo de uma vez
-    proximo_contato: date | None = None
+    proximo_contato: DataRetorno = None
     situacao: SituacaoInteressado | None = None
 
 
@@ -1747,14 +1774,15 @@ class AviseMe(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    nome: Texto = Field(max_length=120)
+    nome: TextoLimpo = Field(max_length=120)
     whatsapp: TelefoneObrigatorio
-    procura: Texto = Field(max_length=500)
-    consentimento: bool
+    procura: TextoLimpo = Field(max_length=500)
+    # Explícito: só o booleano true vale ("true", 1 ou "sim" não contam como marcar a caixa)
+    consentimento: StrictBool
     tipo: TipoVeiculo | None = None
     veiculo_id: int | None = Field(None, ge=1, le=2_147_483_647)  # "quero algo parecido"
     # Armadilha para robô: campo escondido no formulário. Gente não preenche.
-    site: Annotated[str, StringConstraints(max_length=300)] = ""
+    site: Annotated[str, StringConstraints(max_length=300), SemControle] = ""
 
     @model_validator(mode="after")
     def _exigir_consentimento(self) -> Self:

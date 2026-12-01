@@ -44,6 +44,7 @@ from app.models import (
     Venda,
 )
 from app.permissoes import P, pode
+from app.tempo import hoje
 
 # Apelidos comuns de marca (o que a pessoa escreve → como o estoque grava).
 _APELIDOS = {
@@ -386,29 +387,49 @@ def instalar(fabrica_sessao: Any) -> None:
 
 # ---------- "o que procura" escrito no site → critérios
 
+_ANO_NO_TEXTO = re.compile(r"(?<![\d.,])((?:19|20)\d{2})(?![\d.,])")
+_ENTRADA = re.compile(
+    r"\b(?:entrada|sinal|parcelas?|presta\w*)\s+(?:de\s+)?(?:r\$\s*)?[\d.,]+(?:\s*(?:mil|k|reais))?",
+    re.IGNORECASE,
+)
+
 
 def interpretar_procura(texto: str, dia: date | None = None) -> dict[str, Any]:
     """Tenta tirar tipo, marca, modelo, ano e preço máximo do texto livre ("Biz 125 2021 até 13
     mil"). Usa a leitura do assistente (função pura). O que não der para entender fica só no
     texto (observação) para a equipe ler."""
-    from app.assistente import interpretar  # import tardio: o assistente é grande
+    from app.assistente import _MARCAS, interpretar  # import tardio: o assistente é grande
 
     campos: dict[str, Any] = {}
+    # "entrada de 5 mil" é o que a pessoa tem para dar, não o teto do preço
+    limpo = _ENTRADA.sub(" ", texto[:300])
     try:
-        lido = interpretar(texto[:300], contexto="cadastro", dia=dia)
+        lido = interpretar(limpo, contexto="cadastro", dia=dia)
     except Exception:  # leitura é ajuda, nunca impede o pedido
         return campos
     achado = lido.campos
     if achado.get("tipo"):
         campos["tipo"] = TipoVeiculo(achado["tipo"])
-    if achado.get("marca"):
+    # Só marca do catálogo: palavra solta ("qualquer coisa") viraria marca que nunca combina.
+    if achado.get("marca") and str(achado["marca"]) in set(_MARCAS.values()):
         campos["marcas"] = [str(achado["marca"])]
-    if achado.get("modelo"):
-        campos["modelos"] = [str(achado["modelo"])]
+        if achado.get("modelo"):
+            campos["modelos"] = [str(achado["modelo"])]
     ano = achado.get("ano_modelo") or achado.get("ano_fabricacao")
+    anos: set[int] = set()
     if isinstance(ano, int):
-        campos["ano_min"] = ano
-    teto = [v for v, _ in lido.soltos if Decimal(1000) <= v <= Decimal(5_000_000)]
+        # "de 2018 a 2021", "2019 ou 2020": a faixa toda (a leitura do assistente fica com o
+        # último ano, e o interessado deixaria de combinar com os anteriores)
+        limite = (dia or hoje()).year + 1
+        anos = {ano} | {int(a) for a in _ANO_NO_TEXTO.findall(limpo) if 1950 <= int(a) <= limite}
+        campos["ano_min"] = min(anos)
+        if len(anos) > 1:
+            campos["ano_max"] = max(anos)
+    teto = [
+        v
+        for v, _ in lido.soltos
+        if Decimal(1000) <= v <= Decimal(5_000_000) and v not in {Decimal(a) for a in anos}
+    ]
     if teto:
         campos["preco_max"] = max(teto)
     norm = normalizar(texto)

@@ -28,9 +28,9 @@ export default function Privacidade() {
   const linkLoja = linkWhats(loja.whatsapp, "Olá! Tenho uma dúvida sobre os meus dados (privacidade).");
   const empresa = [loja.razaoSocial, loja.cnpj && `CNPJ ${loja.cnpj}`].filter(Boolean).join(", ");
   // Prazo de guarda dos pedidos "me avise": o mesmo que o agendador da API cumpre (12 meses).
-  const meses = Number(process.env.INTERESSADOS_RETENCAO_MESES ?? "12");
-  const retencao =
-    Number.isInteger(meses) && meses > 0 ? (meses === 1 ? "1 mês" : `${meses} meses`) : "12 meses";
+  // 0 = a API nunca apaga sozinha (app/interessados.py): a página não pode prometer prazo.
+  const meses = Number(process.env.INTERESSADOS_RETENCAO_MESES || "12");
+  const retencao = !Number.isInteger(meses) ? "12 meses" : meses <= 0 ? null : meses === 1 ? "1 mês" : `${meses} meses`;
   const terceiros = [loja.endereco && "o endereço abre no Google Maps", loja.instagram && "o perfil abre no Instagram"]
     .filter(Boolean)
     .join(" e ");
@@ -95,9 +95,11 @@ export default function Privacidade() {
               veículo como o que procura. Não é usado para propaganda, não é vendido nem passado para outras empresas.
             </li>
             <li>
-              <strong>Por quanto tempo:</strong> enquanto a loja estiver procurando o veículo para você. Se ninguém
-              falar com você nem mexer no pedido por {retencao}, ele é apagado sozinho. Se você comprar na loja, os
-              dados passam a fazer parte do cadastro da compra.
+              <strong>Por quanto tempo:</strong> enquanto a loja estiver procurando o veículo para você.{" "}
+              {retencao
+                ? `Se ninguém falar com você nem mexer no pedido por ${retencao}, ele é apagado sozinho.`
+                : "O pedido fica guardado até você pedir para apagar."}{" "}
+              Se você comprar na loja, os dados passam a fazer parte do cadastro da compra.
             </li>
             <li>
               <strong>Como pedir para apagar:</strong> mande uma mensagem no WhatsApp da loja pedindo a exclusão, ou

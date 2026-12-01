@@ -9,9 +9,11 @@ campo-armadilha (`site`) escondido no formulário — preenchido, a resposta é 
 gravado. O mesmo WhatsApp com pedido em aberto não duplica: o pedido novo vira anotação.
 """
 
+import time
+from collections import deque
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -31,6 +33,25 @@ from app.tempo import hoje
 router = APIRouter(prefix="/publico", tags=["site público"])
 
 LIMITE_POR_MINUTO = 5
+# Teto da loja inteira (todas as conexões somadas): o limite por conexão confia no endereço
+# repassado pelo proxy, e quem troca esse cabeçalho a cada pedido não pode encher o cadastro.
+LIMITE_GERAL_POR_MINUTO = 30
+_JANELA_SEGUNDOS = 60.0
+_pedidos_recentes: deque[float] = deque()
+
+
+def _limitar_geral() -> None:
+    agora = time.monotonic()
+    while _pedidos_recentes and agora - _pedidos_recentes[0] > _JANELA_SEGUNDOS:
+        _pedidos_recentes.popleft()
+    if len(_pedidos_recentes) >= LIMITE_GERAL_POR_MINUTO:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Muitos pedidos agora. Tente de novo em um minuto.",
+        )
+    _pedidos_recentes.append(agora)
+
+
 # O texto que a pessoa marcou no site (guardado com o pedido, como prova do consentimento).
 TEXTO_CONSENTIMENTO = (
     "Concordo que a RC Motos guarde meu nome, meu WhatsApp e o que procuro para me avisar "
@@ -73,6 +94,7 @@ def avise_me(dados: schemas.AviseMe, request: Request, db: Session = Depends(obt
         LIMITE_POR_MINUTO,
         "Muitos pedidos seguidos. Tente de novo em um minuto.",
     )
+    _limitar_geral()
     if dados.site.strip():
         return schemas.AviseMeOut()  # robô: a mesma resposta, nada gravado
     db.info["usuario"] = None  # quem cria é o site (no histórico, sem usuário)

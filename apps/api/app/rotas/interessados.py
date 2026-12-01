@@ -250,6 +250,7 @@ def listar(
     usuario: Usuario = Depends(exigir(P.interessados_ver)),
     db: Session = Depends(obter_db),
 ):
+    busca = schemas.sem_controle(busca)  # NUL na busca derrubaria a consulta (500)
     consulta = _consulta_lista(usuario, situacao, responsavel, busca, retorno)
     total = db.scalar(select(func.count()).select_from(consulta.subquery()))
     # Retorno mais antigo primeiro (atrasados no topo); sem retorno marcado, os mais novos.

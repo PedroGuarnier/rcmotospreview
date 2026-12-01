@@ -1,6 +1,6 @@
 """Interessados: a combinação com o estoque, os avisos, a compra e quem vê o quê (pela API)."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -286,6 +286,45 @@ def test_validacoes(dono):
     assert r.status_code == 404
     i = _criar(dono, marcas=["Honda", "honda ", "Yamaha"])
     assert i["marcas"] == ["Honda", "Yamaha"]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        # faixa de anos: a faixa toda (antes ficava só o último ano como mínimo)
+        ("Fan 160 de 2018 a 2021", {"ano_min": 2018, "ano_max": 2021}),
+        ("CG 160 2019 ou 2020", {"ano_min": 2019, "ano_max": 2020}),
+        ("Biz 125 2021 até 13 mil", {"ano_min": 2021, "preco_max": Decimal("13000")}),
+        # palavra fora do catálogo não vira marca (nunca combinaria com nada)
+        ("qualquer coisa até R$ 15.000,00", {"marcas": None, "preco_max": Decimal("15000")}),
+        # entrada não é teto de preço
+        ("carro com entrada de 5 mil", {"tipo": TipoVeiculo.carro, "preco_max": None}),
+        ("Onix 2019, entrada de 5 mil, até 60 mil", {"preco_max": Decimal("60000")}),
+    ],
+)
+def test_o_que_procura_vira_criterio(texto, esperado):
+    campos = interessados.interpretar_procura(texto, dia=date(2026, 12, 1))
+    for chave, valor in esperado.items():
+        assert campos.get(chave) == valor, (texto, campos)
+
+
+def test_texto_estranho_e_data_absurda(dono):
+    """NUL no nome, na anotação ou na busca era erro 500; 01/01/1900 no retorno virava "atrasado
+    46 mil dias" no topo da lista de todo mundo."""
+    i = _criar(dono, nome="Jo\x00ão", observacao="quer\x00 Biz")
+    assert i["nome"] == "João" and i["observacao"] == "quer Biz"
+    r = dono.post(f"/interessados/{i['id']}/anotacoes", json={"texto": "ligou\x00"})
+    assert r.status_code == 201 and r.json()["anotacoes"][0]["texto"] == "ligou"
+    assert dono.get("/interessados", params={"busca": "Jo\x00"}).status_code == 200
+    for corpo in ({"proximo_contato": "1900-01-01"}, {"proximo_contato": "2999-01-01"}):
+        assert dono.patch(f"/interessados/{i['id']}", json=corpo).status_code == 422
+        r = dono.post("/interessados", json={"nome": "X", "telefone": "86999990000", **corpo})
+        assert r.status_code == 422
+    r = dono.post(
+        f"/interessados/{i['id']}/anotacoes",
+        json={"texto": "ok", "proximo_contato": "1900-01-01"},
+    )
+    assert r.status_code == 422
 
 
 # ---------- permissões (pela API)

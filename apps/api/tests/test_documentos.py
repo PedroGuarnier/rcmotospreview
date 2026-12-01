@@ -190,3 +190,32 @@ def test_excluir_apaga_arquivo_e_fica_no_historico(dono, db):
     assert acoes == ["criou", "excluiu"]
     historico = dono.get(f"/veiculos/{v['id']}/historico").json()
     assert any(e["entidade"] == "documento" and e["acao"] == "excluiu" for e in historico)
+
+
+def test_excluir_o_veiculo_apaga_os_documentos_dele(dono, db):
+    """Antes, o ON DELETE CASCADE do banco tirava a linha e deixava o arquivo privado no disco
+    (e a exclusão fora do histórico)."""
+    v = novo_veiculo(dono, placa=None)
+    _enviar(dono, "veiculos", v["id"], "crlv", PDF)
+    _enviar(dono, "veiculos", v["id"], "vistoria", _png(), "vistoria.png")
+    db.expire_all()
+    arquivos = [obter_config().documentos_dir / a for a in db.scalars(select(Documento.arquivo))]
+    assert len(arquivos) == 2 and all(a.is_file() for a in arquivos)
+    assert dono.delete(f"/veiculos/{v['id']}").status_code == 204
+    assert not any(a.exists() for a in arquivos)
+    db.expire_all()
+    assert db.scalars(select(Documento)).all() == []
+    acoes = db.scalars(
+        select(AuditLog.acao).where(AuditLog.entidade == "documento").order_by(AuditLog.id)
+    ).all()
+    assert acoes == ["criou", "criou", "excluiu", "excluiu"]
+
+
+def test_descricao_com_caractere_de_controle(dono):
+    v = novo_veiculo(dono, placa=None)
+    r = dono.post(
+        f"/veiculos/{v['id']}/documentos",
+        params={"tipo": "outro", "descricao": "laudo\x00 cautelar"},
+        files={"arquivo": ("doc.pdf", PDF, "application/pdf")},
+    )
+    assert r.status_code == 201 and r.json()[0]["descricao"] == "laudo cautelar"

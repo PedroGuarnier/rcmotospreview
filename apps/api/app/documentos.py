@@ -17,8 +17,11 @@ from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
 from PIL import Image, ImageOps, UnidentifiedImageError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import obter_config
+from app.models import Documento
 
 # formato → (assinatura no início do arquivo, tipo MIME)
 FORMATOS = {
@@ -112,6 +115,16 @@ def apagar(relativo: str) -> None:
         caminho(relativo).unlink(missing_ok=True)
     except HTTPException:
         pass
+
+
+def excluir_do_veiculo(db: Session, veiculo_id: int) -> list[str]:
+    """O veículo vai ser excluído: apaga os documentos dele pelo ORM (cada exclusão entra no
+    histórico; só o ON DELETE CASCADE do banco deixaria o arquivo privado esquecido no disco).
+    Devolve os arquivos para apagar DEPOIS do commit (`apagar`)."""
+    docs = db.scalars(select(Documento).where(Documento.veiculo_id == veiculo_id)).all()
+    for doc in docs:
+        db.delete(doc)
+    return [doc.arquivo for doc in docs]
 
 
 def nome_seguro(nome: str | None, formato: str) -> str:
