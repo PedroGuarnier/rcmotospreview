@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { ListaAcordos, PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
+import { LINHA_CLICAVEL } from "@/components/gestao/visual";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
@@ -51,11 +52,11 @@ function LinhaDevedor({ d }: { d: Devedor }) {
   return (
     <Link
       href={`/estoque/${d.veiculo_id}#parcelas`}
-      className="grid gap-2 px-4 py-4 hover:bg-gelo/60 sm:grid-cols-[1fr_auto] sm:px-5"
+      className={`grid gap-2 py-4 sm:grid-cols-[1fr_auto] sm:gap-4 ${LINHA_CLICAVEL}`}
     >
       <span className="min-w-0">
         <span className="flex flex-wrap items-center gap-2">
-          <b className="truncate">{d.cliente.nome}</b>
+          <span className="truncate font-semibold">{d.cliente.nome}</span>
           {d.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
           {d.promessa_ate && <Etiqueta cor="amarelo">Promessa até {data(d.promessa_ate)}</Etiqueta>}
           {d.acordo_status && (
@@ -81,7 +82,7 @@ function LinhaDevedor({ d }: { d: Devedor }) {
         </span>
       </span>
       <span className="flex items-baseline justify-between gap-3 sm:block sm:text-right">
-        <b className="num block text-lg text-vermelho">{moeda(d.valor_atrasado)}</b>
+        <b className="num block text-lg font-semibold text-vermelho">{moeda(d.valor_atrasado)}</b>
         <span className="num block text-sm">
           {d.dias_atraso} {d.dias_atraso === 1 ? "dia" : "dias"} ·{" "}
           {d.parcelas_atrasadas} {d.parcelas_atrasadas === 1 ? "parcela" : "parcelas"}
@@ -142,18 +143,18 @@ function Conteudo() {
       >
         Inadimplência
       </Titulo>
-      <div className="mb-4 space-y-3 empty:hidden">
+      <div className="mb-4 space-y-3 empty:hidden lg:mb-6">
         <Aviso>{conciliar.erro}</Aviso>
         {resultado && <Aviso tom="info">{resultado}</Aviso>}
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 empty:hidden lg:space-y-6">
         <PendentesDoDono />
         <AvisosDoDia comLink={false} />
       </div>
 
-      <Cartao className="mt-4">
-        <div className="grid gap-3 border-b border-borda p-4 sm:grid-cols-3 sm:p-5">
+      <Cartao className="pad-cartao mt-4 lg:mt-6">
+        <div className="grid gap-3 pb-5 sm:grid-cols-3 sm:gap-4">
           <Campo
             rotulo="Buscar"
             placeholder="Nome, veículo ou telefone"
@@ -164,14 +165,12 @@ function Conteudo() {
           <Selecao rotulo="Situação" valor={filtro} aoMudar={setFiltro} opcoes={FILTROS} />
         </div>
         {error ? (
-          <div className="p-5">
-            <Aviso>{mensagemDe(error)}</Aviso>
-          </div>
+          <Aviso>{mensagemDe(error)}</Aviso>
         ) : !inad ? (
           <Carregando />
         ) : (
           <>
-            <p className="num flex flex-wrap justify-between gap-2 px-4 py-3 text-sm sm:px-5">
+            <p className="num divisor flex flex-wrap items-baseline justify-between gap-2 py-4 text-sm">
               <span>
                 <b>{lista.length}</b> {lista.length === 1 ? "venda em atraso" : "vendas em atraso"} ·{" "}
                 <b className="text-vermelho">{moeda(totalFiltrado)}</b>
@@ -179,13 +178,11 @@ function Conteudo() {
               {inad.ilustrativo && <span className="text-xs text-suave">Inclui dados ilustrativos (demonstração).</span>}
             </p>
             {lista.length === 0 ? (
-              <div className="p-4 sm:p-5">
-                <Vazio>
-                  {inad.devedores.length === 0 ? "Ninguém em atraso. 👏" : "Ninguém em atraso com esses filtros."}
-                </Vazio>
-              </div>
+              <Vazio>
+                {inad.devedores.length === 0 ? "Ninguém em atraso." : "Ninguém em atraso com esses filtros."}
+              </Vazio>
             ) : (
-              <div className="divide-y divide-borda border-t border-borda">
+              <div className="lista-pontilhada divisor">
                 {lista.map((d) => (
                   <LinhaDevedor key={d.venda_id} d={d} />
                 ))}
@@ -195,7 +192,7 @@ function Conteudo() {
         )}
       </Cartao>
 
-      <div className="mt-4">
+      <div className="mt-4 lg:mt-6">
         <ListaAcordos />
       </div>
     </>

@@ -23,6 +23,7 @@ import {
   Etiqueta,
   Modal,
   Selecao,
+  classeBotao,
   useAcao,
 } from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
@@ -47,8 +48,8 @@ import type { Evento, Laudo, ProcuraVeiculo, Situacao, TipoCusto, VeiculoDetalhe
 function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-suave">{rotulo}</dt>
-      <dd className="mt-0.5 text-[15px] font-medium">{children}</dd>
+      <dt className="sobre text-suave">{rotulo}</dt>
+      <dd className="mt-1 break-words text-[15px]">{children}</dd>
     </div>
   );
 }
@@ -59,11 +60,11 @@ function LinhasImposto({ imposto, lucro }: { imposto: string | null; lucro: stri
   const liquido = Number(lucro) - Number(imposto);
   return (
     <>
-      <div className="flex justify-between">
+      <div className="flex justify-between gap-3">
         <dt>Imposto estimado sobre a margem</dt>
         <dd>− {moeda(imposto)}</dd>
       </div>
-      <div className="flex justify-between font-bold">
+      <div className="flex justify-between gap-3 font-semibold">
         <dt>Lucro líquido</dt>
         <dd className={liquido < 0 ? "text-vermelho" : "text-verde"}>{moeda(liquido)}</dd>
       </div>
@@ -73,9 +74,9 @@ function LinhasImposto({ imposto, lucro }: { imposto: string | null; lucro: stri
 
 function Secao({ titulo, acoes, children }: { titulo: string; acoes?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{titulo}</h2>
+    <Cartao className="pad-cartao">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">{titulo}</h2>
         {acoes}
       </div>
       {children}
@@ -123,24 +124,26 @@ function Fotos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe)
         )
       }
     >
-      <Aviso>{erro}</Aviso>
+      <div className="mb-4 empty:hidden">
+        <Aviso>{erro}</Aviso>
+      </div>
       {v.fotos.length === 0 ? (
         <p className="text-sm text-suave">Nenhuma foto ainda.</p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-5">
           {v.fotos.map((f, i) => (
             <li key={f.id} className="relative">
               <button
                 type="button"
                 onClick={() => setAberta(f.id)}
-                className="block aspect-square w-full overflow-hidden rounded-xl bg-gelo"
+                className="block aspect-square w-full overflow-hidden rounded-bloco bg-gelo"
                 aria-label={`Abrir foto ${i + 1}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API */}
                 <img src={f.miniatura_url} alt="" loading="lazy" className="size-full object-cover" />
               </button>
               {i === 0 && (
-                <span className="absolute left-1.5 top-1.5">
+                <span className="absolute left-2 top-2">
                   <Etiqueta sobreFoto cor="amarelo">
                     Capa
                   </Etiqueta>
@@ -154,9 +157,9 @@ function Fotos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe)
       {foto && (
         <Modal titulo="Foto" aoFechar={() => setAberta(null)} largo>
           {/* eslint-disable-next-line @next/next/no-img-element -- foto servida pela API */}
-          <img src={foto.url} alt={v.descricao} className="max-h-[65dvh] w-full rounded-xl object-contain" />
+          <img src={foto.url} alt={v.descricao} className="max-h-[65dvh] w-full rounded-bloco object-contain" />
           {editar && (
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
               {v.fotos[0]?.id !== foto.id && (
                 <Botao
                   tom="neutro"
@@ -221,12 +224,12 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
   return (
     <Secao titulo="Custos">
       {v.custos.length > 0 && (
-        <ul className="mb-4 divide-y divide-borda">
+        <ul className="lista-pontilhada mb-5">
           {v.custos.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+            <li key={c.id} className="flex items-center justify-between gap-3 py-3 text-sm">
               <div className="min-w-0">
-                <p className="truncate font-medium">{c.descricao}</p>
-                <p className="text-xs text-suave">
+                <p className="truncate">{c.descricao}</p>
+                <p className="mt-0.5 text-xs text-suave">
                   {TIPO_CUSTO[c.tipo]} · {data(c.data)}
                 </p>
               </div>
@@ -245,7 +248,7 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
                         ),
                       );
                     }}
-                    className="grid size-8 place-items-center rounded-full text-suave hover:bg-vermelho/10 hover:text-vermelho"
+                    className="-mr-2 grid size-11 place-items-center rounded-full text-xl text-suave hover:bg-vermelho/10 hover:text-vermelho lg:size-9"
                   >
                     ×
                   </button>
@@ -256,22 +259,22 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
         </ul>
       )}
 
-      <dl className="num space-y-1 rounded-xl bg-gelo px-4 py-3 text-sm">
-        <div className="flex justify-between">
+      <dl className="num space-y-1.5 rounded-bloco bg-gelo px-5 py-4 text-sm">
+        <div className="flex justify-between gap-3">
           <dt>Valor de compra</dt>
           <dd>{moeda(v.valor_compra)}</dd>
         </div>
-        <div className="flex justify-between">
+        <div className="flex justify-between gap-3">
           <dt>Custos</dt>
           <dd>{moeda(v.total_custos)}</dd>
         </div>
-        <div className="flex justify-between border-t border-borda pt-1 font-bold">
+        <div className="divisor flex justify-between gap-3 pt-1.5 font-semibold">
           <dt>Investido no veículo</dt>
           <dd>{moeda(v.custo_total)}</dd>
         </div>
         {v.venda?.lucro != null ? (
           <>
-            <div className="flex justify-between font-bold">
+            <div className="flex justify-between gap-3 font-semibold">
               <dt>Lucro da venda</dt>
               <dd className={Number(v.venda.lucro) < 0 ? "text-vermelho" : "text-verde"}>{moeda(v.venda.lucro)}</dd>
             </div>
@@ -280,7 +283,7 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
         ) : (
           v.lucro_previsto !== null && (
             <>
-              <div className="flex justify-between font-bold">
+              <div className="flex justify-between gap-3 font-semibold">
                 <dt>Lucro previsto (no preço anunciado)</dt>
                 <dd className={Number(v.lucro_previsto) < 0 ? "text-vermelho" : "text-verde"}>
                   {moeda(v.lucro_previsto)}
@@ -293,9 +296,9 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
       </dl>
 
       {editar && (
-        <form onSubmit={lancar} className="mt-5 space-y-3 border-t border-borda pt-5">
-          <h3 className="text-sm font-bold">Lançar custo</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={lancar} className="divisor mt-6 space-y-4 pt-6">
+          <h3 className="text-lg font-semibold">Lançar custo</h3>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Selecao
               rotulo="Tipo"
               valor={tipo}
@@ -343,10 +346,7 @@ function Procedencia({ v }: { v: VeiculoDetalhe }) {
       acoes={
         pode("procedencia.consultar") &&
         v.placa && (
-          <Link
-            href={`/procedencia?placa=${v.placa}`}
-            className="inline-flex min-h-9 items-center rounded-full border border-borda bg-white px-3.5 text-sm font-semibold hover:border-azul"
-          >
+          <Link href={`/procedencia?placa=${v.placa}`} className={classeBotao("neutro", true)}>
             {ultimo ? "Consultar de novo" : "Consultar pela placa"}
           </Link>
         )
@@ -363,7 +363,7 @@ function Procedencia({ v }: { v: VeiculoDetalhe }) {
           <div className="flex items-center gap-3">
             <Semaforo cor={ultimo.semaforo} deitado tamanho="1.1rem" />
             <p>
-              <b>{SINAL[ultimo.semaforo]}</b>
+              <b className="font-semibold">{SINAL[ultimo.semaforo]}</b>
               <span className="text-sm text-suave">
                 {" "}
                 · {data(ultimo.criado_em)}
@@ -376,19 +376,19 @@ function Procedencia({ v }: { v: VeiculoDetalhe }) {
               )}
             </p>
           </div>
-          <ul className="mt-3 divide-y divide-borda text-sm">
+          <ul className="lista-pontilhada mt-4 text-sm">
             {ultimo.itens.map((item) => (
-              <li key={item.chave} className="flex items-start gap-3 py-2">
+              <li key={item.chave} className="flex items-start gap-3 py-3">
                 <i aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${COR_ITEM[item.situacao]}`} />
                 <span>
-                  <b>{item.titulo}</b>
-                  <span className="block text-suave">{item.detalhe}</span>
+                  <b className="font-semibold">{item.titulo}</b>
+                  <span className="mt-0.5 block text-suave">{item.detalhe}</span>
                 </span>
               </li>
             ))}
           </ul>
           {laudos.length > 1 && (
-            <p className="mt-2 text-xs text-suave">{laudos.length} consultas guardadas para este veículo.</p>
+            <p className="mt-3 text-xs text-suave">{laudos.length} consultas guardadas para este veículo.</p>
           )}
         </>
       )}
@@ -406,17 +406,14 @@ function AvisoSemLaudo({ v }: { v: VeiculoDetalhe }) {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-amarelo/25 px-4 py-3 text-sm"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-bloco bg-amarelo/25 px-5 py-4 text-sm"
     >
-      <p className="min-w-0 flex-1 basis-64 font-medium">
+      <p className="min-w-0 flex-1 basis-64">
         Este veículo ainda não tem laudo de procedência. Ele vai para o site sem laudo.
       </p>
       {pode("procedencia.consultar") &&
         (v.placa ? (
-          <Link
-            href={`/procedencia?placa=${v.placa}`}
-            className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-tinta px-3.5 font-semibold text-white hover:bg-azul"
-          >
+          <Link href={`/procedencia?placa=${v.placa}`} className={`${classeBotao("secundario", true)} shrink-0`}>
             Consultar pela placa
           </Link>
         ) : (
@@ -434,25 +431,25 @@ function AvaliacaoFipe({ v }: { v: VeiculoDetalhe }) {
     { rotulo: "Valor de compra", dif: diferencaFipe(v.valor_compra, v.fipe_valor) },
   ].filter((l) => l.dif !== null);
   return (
-    <div className="mt-4 rounded-xl bg-gelo px-4 py-3 text-sm">
+    <div className="mt-6 rounded-bloco bg-gelo px-5 py-4 text-sm">
       <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="text-xs font-semibold uppercase tracking-wide text-suave">
+        <span className="sobre text-suave">
           Tabela FIPE{v.fipe_referencia ? ` · ${v.fipe_referencia}` : ""}
         </span>
-        <b className="num text-lg">{moeda(v.fipe_valor)}</b>
+        <b className="num text-lg font-semibold">{moeda(v.fipe_valor)}</b>
       </p>
       {v.fipe_descricao && (
-        <p className="text-xs text-suave">
+        <p className="mt-0.5 text-xs text-suave">
           {v.fipe_descricao}
           {v.fipe_codigo && ` · código ${v.fipe_codigo}`}
         </p>
       )}
       {linhas.length > 0 && (
-        <ul className="num mt-2 space-y-0.5 border-t border-borda pt-2">
+        <ul className="num divisor mt-3 space-y-1 pt-3">
           {linhas.map((l) => (
             <li key={l.rotulo} className="flex flex-wrap justify-between gap-x-3">
               <span className="text-suave">{l.rotulo}</span>
-              <b>{l.dif!.texto}</b>
+              <b className="font-semibold">{l.dif!.texto}</b>
             </li>
           ))}
         </ul>
@@ -487,11 +484,11 @@ function ProcuraNoSite({ v }: { v: VeiculoDetalhe }) {
                 ["Cliques no WhatsApp", data.recente.cliques, data.total.cliques],
               ] as const
             ).map(([rotulo, recente, total]) => (
-              <div key={rotulo} className="rounded-xl bg-gelo px-4 py-3">
-                <dt className="text-xs font-semibold uppercase tracking-wide text-suave">{rotulo}</dt>
-                <dd className="mt-1">
-                  <span className="num text-2xl font-bold">{numero(recente)}</span>
-                  <span className="block text-xs text-suave">
+              <div key={rotulo} className="rounded-bloco bg-gelo px-4 py-4 sm:px-5">
+                <dt className="sobre text-suave">{rotulo}</dt>
+                <dd className="mt-1.5">
+                  <span className="num text-2xl font-semibold">{numero(recente)}</span>
+                  <span className="mt-0.5 block text-xs text-suave">
                     últimos {data.dias} dias · {numero(total)} no total
                   </span>
                 </dd>
@@ -499,10 +496,10 @@ function ProcuraNoSite({ v }: { v: VeiculoDetalhe }) {
             ))}
           </dl>
           {origens(data.recente) && (
-            <p className="mt-3 text-xs text-suave">Cliques nos últimos {data.dias} dias: {origens(data.recente)}.</p>
+            <p className="mt-4 text-xs text-suave">Cliques nos últimos {data.dias} dias: {origens(data.recente)}.</p>
           )}
           {data.total.visualizacoes === 0 && data.total.cliques === 0 && (
-            <p className="mt-3 text-xs text-suave">
+            <p className="mt-4 text-xs text-suave">
               {v.situacao === "a_venda"
                 ? "Ninguém abriu o anúncio no site ainda."
                 : "O veículo só aparece no site enquanto está à venda."}
@@ -559,27 +556,27 @@ function Veiculo() {
 
   return (
     <>
-      <Link href="/estoque" className="mb-4 inline-block text-sm font-semibold text-azul hover:underline">
+      <Link href="/estoque" className={`${classeBotao("fantasma", true)} -ml-4 mb-3`}>
         ‹ Estoque
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-5 lg:mb-10">
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <Etiqueta cor={COR_SITUACAO[v.situacao]}>{SITUACAO[v.situacao]}</Etiqueta>
             <span className="text-xs text-suave">
               há {v.dias_na_situacao} {v.dias_na_situacao === 1 ? "dia" : "dias"} nesta etapa
             </span>
           </div>
-          <h1 className="display text-3xl leading-tight sm:text-4xl">
+          <h1 className="titulo-display text-[32px] sm:text-[40px] lg:text-5xl">
             {v.marca} {v.modelo}
           </h1>
-          <p className="num mt-1 text-2xl font-bold text-azul">
+          <p className="num mt-2 text-2xl font-semibold text-azul">
             {v.preco_venda ? moeda(v.preco_venda) : "Sem preço de venda"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {editar && (
-            <Botao tom="neutro" onClick={() => setEditando(true)}>
+            <Botao tom="secundario" onClick={() => setEditando(true)}>
               Editar
             </Botao>
           )}
@@ -591,18 +588,18 @@ function Veiculo() {
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-5 lg:space-y-6">
         {v.venda && (
-          <Cartao className="border-verde/30 bg-verde/5 p-5">
-            <p className="text-sm">
-              <b>Vendido em {data(v.venda.data_venda)}</b> para {v.venda.cliente.nome} por{" "}
-              <b className="num">{moeda(v.venda.valor)}</b> ({FORMA[v.venda.forma].toLowerCase()}) — vendedor:{" "}
+          <Cartao className="pad-cartao border-verde/30 bg-verde/5">
+            <p className="text-sm leading-relaxed">
+              <b className="font-semibold">Vendido em {data(v.venda.data_venda)}</b> para {v.venda.cliente.nome} por{" "}
+              <b className="num font-semibold">{moeda(v.venda.valor)}</b> ({FORMA[v.venda.forma].toLowerCase()}) — vendedor:{" "}
               {v.venda.vendedor.nome}.{" "}
               <Link href="/vendas" className="font-semibold text-azul hover:underline">
                 Ver vendas
               </Link>
             </p>
-            <div className="mt-3">
+            <div className="mt-4">
               <DocumentosDaVenda vendaId={v.venda.id} />
             </div>
           </Cartao>
@@ -623,17 +620,17 @@ function Veiculo() {
                   disabled={situacao.ocupado || s === v.situacao || s === "vendido"}
                   aria-pressed={s === v.situacao}
                   onClick={() => mudarSituacao(s)}
-                  className={`min-h-10 rounded-full border px-4 text-sm font-semibold transition-colors ${
+                  className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-10 ${
                     s === v.situacao
-                      ? "border-azul bg-azul text-white"
-                      : "border-borda bg-white hover:border-azul disabled:opacity-50"
+                      ? "border-tinta bg-tinta text-white"
+                      : "border-tinta/45 bg-white hover:border-tinta disabled:opacity-50 disabled:hover:border-tinta/45"
                   }`}
                 >
                   {SITUACAO[s]}
                 </button>
               ))}
             </div>
-            <div className="mt-3 space-y-3 empty:hidden">
+            <div className="mt-4 space-y-3 empty:hidden">
               <Aviso>{situacao.erro}</Aviso>
               <AvisoSemLaudo v={v} />
             </div>
@@ -651,7 +648,7 @@ function Veiculo() {
         <Fotos v={v} aoMudar={atualizar} />
 
         <Secao titulo="Dados do veículo">
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
             <Dado rotulo="Tipo">{TIPO[v.tipo]}</Dado>
             <Dado rotulo="Ano">
               {v.ano_fabricacao ?? "—"}/{v.ano_modelo ?? "—"}
@@ -663,7 +660,7 @@ function Veiculo() {
             <Dado rotulo="RENAVAM">{v.renavam ?? "—"}</Dado>
             <Dado rotulo="Data da compra">{data(v.data_compra)}</Dado>
           </dl>
-          {v.observacoes && <p className="mt-4 whitespace-pre-line text-sm text-suave">{v.observacoes}</p>}
+          {v.observacoes && <p className="divisor mt-5 whitespace-pre-line pt-4 text-sm text-suave">{v.observacoes}</p>}
           <AvaliacaoFipe v={v} />
         </Secao>
 
@@ -684,7 +681,7 @@ function Veiculo() {
         )}
 
         {pode("usuarios.gerir") && !v.venda && (
-          <div className="text-right">
+          <div className="pt-2 text-right">
             <Botao tom="perigo" pequeno onClick={excluir} disabled={situacao.ocupado}>
               Excluir veículo
             </Botao>

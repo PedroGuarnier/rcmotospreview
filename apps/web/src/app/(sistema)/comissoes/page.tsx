@@ -45,53 +45,82 @@ export default function Comissoes() {
       {rel && rel.itens.length === 0 && <Vazio>Nenhuma comissão em {mesLongo(mes)}.</Vazio>}
       {rel && rel.itens.length > 0 && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-            <div className="rounded-2xl border border-tinta bg-tinta p-4 text-white">
-              <p className="text-xs font-bold uppercase tracking-wider text-amarelo">Total do mês</p>
-              <p className="num mt-1 text-2xl font-bold">{moeda(rel.total)}</p>
-            </div>
-            <div className="rounded-2xl border border-borda bg-white p-4">
-              <p className="text-xs font-bold uppercase tracking-wider text-suave">
-                {todas ? "A pagar" : "A receber"}
-              </p>
-              <p className="num mt-1 text-2xl font-bold">{moeda(rel.pendente)}</p>
-            </div>
-          </div>
+          <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:max-w-3xl">
+            <Cartao destaque className="px-6 py-5 sm:px-7 sm:py-6">
+              <dt className="sobre text-amarelo">Total do mês</dt>
+              <dd className="titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px]">{moeda(rel.total)}</dd>
+            </Cartao>
+            <Cartao className="px-6 py-5 sm:px-7 sm:py-6">
+              <dt className="sobre text-suave">{todas ? "A pagar" : "A receber"}</dt>
+              <dd className="titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px]">
+                {moeda(rel.pendente)}
+              </dd>
+            </Cartao>
+          </dl>
 
           {todas && (
-            <Cartao className="overflow-x-auto p-5">
-              <h2 className="mb-3 text-lg font-bold">Por vendedor</h2>
-              <table className="num w-full min-w-[440px] text-left text-sm">
-                <thead className="text-xs uppercase text-suave">
-                  <tr>
-                    <th className="py-2 font-semibold">Vendedor</th>
-                    <th className="py-2 text-right font-semibold">Vendas</th>
-                    <th className="py-2 text-right font-semibold">Comissão</th>
-                    <th className="py-2 text-right font-semibold">Pago</th>
-                    <th className="py-2 text-right font-semibold">A pagar</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-borda">
-                  {rel.por_vendedor.map((g) => (
-                    <tr key={g.vendedor.id}>
-                      <td className="py-2.5 font-medium">{g.vendedor.nome}</td>
-                      <td className="py-2.5 text-right">{g.vendas}</td>
-                      <td className="py-2.5 text-right font-semibold">{moeda(g.total)}</td>
-                      <td className="py-2.5 text-right">{moeda(g.pago)}</td>
-                      <td className="py-2.5 text-right">{moeda(g.pendente)}</td>
+            <Cartao className="pad-cartao">
+              <h2 className="titulo-display mb-4 text-[26px] sm:text-[28px]">Por vendedor</h2>
+              {/* Celular: lista (nome e vendas; embaixo comissão · pago · a pagar), sem rolagem lateral */}
+              <ul className="lista-pontilhada divisor sm:hidden">
+                {rel.por_vendedor.map((g) => (
+                  <li key={g.vendedor.id} className="py-3.5">
+                    <p className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate font-semibold">{g.vendedor.nome}</span>
+                      <span className="shrink-0 text-sm text-suave">
+                        {g.vendas} {g.vendas === 1 ? "venda" : "vendas"}
+                      </span>
+                    </p>
+                    <dl className="num mt-2 grid grid-cols-3 gap-2 text-sm">
+                      <div>
+                        <dt className="text-xs text-suave">Comissão</dt>
+                        <dd className="font-semibold">{moeda(g.total)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-suave">Pago</dt>
+                        <dd>{moeda(g.pago)}</dd>
+                      </div>
+                      <div className="text-right">
+                        <dt className="text-xs text-suave">A pagar</dt>
+                        <dd>{moeda(g.pendente)}</dd>
+                      </div>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+              <div className="max-sm:hidden">
+                <table className="num w-full text-left text-sm">
+                  <thead className="text-xs uppercase tracking-wider text-suave">
+                    <tr className="divisor-baixo">
+                      <th className="pb-2.5 pr-3 font-semibold">Vendedor</th>
+                      <th className="px-3 pb-2.5 text-right font-semibold">Vendas</th>
+                      <th className="px-3 pb-2.5 text-right font-semibold">Comissão</th>
+                      <th className="px-3 pb-2.5 text-right font-semibold">Pago</th>
+                      <th className="pb-2.5 pl-3 text-right font-semibold">A pagar</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="lista-pontilhada">
+                    {rel.por_vendedor.map((g) => (
+                      <tr key={g.vendedor.id}>
+                        <td className="whitespace-nowrap py-3.5 pr-3">{g.vendedor.nome}</td>
+                        <td className="px-3 py-3.5 text-right">{g.vendas}</td>
+                        <td className="px-3 py-3.5 text-right font-semibold">{moeda(g.total)}</td>
+                        <td className="px-3 py-3.5 text-right">{moeda(g.pago)}</td>
+                        <td className="py-3.5 pl-3 text-right">{moeda(g.pendente)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </Cartao>
           )}
 
-          <Cartao className="divide-y divide-borda">
+          <Cartao className="lista-pontilhada px-2 py-2 sm:px-4 sm:py-3 lg:px-6">
             {rel.itens.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+              <div key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-3 py-4 sm:px-4">
                 <div className="min-w-0">
                   <p className="truncate font-semibold">{c.veiculo}</p>
-                  <p className="text-sm text-suave">
+                  <p className="mt-0.5 text-sm text-suave">
                     {data(c.data_venda)}
                     {todas && ` · ${c.vendedor.nome}`} · venda de {moeda(c.valor_venda)} ·{" "}
                     {regraDescrita(c.regra, c.regra_valor)}
@@ -99,14 +128,26 @@ export default function Comissoes() {
                 </div>
                 <div className="flex items-center gap-3">
                   <Etiqueta cor={c.status === "paga" ? "verde" : "amarelo"}>{STATUS_COMISSAO[c.status]}</Etiqueta>
-                  <b className="num">{moeda(c.valor)}</b>
+                  <b className="num font-semibold">{moeda(c.valor)}</b>
                   {pode("comissoes.pagar") &&
                     (c.status === "pendente" ? (
-                      <Botao pequeno disabled={ocupado} onClick={() => mudar(c.id, "pagar")}>
+                      <Botao
+                        tom="secundario"
+                        pequeno
+                        className="whitespace-nowrap"
+                        disabled={ocupado}
+                        onClick={() => mudar(c.id, "pagar")}
+                      >
                         Marcar paga
                       </Botao>
                     ) : (
-                      <Botao tom="fantasma" pequeno disabled={ocupado} onClick={() => mudar(c.id, "desfazer-pagamento")}>
+                      <Botao
+                        tom="fantasma"
+                        pequeno
+                        className="whitespace-nowrap"
+                        disabled={ocupado}
+                        onClick={() => mudar(c.id, "desfazer-pagamento")}
+                      >
                         Desfazer
                       </Botao>
                     ))}

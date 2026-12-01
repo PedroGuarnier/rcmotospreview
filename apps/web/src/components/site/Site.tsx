@@ -85,7 +85,7 @@ export function Site({
               Foto ajuda, laudo ajuda, mas nada substitui dar a partida. Passe na loja, ou chame antes para saber se
               o veículo que você quer ainda está no pátio.
             </p>
-            <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener" data-revelar data-sem-zap>
+            <a className="acao" href={linkLoja} target="_blank" rel="noopener" data-revelar data-sem-zap>
               Chamar no WhatsApp
             </a>
           </div>

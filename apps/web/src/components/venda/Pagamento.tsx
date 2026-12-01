@@ -13,8 +13,8 @@ const so = (v: string, max: number) => v.replace(/\D/g, "").slice(0, max);
 
 function Cabecalho({ parte, aoRemover }: { parte: Parte; aoRemover?: () => void }) {
   return (
-    <div className="mb-3 flex items-center justify-between gap-3">
-      <p className="text-sm font-bold uppercase tracking-wide text-azul">{TIPO_PAGAMENTO[parte.tipo]}</p>
+    <div className="mb-4 flex min-h-11 items-center justify-between gap-4 lg:min-h-9">
+      <p className="sobre text-azul">{TIPO_PAGAMENTO[parte.tipo]}</p>
       {aoRemover && (
         <Botao tom="fantasma" pequeno onClick={aoRemover} aria-label={`Remover ${TIPO_PAGAMENTO[parte.tipo]}`}>
           Remover
@@ -26,7 +26,7 @@ function Cabecalho({ parte, aoRemover }: { parte: Parte; aoRemover?: () => void 
 
 function Entrada({ parte, mudar, dataVenda }: { parte: Parte; mudar: (p: Partial<Parte>) => void; dataVenda: string }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <CampoValor rotulo="Valor" valor={parte.valor} aoMudar={(valor) => mudar({ valor })} required />
       <Selecao<MeioPagamento | "">
         rotulo="Meio"
@@ -58,8 +58,8 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
       mudar({ troca: { ...t, [nome]: limpar ? limpar(e.target.value) : e.target.value } }),
   });
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_1fr_1fr]">
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-[8rem_1fr_1fr]">
         <Selecao<TipoVeiculo>
           rotulo="Tipo"
           valor={t.tipo}
@@ -72,13 +72,13 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
         <Campo rotulo="Marca" required placeholder="Honda" {...campo("marca")} />
         <Campo rotulo="Modelo" required placeholder="Biz 125" className="col-span-2 sm:col-span-1" {...campo("modelo")} />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Campo rotulo="Ano fab." inputMode="numeric" {...campo("ano_fabricacao", (v) => so(v, 4))} />
         <Campo rotulo="Ano modelo" inputMode="numeric" {...campo("ano_modelo", (v) => so(v, 4))} />
         <Campo rotulo="Cor" {...campo("cor")} />
         <Campo rotulo="Km" inputMode="numeric" {...campo("km", (v) => so(v, 7))} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Campo
           rotulo="Placa"
           placeholder="ABC1D23"
@@ -89,25 +89,28 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
         <Campo rotulo="Chassi (opcional)" maxLength={17} autoCapitalize="characters" {...campo("chassi", (v) => v.toUpperCase())} />
       </div>
       {/* Avaliação pela tabela FIPE: referência para decidir o valor abaixo; vai para o veículo. */}
-      {consultandoFipe ? (
-        <ConsultaFipe
-          tipo={t.tipo}
-          tipoFixo
-          sugestao={{ marca: t.marca, modelo: t.modelo, ano: Number(t.ano_modelo) || null }}
-          comparar={[{ rotulo: "Avaliação", valor: valorParaApi(parte.valor) }]}
-          aoEscolher={(fipe) => mudar({ troca: { ...t, fipe } })}
-        />
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gelo px-4 py-3">
-          <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
-            Compare a avaliação com a tabela FIPE do mês. Fica guardada no veículo.
-          </p>
-          <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
-            Consultar FIPE
-          </Botao>
-        </div>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="rounded-bloco bg-gelo p-4 sm:p-5">
+        <p className="sobre mb-3 text-suave">Avaliação FIPE (opcional)</p>
+        {consultandoFipe ? (
+          <ConsultaFipe
+            tipo={t.tipo}
+            tipoFixo
+            sugestao={{ marca: t.marca, modelo: t.modelo, ano: Number(t.ano_modelo) || null }}
+            comparar={[{ rotulo: "Avaliação", valor: valorParaApi(parte.valor) }]}
+            aoEscolher={(fipe) => mudar({ troca: { ...t, fipe } })}
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
+              Compare a avaliação com a tabela FIPE do mês. Fica guardada no veículo.
+            </p>
+            <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
+              Consultar FIPE
+            </Botao>
+          </div>
+        )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
         <CampoValor
           rotulo="Valor da avaliação"
           valor={parte.valor}
@@ -129,8 +132,8 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
 
 function Financiamento({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => void }) {
   return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Campo
           rotulo="Banco / financeira"
           required
@@ -140,7 +143,7 @@ function Financiamento({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Part
         />
         <CampoValor rotulo="Valor financiado" valor={parte.valor} aoMudar={(valor) => mudar({ valor })} required />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
         <Campo
           rotulo="Parcelas no banco"
           inputMode="numeric"
@@ -195,8 +198,8 @@ function Parcelado({
   const minimoVencimento = amanhaDaVenda > hojeIso() ? amanhaDaVenda : hojeIso();
   const vencimentoPassado = vencimento < hojeIso();
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="space-y-4">
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 sm:grid-cols-3">
         <CampoValor
           rotulo="Valor parcelado"
           className="col-span-2 sm:col-span-1"
@@ -224,7 +227,7 @@ function Parcelado({
           dica={vencimentoPassado ? "Já passou: escolha uma data a partir de hoje." : undefined}
         />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <CampoValor
           rotulo="Valor da parcela"
           valor={parte.valorParcela || (n > 0 && principal > 0 ? paraCampo(calculada) : "")}
@@ -236,11 +239,11 @@ function Parcelado({
               : `Calculado: ${taxaMes > 0 ? `Tabela Price, ${percentual(taxaMes)} ao mês` : "sem juros"}.`
           }
         />
-        <div className="rounded-xl bg-gelo px-4 py-3 text-sm">
+        <div className="self-start rounded-bloco bg-gelo px-5 py-3.5 text-sm sm:mt-7">
           {n > 0 && principal > 0 ? (
             <>
               <p className="num">
-                Total do carnê: <b>{moeda(total / 100)}</b>
+                Total do carnê: <b className="font-semibold">{moeda(total / 100)}</b>
               </p>
               <p className={`num text-xs ${curta ? "font-semibold text-vermelho" : "text-suave"}`}>
                 {curta
@@ -294,7 +297,7 @@ export function EditorParte(props: {
 }) {
   const { parte, mudar } = props;
   return (
-    <div className="rounded-2xl border border-borda bg-white p-4 sm:p-5">
+    <div className="superficie pad-cartao">
       <Cabecalho parte={parte} aoRemover={props.aoRemover} />
       {parte.tipo === "entrada" && <Entrada parte={parte} mudar={mudar} dataVenda={props.dataVenda} />}
       {parte.tipo === "troca" && <Troca parte={parte} mudar={mudar} />}
@@ -314,26 +317,41 @@ export function EditorParte(props: {
   );
 }
 
-/** "Falta R$ X" / "Sobra R$ X" / "Fechou". `diferenca` em centavos: valor − soma das partes. */
+/**
+ * "Falta R$ X" / "Sobra R$ X" / "Fechou", como texto colorido no rodapé (sem faixa cheia, para o
+ * rodapé preso não tomar a tela do celular). `diferenca` em centavos: valor − soma das partes.
+ */
 export function Saldo({ diferenca, aoCompletar }: { diferenca: number; aoCompletar?: () => void }) {
-  const fechou = diferenca === 0;
+  if (diferenca === 0) {
+    return (
+      <p role="status" className="mr-auto shrink-0 px-2 text-sm font-semibold text-verde sm:px-0">
+        <span aria-hidden>✓</span>
+        <span aria-hidden className="sm:hidden"> Fechou</span>
+        <span className="max-sm:sr-only"> As partes fecham o valor da venda.</span>
+      </p>
+    );
+  }
+  const falta = diferenca > 0;
   return (
-    <div
-      role="status"
-      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold ${
-        fechou ? "bg-verde text-white" : diferenca > 0 ? "bg-amarelo text-tinta" : "bg-vermelho text-white"
-      }`}
-    >
-      <span className="num">
-        {fechou
-          ? "As partes fecham o valor da venda."
-          : diferenca > 0
-            ? `Falta ${moeda(diferenca / 100)} para fechar o valor.`
-            : `Sobra ${moeda(-diferenca / 100)}: as partes passam do valor.`}
-      </span>
-      {!fechou && aoCompletar && (
-        <Botao pequeno tom="neutro" onClick={aoCompletar}>
-          Ajustar a última parte
+    <div className="flex basis-full flex-wrap items-center gap-x-2 sm:min-w-0 sm:flex-1 sm:basis-auto">
+      <p role="status" className={`num px-2 text-sm font-semibold sm:px-0 ${falta ? "text-laranja" : "text-vermelho"}`}>
+        {falta ? (
+          <>
+            Falta {moeda(diferenca / 100)}
+            <span className="max-sm:hidden"> para fechar o valor</span>.
+          </>
+        ) : (
+          <>
+            Sobra {moeda(-diferenca / 100)}
+            <span className="max-sm:hidden">: as partes passam do valor</span>.
+          </>
+        )}
+      </p>
+      {aoCompletar && (
+        <Botao pequeno tom="fantasma" aria-label="Ajustar a última parte" onClick={aoCompletar}>
+          <span>
+            Ajustar<span className="max-sm:hidden"> a última parte</span>
+          </span>
         </Botao>
       )}
     </div>

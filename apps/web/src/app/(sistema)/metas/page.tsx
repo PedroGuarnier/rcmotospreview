@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { LegendaRitmo, MinhaMeta, ProgressoMeta, ritmo } from "@/components/gestao/Metas";
+import { TITULO_SECAO } from "@/components/gestao/visual";
 import { Exigir, useEu, usePode } from "@/components/Sessao";
 import {
   Aviso,
@@ -129,8 +130,13 @@ function FormMeta({
           {quantidade("quantidade", "Veículos vendidos")}
           <CampoValor rotulo="Faturamento" valor={valores.faturamento} aoMudar={mudar("faturamento")} />
         </div>
-        <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={separar} onChange={(e) => setSeparar(e.target.checked)} className="size-4" />
+        <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={separar}
+            onChange={(e) => setSeparar(e.target.checked)}
+            className="size-4 accent-azul"
+          />
           Separar por moto e carro
         </label>
         {separar && (
@@ -146,7 +152,7 @@ function FormMeta({
           </div>
         )}
         <Aviso>{erro}</Aviso>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Botao tom="neutro" onClick={aoFechar}>
             Cancelar
           </Botao>
@@ -168,10 +174,10 @@ function Historico({ vendedorId }: { vendedorId?: number }) {
   if (h.meses.length === 0) return <p className="text-sm text-suave">Nenhuma meta nos últimos 12 meses.</p>;
   const atual = mesAtual();
   return (
-    <ul className="divide-y divide-borda text-sm">
+    <ul className="lista-pontilhada text-sm">
       {h.meses.map((m) => (
-        <li key={m.mes} className="grid gap-x-4 gap-y-1 py-3 sm:grid-cols-[6rem_1fr_auto] sm:items-center">
-          <b className="num">{mesCurto(m.mes)}</b>
+        <li key={m.mes} className="grid gap-x-4 gap-y-1 py-3.5 sm:grid-cols-[6rem_1fr_auto] sm:items-center">
+          <span className="num font-semibold">{mesCurto(m.mes)}</span>
           <span className="min-w-0">
             <span className="block">
               <span className="text-suave">Meta:</span> {resumoMeta(m)}
@@ -181,7 +187,7 @@ function Historico({ vendedorId }: { vendedorId?: number }) {
             </span>
           </span>
           <span className="flex items-center gap-2 sm:justify-end">
-            <b className="num">{pct(m.percentual)}</b>
+            <span className="num font-semibold">{pct(m.percentual)}</span>
             {m.batida ? (
               <Etiqueta cor="verde">Batida</Etiqueta>
             ) : m.mes === atual ? (
@@ -226,7 +232,7 @@ function Equipe() {
         Metas
       </Titulo>
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 lg:mb-6">
         <SeletorMes
           rotulo={mesLongo(mes)}
           aoAnterior={() => setMes(mesVizinho(mes, -1))}
@@ -261,23 +267,23 @@ function Equipe() {
       )}
       {m && m.metas.length > 0 && (
         <>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
             {m.metas.map((meta) => (
-              <Cartao key={meta.vendedor.id} className="p-5">
-                <div className="mb-3 flex items-start justify-between gap-3">
+              <Cartao key={meta.vendedor.id} className="pad-cartao min-w-0">
+                <div className="mb-5 flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="truncate text-lg font-bold">{meta.vendedor.nome}</h2>
-                    <p className="num text-xs text-suave">{resumoRealizado(meta)} no mês</p>
+                    <h2 className="truncate text-xl font-semibold">{meta.vendedor.nome}</h2>
+                    <p className="num mt-0.5 text-xs text-suave">{resumoRealizado(meta)} no mês</p>
                   </div>
                   {meta.batida ? (
                     <Etiqueta cor="verde">Meta batida</Etiqueta>
                   ) : (
-                    <b className="num text-lg">{pct(meta.percentual)}</b>
+                    <span className="titulo-display text-[28px] leading-none">{pct(meta.percentual)}</span>
                   )}
                 </div>
                 <ProgressoMeta meta={meta} esperado={ritmo(m.dias_passados, m.dias_no_mes)} />
                 {definir && (
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-borda pt-3">
+                  <div className="divisor mt-5 flex flex-wrap gap-2 pt-4">
                     <Botao tom="neutro" pequeno onClick={() => setEditando(meta)}>
                       Mudar meta
                     </Botao>
@@ -308,9 +314,9 @@ function Equipe() {
       )}
 
       {pessoas.length > 0 && (
-        <Cartao className="mt-6 p-5 sm:p-6">
+        <Cartao className="pad-cartao mt-6 lg:mt-8">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-            <h2 className="text-lg font-bold">Histórico</h2>
+            <h2 className={TITULO_SECAO}>Histórico</h2>
             <Selecao
               rotulo="Vendedor"
               className="w-full sm:w-64"
@@ -345,12 +351,12 @@ function Propria() {
       <Titulo sobre={eu.nome}>Minha meta</Titulo>
       <MinhaMeta />
       {m && !m.meta && (
-        <div className="mb-5">
+        <div className="mb-4 lg:mb-6">
           <Vazio>Nenhuma meta definida para {mesLongo(m.mes)}.</Vazio>
         </div>
       )}
-      <Cartao className="p-5 sm:p-6">
-        <h2 className="mb-3 text-lg font-bold">Histórico</h2>
+      <Cartao className="pad-cartao">
+        <h2 className={`mb-3 ${TITULO_SECAO}`}>Histórico</h2>
         <Historico />
       </Cartao>
     </>

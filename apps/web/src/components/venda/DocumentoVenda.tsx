@@ -3,7 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
-import { Aviso, Botao, Carregando } from "@/components/ui";
+import { Aviso, Botao, Carregando, classeBotao, classeChip } from "@/components/ui";
 import { ErroApi, buscar, mensagemDe } from "@/lib/api";
 import type { DocumentoVenda as Dados, TipoDocumentoVenda } from "@/lib/tipos";
 
@@ -43,22 +43,20 @@ export function DocumentoVenda({
 
   return (
     <>
-      <div className="mb-5 space-y-3 print:hidden">
+      <div className="mx-auto mb-6 max-w-[210mm] space-y-4 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href={`/estoque/${d.veiculo_id}`} className="text-sm font-semibold text-azul hover:underline">
+          <Link href={`/estoque/${d.veiculo_id}`} className={`${classeBotao("fantasma", true)} -ml-4`}>
             ‹ Voltar ao veículo
           </Link>
           <Botao onClick={() => window.print()}>Imprimir / Salvar em PDF</Botao>
         </div>
-        <nav aria-label="Documentos da venda" className="flex flex-wrap gap-2 text-sm">
+        <nav aria-label="Documentos da venda" className="flex flex-wrap gap-2">
           {(Object.keys(OUTROS) as TipoDocumentoVenda[]).map((t) => (
             <Link
               key={t}
               href={`/vendas/${d.venda_id}/documento/${t}`}
               aria-current={t === tipo && !parte ? "page" : undefined}
-              className={`rounded-full px-3.5 py-1.5 font-semibold ${
-                t === tipo && !parte ? "bg-azul text-white" : "bg-white text-azul ring-1 ring-borda hover:ring-azul"
-              }`}
+              className={classeChip(t === tipo && !parte)}
             >
               {OUTROS[t]}
             </Link>
@@ -66,14 +64,14 @@ export function DocumentoVenda({
         </nav>
         {d.cancelada && <Aviso>Esta venda foi cancelada: o documento é só para consulta.</Aviso>}
         {d.provisorio && (
-          <p className="rounded-xl bg-amarelo/30 px-4 py-3 text-sm font-semibold">
+          <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm font-semibold">
             MODELO PROVISÓRIO — revisar com o advogado da loja. Este texto é um rascunho do sistema; o dono troca o modelo
             em Configurações.
           </p>
         )}
         {faltando.length > 0 && (
-          <p className="rounded-xl bg-vermelho/10 px-4 py-3 text-sm text-vermelho">
-            <b>Faltam dados:</b> {faltando.join("; ")}. Os da loja vêm da configuração do site (LOJA_*); os do comprador e
+          <p className="rounded-bloco bg-vermelho/10 px-5 py-3.5 text-sm text-vermelho">
+            <b className="font-semibold">Faltam dados:</b> {faltando.join("; ")}. Os da loja vêm da configuração do site (LOJA_*); os do comprador e
             do veículo, dos cadastros. Ficam marcados para preencher à mão.
           </p>
         )}

@@ -6,35 +6,12 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { PONTO, PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
-import { Aviso, Carregando, Etiqueta, Titulo } from "@/components/ui";
+import { Aviso, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, classeBotao, Chip } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, SITUACOES_ESTOQUE, moeda, placa } from "@/lib/formato";
 import type { CartaoQuadro, Quadro, Situacao, TipoVeiculo } from "@/lib/tipos";
 
 const ETAPAS_VENDIDO: Situacao[] = ["pos_venda", "concluido"];
-
-function Chip({
-  ativo,
-  onClick,
-  children,
-}: {
-  ativo: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`min-h-9 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-        ativo ? "border-azul bg-azul text-white" : "border-borda bg-white text-tinta hover:border-azul"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 /** Menu "Mover para…" do cartão: o mesmo no celular e no computador (no computador também
  * dá para arrastar). As regras são as da edição do veículo; o que não pode aparece com o motivo. */
@@ -49,6 +26,7 @@ function MenuMover({
 }) {
   const pode = usePode();
   const menu = useRef<HTMLDetailsElement>(null);
+  const lista = useRef<HTMLDivElement>(null);
   const [aberto, setAberto] = useState(false);
   const destinos = (c.vendido ? ETAPAS_VENDIDO : SITUACOES_ESTOQUE).filter((s) => s !== c.situacao);
 
@@ -69,16 +47,33 @@ function MenuMover({
   }, [aberto]);
 
   return (
-    <details ref={menu} className="relative" onToggle={(e) => setAberto(e.currentTarget.open)}>
+    <details
+      ref={menu}
+      className="relative"
+      onToggle={(e) => {
+        const abriu = e.currentTarget.open;
+        setAberto(abriu);
+        // Só apresentação: perto do fim da tela, rola até o menu aparecer inteiro (acima da barra do celular).
+        if (abriu) {
+          const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          requestAnimationFrame(() =>
+            lista.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: suave ? "smooth" : "auto" }),
+          );
+        }
+      }}
+    >
       <summary
-        className={`inline-flex min-h-9 cursor-pointer list-none items-center gap-1 rounded-full border border-borda bg-white px-3 text-sm font-semibold hover:border-azul [&::-webkit-details-marker]:hidden ${
+        className={`${classeBotao("neutro", true)} cursor-pointer list-none [&::-webkit-details-marker]:hidden ${
           ocupado ? "pointer-events-none opacity-50" : ""
         }`}
       >
         Mover <span aria-hidden>▾</span>
       </summary>
-      <div className="absolute right-0 z-20 mt-1 w-64 rounded-2xl border border-borda bg-white p-1.5 shadow-xl">
-        <p className="px-2.5 pb-1 pt-1.5 text-xs font-bold uppercase tracking-wider text-suave">Mover para</p>
+      <div
+        ref={lista}
+        className="absolute right-0 z-20 mt-1.5 w-64 scroll-mb-[calc(5rem+env(safe-area-inset-bottom))] scroll-mt-20 rounded-bloco border-[1.5px] border-borda bg-white p-2 lg:scroll-mb-4"
+      >
+        <p className="sobre px-3 pb-1.5 pt-2 text-suave">Mover para</p>
         {destinos.map((s) => {
           const bloqueio = s === "a_venda" ? c.bloqueio_a_venda : null;
           return (
@@ -90,7 +85,7 @@ function MenuMover({
                 if (menu.current) menu.current.open = false;
                 aoMover(c, s);
               }}
-              className="block w-full rounded-xl px-2.5 py-2 text-left text-sm font-medium hover:bg-gelo disabled:cursor-not-allowed disabled:hover:bg-transparent"
+              className="block min-h-11 w-full rounded-2xl px-3 py-2.5 text-left text-sm hover:bg-gelo disabled:cursor-not-allowed disabled:hover:bg-transparent lg:min-h-0 lg:py-2"
             >
               <span className={bloqueio ? "text-suave" : ""}>{SITUACAO[s]}</span>
               {bloqueio && <span className="mt-0.5 block text-xs text-vermelho">{bloqueio}</span>}
@@ -100,7 +95,7 @@ function MenuMover({
         {c.situacao === "a_venda" && pode("vendas.registrar") && (
           <Link
             href={`/estoque/${c.id}`}
-            className="block rounded-xl px-2.5 py-2 text-sm font-medium text-azul hover:bg-gelo"
+            className="divisor mt-1 flex min-h-11 items-center rounded-2xl px-3 py-2.5 text-sm text-azul hover:bg-gelo lg:min-h-0 lg:py-2"
           >
             Vendido: registrar a venda ›
           </Link>
@@ -129,30 +124,29 @@ function Cartao({
         e.dataTransfer.setData("text/plain", String(c.id));
         e.dataTransfer.effectAllowed = "move";
       }}
-      className={`rounded-2xl border bg-white p-3 shadow-sm ${
-        c.parado ? "border-laranja/60 ring-2 ring-laranja/25" : "border-borda"
-      } ${editar ? "lg:cursor-grab lg:active:cursor-grabbing" : ""}`}
+      className={`rounded-bloco border-[1.5px] bg-white p-4 ${c.parado ? "border-laranja" : "border-transparent"} ${
+        editar ? "lg:cursor-grab lg:active:cursor-grabbing" : ""
+      }`}
     >
       <Link href={`/estoque/${c.id}`} className="group flex gap-3">
-        <div className="h-14 w-[4.5rem] shrink-0 overflow-hidden rounded-lg bg-gelo">
-          {c.foto_capa ? (
+        <div className="h-14 w-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-gelo">
+          {/* Sem foto: fica só o fundo gelo (o nome do veículo está ao lado) */}
+          {c.foto_capa && (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
             <img src={c.foto_capa} alt="" loading="lazy" className="size-full object-cover" draggable={false} />
-          ) : (
-            <span className="grid size-full place-items-center text-[10px] text-suave">Sem foto</span>
           )}
         </div>
         <div className="min-w-0">
-          <h3 className="line-clamp-2 font-bold leading-snug group-hover:text-azul">
+          <h3 className="line-clamp-2 font-semibold leading-snug group-hover:text-azul">
             {c.marca} {c.modelo}
           </h3>
-          <p className="truncate text-xs text-suave">
+          <p className="mt-0.5 truncate text-xs text-suave">
             {[c.ano_modelo, placa(c.placa)].filter(Boolean).join(" · ")}
           </p>
           {c.preco_venda && !c.vendido && <p className="num text-sm font-semibold">{moeda(c.preco_venda)}</p>}
         </div>
       </Link>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
         {c.parado ? (
           <Etiqueta cor="laranja">Parado há {c.dias_na_etapa} dias</Etiqueta>
         ) : (
@@ -163,7 +157,7 @@ function Cartao({
         )}
       </div>
       {visiveis.length > 0 && (
-        <ul className="mt-2 space-y-1">
+        <ul className="mt-2 space-y-1.5">
           {visiveis.map((p) => (
             <li key={`${p.tipo}-${p.titulo}`} className="flex items-start gap-1.5 text-xs leading-snug">
               <i aria-hidden className={`mt-1 size-2 shrink-0 rounded-full ${PONTO[p.gravidade]}`} />
@@ -179,7 +173,7 @@ function Cartao({
         </ul>
       )}
       {editar && (
-        <div className="mt-2.5 flex justify-end">
+        <div className="mt-3 flex justify-end">
           <MenuMover c={c} aoMover={aoMover} ocupado={ocupado} />
         </div>
       )}
@@ -220,13 +214,13 @@ function Coluna({
         const id = Number(e.dataTransfer.getData("text/plain"));
         if (id) aoSoltar(id, situacao);
       }}
-      className={`flex min-h-40 flex-col rounded-2xl p-2.5 transition-colors lg:w-64 lg:shrink-0 ${
-        sobre ? "bg-azul/10 ring-2 ring-azul/40" : "bg-white/60"
+      className={`flex min-h-40 flex-col rounded-cartao border-[1.5px] p-2.5 transition-colors lg:w-[17rem] lg:shrink-0 lg:p-3 ${
+        sobre ? "border-azul/50 bg-azul/10" : "border-transparent bg-tinta/[0.04]"
       }`}
     >
-      <header className="mb-2.5 hidden items-center justify-between px-1 lg:flex">
+      <header className="mb-3 hidden items-center justify-between px-2 pt-1 lg:flex">
         <Etiqueta cor={COR_SITUACAO[situacao]}>{SITUACAO[situacao]}</Etiqueta>
-        <span className="num text-sm font-bold text-suave">{total}</span>
+        <span className="num text-sm font-semibold text-suave">{total}</span>
       </header>
       {cartoes.length === 0 ? (
         <p className="px-1 py-6 text-center text-sm text-suave">Nenhum veículo.</p>
@@ -238,7 +232,7 @@ function Coluna({
         </div>
       )}
       {situacao === "concluido" && total > cartoes.length && (
-        <p className="mt-2 px-1 text-xs text-suave">
+        <p className="mt-3 px-2 text-xs text-suave">
           Mostrando os concluídos dos últimos 60 dias e os com pendência ({cartoes.length} de {total}).
         </p>
       )}
@@ -311,16 +305,16 @@ function Conteudo() {
     <>
       <Titulo sobre="Linha do veículo">Quadro</Titulo>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3">
         <input
           type="search"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Buscar marca, modelo ou placa"
           aria-label="Buscar"
-          className="min-h-10 w-full rounded-full border border-borda bg-white px-4 text-sm focus:border-azul focus:outline-none sm:w-72"
+          className={`${CLASSE_CAMPO} sm:w-80`}
         />
-        <div className="flex gap-2 overflow-x-auto">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
           <Chip ativo={tipo === ""} onClick={() => setTipo("")}>
             Todos
           </Chip>
@@ -351,14 +345,14 @@ function Conteudo() {
         <Carregando />
       ) : (
         <>
-          <p className="mb-3 text-xs text-suave">
+          <p className="mb-4 pl-1 text-xs text-suave">
             Destaque laranja: parado há {q.dias_parado_alerta} dias ou mais na mesma etapa.
             {editar && <span className="hidden lg:inline"> Arraste o cartão para outra coluna ou use “Mover”.</span>}
           </p>
 
           {/* Celular: uma etapa por vez, escolhida no menu de etapas */}
           <div className="lg:hidden">
-            <div ref={trilho} className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label="Etapas">
+            <div ref={trilho} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6" role="group" aria-label="Etapas">
               {q.colunas.map((col) => (
                 <Chip key={col.situacao} ativo={etapaCelular === col.situacao} onClick={() => setEtapaCelular(col.situacao)}>
                   {SITUACAO[col.situacao]} <span className="num ml-1 opacity-70">{filtrar(col.cartoes).length}</span>
@@ -382,7 +376,7 @@ function Conteudo() {
           </div>
 
           {/* Computador: todas as etapas lado a lado */}
-          <div className="-mx-6 hidden gap-3 overflow-x-auto px-6 pb-3 lg:flex">
+          <div className="-mx-10 hidden gap-3 overflow-x-auto px-10 pb-3 lg:flex">
             {q.colunas.map((col) => (
               <Coluna
                 key={col.situacao}
@@ -399,7 +393,7 @@ function Conteudo() {
         </>
       )}
 
-      <div className="mt-6">
+      <div className="mt-8 lg:mt-10">
         <PendenciasLinha comLinkQuadro={false} />
       </div>
     </>

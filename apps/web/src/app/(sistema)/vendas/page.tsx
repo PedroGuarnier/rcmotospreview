@@ -24,10 +24,30 @@ import type { Venda } from "@/lib/tipos";
 
 function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 py-1.5">
+    <div className="flex justify-between gap-4 py-2.5">
       <dt className="text-suave">{rotulo}</dt>
       <dd className="num text-right font-medium">{children}</dd>
     </div>
+  );
+}
+
+/** Número do mês (vendido, lucro…): o primeiro em destaque navy, os outros em cartão branco. */
+function Numero({
+  rotulo,
+  destaque,
+  cor = "",
+  children,
+}: {
+  rotulo: string;
+  destaque?: boolean;
+  cor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Cartao destaque={destaque} className="px-6 py-5 sm:px-7 sm:py-6">
+      <dt className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</dt>
+      <dd className={`titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px] ${cor}`}>{children}</dd>
+    </Cartao>
   );
 }
 
@@ -49,7 +69,7 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
 
   return (
     <Modal titulo={`Venda nº ${venda.id}`} aoFechar={aoFechar}>
-      <dl className="divide-y divide-borda text-sm">
+      <dl className="lista-pontilhada text-sm">
         <Linha rotulo="Veículo">
           <Link href={`/estoque/${venda.veiculo.id}`} className="text-azul hover:underline">
             {venda.veiculo.descricao}
@@ -69,8 +89,8 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
           {venda.banco && ` · ${venda.banco}`}
         </Linha>
         {venda.pagamentos && venda.pagamentos.length > 0 ? (
-          <div className="py-2">
-            <dt className="mb-1 text-suave">Pagamento</dt>
+          <div className="py-2.5">
+            <dt className="mb-1.5 text-suave">Pagamento</dt>
             <dd>
               <PartesDaVenda pagamentos={venda.pagamentos} />
             </dd>
@@ -130,13 +150,13 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
         )}
       </dl>
 
-      <div className="mt-5 border-t border-borda pt-4">
-        <p className="mb-2 text-sm font-semibold">Documentos</p>
+      <div className="divisor mt-5 pt-5">
+        <p className="mb-3 text-base font-semibold">Documentos</p>
         <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
       </div>
 
       {venda.status === "ativa" && pode("vendas.cancelar") && (
-        <div className="mt-5 border-t border-borda pt-4">
+        <div className="divisor mt-5 pt-5">
           {cancelando ? (
             <form onSubmit={cancelar} className="space-y-3">
               <Campo
@@ -153,7 +173,7 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
                 }
               />
               <Aviso>{erro}</Aviso>
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-wrap justify-end gap-2">
                 <Botao tom="neutro" pequeno onClick={() => setCancelando(false)}>
                   Voltar
                 </Botao>
@@ -210,35 +230,43 @@ export default function Vendas() {
       {!vendas && !error && <Carregando />}
       {vendas && (
         <>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="num text-sm">
-              <b>{ativas.length}</b> {ativas.length === 1 ? "venda" : "vendas"} · <b>{moeda(total)}</b>
-              {verLucro && (
-                <>
-                  {" "}
-                  · lucro <b className={lucro < 0 ? "text-vermelho" : "text-verde"}>{moeda(lucro)}</b>
-                  {imposto > 0 && (
-                    <>
-                      {" "}
-                      · imposto estimado <b>{moeda(imposto)}</b> · líquido{" "}
-                      <b className={lucro - imposto < 0 ? "text-vermelho" : "text-verde"}>{moeda(lucro - imposto)}</b>
-                    </>
-                  )}
-                </>
-              )}
-            </p>
-            {pode("vendas.cancelar") && (
-              <label className="flex items-center gap-2 text-sm text-suave">
+          <dl
+            className={`grid grid-cols-1 gap-3 ${
+              !verLucro ? "sm:max-w-sm" : imposto > 0 ? "min-[480px]:grid-cols-2 xl:grid-cols-4" : "min-[480px]:grid-cols-2 lg:max-w-3xl"
+            }`}
+          >
+            <Numero rotulo={ativas.length === 1 ? "1 venda" : `${ativas.length} vendas`} destaque>
+              {moeda(total)}
+            </Numero>
+            {verLucro && (
+              <Numero rotulo="Lucro" cor={lucro < 0 ? "text-vermelho" : "text-verde"}>
+                {moeda(lucro)}
+              </Numero>
+            )}
+            {verLucro && imposto > 0 && (
+              <>
+                <Numero rotulo="Imposto estimado">{moeda(imposto)}</Numero>
+                <Numero rotulo="Líquido" cor={lucro - imposto < 0 ? "text-vermelho" : "text-verde"}>
+                  {moeda(lucro - imposto)}
+                </Numero>
+              </>
+            )}
+          </dl>
+          {pode("vendas.cancelar") ? (
+            <div className="mb-3 mt-4 flex justify-end">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full px-2 text-sm text-suave">
                 <input
                   type="checkbox"
                   checked={canceladas}
                   onChange={(e) => setCanceladas(e.target.checked)}
-                  className="size-4 accent-azul"
+                  className="size-5 accent-azul"
                 />
                 Mostrar canceladas
               </label>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="h-8" />
+          )}
 
           {vendas.length === 0 ? (
             <Vazio>
@@ -246,7 +274,7 @@ export default function Vendas() {
               {pode("vendas.registrar") && (
                 <>
                   Para dar baixa, abra o{" "}
-                  <Link href="/estoque" className="font-semibold text-azul hover:underline">
+                  <Link href="/estoque" className="text-azul underline underline-offset-4">
                     estoque
                   </Link>{" "}
                   e toque em “Vender”.
@@ -254,31 +282,32 @@ export default function Vendas() {
               )}
             </Vazio>
           ) : (
-            <Cartao className="divide-y divide-borda">
+            <Cartao className="lista-pontilhada px-2 py-2 sm:px-4 sm:py-3 lg:px-6">
               {vendas.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setAberta(v)}
-                  className="flex w-full items-center justify-between gap-4 px-4 py-3.5 text-left hover:bg-gelo/60 sm:px-5"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">{v.veiculo.descricao}</span>
-                    <span className="block truncate text-sm text-suave">
-                      {data(v.data_venda)} · {v.cliente.nome} · {v.vendedor.nome}
+                <div key={v.id} className="py-1">
+                  <button
+                    type="button"
+                    onClick={() => setAberta(v)}
+                    className="flex w-full items-center justify-between gap-4 rounded-bloco px-3 py-4 text-left transition-colors hover:bg-gelo sm:px-4"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{v.veiculo.descricao}</span>
+                      <span className="mt-0.5 block truncate text-sm text-suave">
+                        {data(v.data_venda)} · {v.cliente.nome} · {v.vendedor.nome}
+                      </span>
                     </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className={`num block font-bold ${v.status === "cancelada" ? "text-suave line-through" : ""}`}>
-                      {moeda(v.valor)}
+                    <span className="shrink-0 text-right">
+                      <span className={`num block font-semibold ${v.status === "cancelada" ? "text-suave line-through" : ""}`}>
+                        {moeda(v.valor)}
+                      </span>
+                      {v.status === "cancelada" ? (
+                        <Etiqueta cor="vermelho">Cancelada</Etiqueta>
+                      ) : (
+                        <span className="text-xs text-suave">{FORMA[v.forma]}</span>
+                      )}
                     </span>
-                    {v.status === "cancelada" ? (
-                      <Etiqueta cor="vermelho">Cancelada</Etiqueta>
-                    ) : (
-                      <span className="text-xs text-suave">{FORMA[v.forma]}</span>
-                    )}
-                  </span>
-                </button>
+                  </button>
+                </div>
               ))}
             </Cartao>
           )}

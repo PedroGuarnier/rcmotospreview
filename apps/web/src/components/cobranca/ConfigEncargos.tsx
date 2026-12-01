@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { TITULO_SECAO } from "@/components/gestao/visual";
 import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Selecao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentualParaApi, valorParaApi, valorParaCampo } from "@/lib/formato";
@@ -134,7 +135,7 @@ function Encargos({ atual, aoSalvar }: { atual: EncargosConfig; aoSalvar: (e: En
         />
       </div>
       {(exemploMulta > 0 || exemploJuros > 0) && (
-        <p className="num rounded-xl bg-gelo px-4 py-3 text-sm">
+        <p className="num rounded-bloco bg-gelo px-5 py-3.5 text-sm">
           Exemplo ilustrativo: parcela de {moeda(exemplo)} paga com 10 dias de atraso → multa de {moeda(exemploMulta)}{" "}
           + juros de {moeda(exemploJuros)}. Quem calcula e cobra é o Asaas, no Pix e no boleto.
         </p>
@@ -145,7 +146,7 @@ function Encargos({ atual, aoSalvar }: { atual: EncargosConfig; aoSalvar: (e: En
       <Botao type="submit" ocupado={acao.ocupado} disabled={invalido}>
         Salvar juros, multa e desconto
       </Botao>
-      <ul className="list-disc space-y-1 pl-5 text-xs text-suave">
+      <ul className="divisor list-disc space-y-1 pl-5 pt-4 text-xs text-suave">
         <li>Campo vazio: nada vai ao Asaas (sem multa, sem juros, sem desconto).</li>
         <li>Cada carnê guarda os valores do dia da venda; mudar aqui não altera carnês antigos.</li>
         <li>Com atraso, a tela da venda e a régua mostram o valor atualizado que o Asaas devolver.</li>
@@ -233,7 +234,7 @@ function Politica({ atual, aoSalvar }: { atual: PoliticaAcordo; aoSalvar: (p: Po
       <Botao type="submit" ocupado={acao.ocupado} disabled={invalido}>
         Salvar política
       </Botao>
-      <p className="text-xs text-suave">
+      <p className="divisor pt-4 text-xs text-suave">
         Dentro destes limites, financeiro e gerente fecham o acordo. Fora deles, a proposta vira um card para o dono
         aprovar, contrapropor ou recusar. O acordo só vale com o “ACEITO” do cliente.
       </p>
@@ -246,10 +247,10 @@ export function ConfigEncargos() {
   const encargos = useSWR<EncargosConfig>("/cobranca/encargos", buscar);
   const politica = useSWR<PoliticaAcordo>("/cobranca/politica-acordo", buscar);
   return (
-    <div className="space-y-4">
-      <Cartao className="p-5 sm:p-6">
-        <h2 className="text-lg font-bold">Juros, multa e desconto</h2>
-        <p className="mb-4 mt-1 text-sm text-suave">
+    <div className="space-y-4 lg:space-y-6">
+      <Cartao className="pad-cartao">
+        <h2 className={TITULO_SECAO}>Juros, multa e desconto</h2>
+        <p className="mb-5 mt-2 text-sm text-suave">
           Enviados ao Asaas em cada carnê novo. O Asaas calcula e cobra no Pix e no boleto; o sistema só mostra o que
           o Asaas devolve.
         </p>
@@ -261,9 +262,9 @@ export function ConfigEncargos() {
           <Encargos atual={encargos.data} aoSalvar={(e) => encargos.mutate(e, { revalidate: false })} />
         )}
       </Cartao>
-      <Cartao className="p-5 sm:p-6">
-        <h2 className="text-lg font-bold">Política de renegociação</h2>
-        <p className="mb-4 mt-1 text-sm text-suave">A alçada da equipe para fazer acordo com quem está em atraso.</p>
+      <Cartao className="pad-cartao">
+        <h2 className={TITULO_SECAO}>Política de renegociação</h2>
+        <p className="mb-5 mt-2 text-sm text-suave">A alçada da equipe para fazer acordo com quem está em atraso.</p>
         {politica.error ? (
           <Aviso>{mensagemDe(politica.error)}</Aviso>
         ) : !politica.data ? (

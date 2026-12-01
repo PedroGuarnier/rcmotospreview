@@ -1,12 +1,12 @@
 import Link from "next/link";
 import useSWR from "swr";
+import { classeBotao } from "@/components/ui";
 import { buscar } from "@/lib/api";
 import { data, moeda } from "@/lib/formato";
 import type { PagamentoVenda, Venda } from "@/lib/tipos";
 import { MEIO } from "@/lib/venda";
 
-const BOTAO =
-  "inline-flex min-h-10 items-center justify-center rounded-full border border-borda bg-white px-4 text-sm font-semibold text-tinta hover:border-azul";
+const BOTAO = classeBotao("neutro", true);
 
 /** Contrato, recibo e termo de garantia da venda (e um recibo por entrada), para imprimir. */
 export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId: number; pagamentos?: PagamentoVenda[] }) {
@@ -21,7 +21,7 @@ export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId:
   // carnê não tem recibo da loja (o banco e o Asaas dão o deles).
   const temRecibo = !pagamentos || pagamentos.some((p) => p.tipo === "entrada" || p.tipo === "troca");
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
         <Link href={`/vendas/${vendaId}/documento/contrato`} className={BOTAO}>
           Contrato
@@ -42,7 +42,7 @@ export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId:
             <Link
               key={p.id}
               href={`/vendas/${vendaId}/documento/recibo?parte=${p.id}`}
-              className="font-semibold text-azul hover:underline"
+              className="inline-flex min-h-11 items-center text-azul underline underline-offset-4 lg:min-h-0"
             >
               {moeda(p.valor)}
               {p.meio ? ` (${MEIO[p.meio]})` : ""}
@@ -64,7 +64,7 @@ export function PartesDaVenda({ pagamentos }: { pagamentos: PagamentoVenda[] }) 
           {p.tipo === "troca" && p.veiculo_troca_id ? (
             <>
               {p.descricao}{" "}
-              <Link href={`/estoque/${p.veiculo_troca_id}`} className="font-semibold text-azul hover:underline">
+              <Link href={`/estoque/${p.veiculo_troca_id}`} className="text-azul underline underline-offset-4">
                 ver no estoque
               </Link>
             </>

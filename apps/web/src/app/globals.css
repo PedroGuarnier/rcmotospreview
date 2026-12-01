@@ -1,10 +1,11 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/dm-sans";
 @import "@fontsource/anton";
 @import "@fontsource/b612-mono/700.css";
 @import "@fontsource/b612/700.css";
 
-/* Identidade RC Motos */
+/* Identidade RC Motos + sistema visual (plano, sem sombra, três raios, display condensado).
+   O guia de uso dos componentes e classes está no topo de src/components/ui.tsx. */
 @theme {
   --color-tinta: #0a0940;
   --color-tinta-suave: #17165a;
@@ -19,27 +20,58 @@
   --color-verde: #14804a;
   --color-vermelho: #c0271f;
   --color-laranja: #b55c00;
+  /* divisor pontilhado: navy com opacidade baixa (border-divisor) */
+  --color-divisor: rgb(10 9 64 / 0.3);
 
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Anton", "Inter Variable", sans-serif;
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Anton", "DM Sans Variable", sans-serif;
   /* caracteres de placa e dados (ano, km, preço) */
   --font-placa: "B612 Mono", ui-monospace, monospace;
   /* mesma família, proporcional: rótulos e números com pontuação (R$ 12.900,00) */
-  --font-dado: "B612", "Inter Variable", sans-serif;
+  --font-dado: "B612", "DM Sans Variable", sans-serif;
+
+  /* Três raios: cartão (rounded-cartao, 40px; 28px no celular), bloco interno (rounded-bloco,
+     20px) e pílula (rounded-full) para botão, etiqueta, chip e campo. */
+  --radius-cartao: 2.5rem;
+  --radius-bloco: 1.25rem;
+
+  /* Largura máxima da página (max-w-pagina) */
+  --container-pagina: 80rem;
+
+  /* Plano: as classes shadow-* deixam de existir. Menu suspenso e dica usam borda fina. */
+  --shadow-*: initial;
+  --drop-shadow-*: initial;
+  --inset-shadow-*: initial;
+}
+
+/* No celular, 40px fica desproporcional: o cartão e o modal usam 28px. */
+@media (width < 40rem) {
+  :root {
+    --radius-cartao: 1.75rem;
+  }
 }
 
 body {
   background: var(--color-gelo);
   color: var(--color-tinta);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
+  /* DM Sans 500 no corpo; hierarquia pelo tamanho e pela display, não pelo negrito */
+  font-weight: 500;
 }
 
+/* Com "imprimir planos de fundo" ligado, o gelo saía no PDF (faixa cinza abaixo do documento). */
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
+/* Título em display condensado: só a partir de ~26px; abaixo disso, DM Sans 600. */
 .display {
   font-family: var(--font-display);
   font-weight: 400;
   text-transform: uppercase;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em; /* positivo, nunca negativo */
 }
 
 /* Números de dinheiro alinham em coluna */
@@ -47,9 +79,96 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-amarelo);
-  outline-offset: 2px;
+/* Foco na camada base: o campo que tem foco próprio (borda + anel) usa focus:outline-none. */
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-azul);
+    outline-offset: 2px;
+  }
+  /* Sobre fundo navy (menu, cartão de destaque, login), o foco é amarelo. */
+  .fundo-escuro :focus-visible,
+  .fundo-escuro:focus-visible {
+    outline-color: var(--color-amarelo);
+  }
+  /* …e volta a ser azul numa superfície clara dentro do fundo navy (ex.: cartão do login). */
+  .fundo-escuro .superficie :focus-visible {
+    outline-color: var(--color-azul);
+  }
+}
+
+/* ---------- Classes do sistema visual (camada components: utilitários do Tailwind sobrepõem) */
+@layer components {
+  /* Superfície branca de cartão (é a do <Cartao>); separa do fundo pelo tom, sem sombra. */
+  .superficie {
+    background: #fff;
+    border-radius: var(--radius-cartao);
+    /* sem traço visível; existe para a tela poder pintar só a cor (ex.: border-verde/30) */
+    border: 1px solid transparent;
+  }
+  /* Cartão de destaque/estatística: navy com texto branco (<Cartao destaque>). */
+  .superficie-destaque {
+    background: var(--color-tinta);
+    color: #fff;
+    border-radius: var(--radius-cartao);
+  }
+  /* Respiro padrão de cartão: 20px no celular, 28px no tablet, 40px no computador. */
+  .pad-cartao {
+    padding: 1.25rem;
+  }
+  @media (width >= 40rem) {
+    .pad-cartao {
+      padding: 1.75rem;
+    }
+  }
+  @media (width >= 64rem) {
+    .pad-cartao {
+      padding: 2.5rem;
+    }
+  }
+
+  /* Divisor pontilhado (detalhe discreto: separar seções e itens, não em todo lugar). */
+  .divisor {
+    border-top: 1.5px dotted var(--color-divisor);
+  }
+  .divisor-baixo {
+    border-bottom: 1.5px dotted var(--color-divisor);
+  }
+  /* Lista com pontilhado entre os itens (no lugar de divide-y). */
+  .lista-pontilhada > :not(:last-child) {
+    border-bottom: 1.5px dotted var(--color-divisor);
+  }
+  /* Sobre fundo navy */
+  .superficie-destaque .divisor,
+  .superficie-destaque .divisor-baixo,
+  .superficie-destaque .lista-pontilhada > :not(:last-child) {
+    border-color: rgb(255 255 255 / 0.3);
+  }
+
+  /* Título display de página/seção (≥ 26px). Tamanho pelo utilitário text-*. */
+  .titulo-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+  }
+
+  /* Seta do <select> em pílula (a nativa fica torta com o raio alto). */
+  .seta-selecao {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a0940' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1.1rem center;
+    background-size: 1.1rem;
+  }
+
+  /* Rótulo pequeno em maiúsculas acima de título ou número (“sobretítulo”). */
+  .sobre {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+  }
 }
 
 @keyframes subir {

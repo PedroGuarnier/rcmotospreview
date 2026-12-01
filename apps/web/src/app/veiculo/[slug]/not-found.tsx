@@ -21,7 +21,7 @@ export default function ForaDaVitrine() {
           no pátio.
         </p>
         <div className="aviso-pagina__acoes" data-sem-zap>
-          <Link className="acao acao--tinta" href={caminhoVitrine()}>
+          <Link className="acao" href={caminhoVitrine()}>
             Ver a vitrine
           </Link>
           <a

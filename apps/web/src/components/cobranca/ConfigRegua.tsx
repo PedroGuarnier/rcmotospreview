@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, useAcao } from "@/components/ui";
+import { TITULO_SECAO } from "@/components/gestao/visual";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, Variaveis, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   ACAO_ETAPA,
@@ -68,9 +69,9 @@ function Horario({ regua, aoSalvar }: { regua: Regua; aoSalvar: (r: Regua) => vo
 
   const horas = Array.from({ length: 25 }, (_, h) => ({ valor: String(h), rotulo: `${String(h).padStart(2, "0")}h` }));
   return (
-    <form onSubmit={salvar} className="space-y-3">
+    <form onSubmit={salvar} className="space-y-4">
       <div>
-        <p className="mb-1.5 text-sm font-semibold">Dias em que a régua dispara</p>
+        <p className="mb-2 pl-1 text-sm font-semibold">Dias em que a régua dispara</p>
         <div className="flex flex-wrap gap-2">
           {DIAS_SEMANA.map((rotulo, i) => {
             const marcado = dias.includes(i);
@@ -80,8 +81,8 @@ function Horario({ regua, aoSalvar }: { regua: Regua; aoSalvar: (r: Regua) => vo
                 type="button"
                 aria-pressed={marcado}
                 onClick={() => setDias(marcado ? dias.filter((d) => d !== i) : [...dias, i].sort())}
-                className={`min-h-10 min-w-14 rounded-full border px-3 text-sm font-semibold ${
-                  marcado ? "border-azul bg-azul text-white" : "border-borda bg-white hover:border-azul"
+                className={`min-h-11 min-w-14 rounded-full border-[1.5px] px-3 text-sm font-medium transition-colors ${
+                  marcado ? "border-tinta bg-tinta text-white" : "border-tinta/45 bg-white hover:border-tinta"
                 }`}
               >
                 {rotulo}
@@ -149,7 +150,7 @@ function EditorEtapa({
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-3 rounded-xl border border-azul/40 bg-azul/5 p-4">
+    <form onSubmit={salvar} className="space-y-4 rounded-bloco border-[1.5px] border-azul/40 bg-azul/5 p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-[8rem_1fr_14rem]">
         <Campo
           rotulo="Dia (D±)"
@@ -175,26 +176,14 @@ function EditorEtapa({
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(variaveis).map(([nomeVar, descricao]) => (
-          <button
-            key={nomeVar}
-            type="button"
-            title={descricao}
-            onClick={() => setTexto((t) => `${t}{${nomeVar}}`)}
-            className="rounded-full bg-white px-2.5 py-1 font-mono text-xs text-azul ring-1 ring-borda hover:ring-azul"
-          >
-            {`{${nomeVar}}`}
-          </button>
-        ))}
-      </div>
+      <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
       {texto && (
-        <div className="rounded-xl bg-white p-3 text-sm">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">Prévia (exemplo ilustrativo)</p>
+        <div className="rounded-bloco bg-white p-4 text-sm">
+          <p className="sobre mb-1.5 text-suave">Prévia (exemplo ilustrativo)</p>
           <p className="whitespace-pre-line break-words">{previa(texto)}</p>
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2.5 text-sm">
         <input type="checkbox" className="size-4 accent-azul" checked={ativa} onChange={(e) => setAtiva(e.target.checked)} />
         Etapa ativa
       </label>
@@ -251,7 +240,7 @@ function Simulacao() {
       </div>
       {resultado && (
         <div className="mt-4">
-          <p className="mb-3 rounded-xl bg-amarelo/30 px-4 py-2.5 text-sm">
+          <p className="mb-4 rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
             Simulação: nada foi gravado nem enviado. {resultado.length}{" "}
             {resultado.length === 1 ? "disparo" : "disparos"} no período.
           </p>
@@ -261,12 +250,12 @@ function Simulacao() {
             <ol className="space-y-4">
               {[...porDia.entries()].map(([dia, itens]) => (
                 <li key={dia}>
-                  <p className="num mb-1.5 text-sm font-bold">{data(dia)}</p>
+                  <p className="num mb-2 text-sm font-semibold">{data(dia)}</p>
                   <ul className="space-y-2">
                     {itens.map((d, i) => (
-                      <li key={`${d.venda_id}-${d.parcela}-${d.etapa}-${i}`} className="rounded-xl bg-gelo p-3 text-sm">
+                      <li key={`${d.venda_id}-${d.parcela}-${d.etapa}-${i}`} className="rounded-bloco bg-gelo p-4 text-sm">
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <b>{d.cliente}</b>
+                          <span className="font-semibold">{d.cliente}</span>
                           <span className="text-suave">
                             venda nº {d.venda_id} · parcela {d.parcela} · {d.etapa} ({rotuloDia(d.etapa_dias)})
                           </span>
@@ -298,25 +287,25 @@ export function ConfigRegua() {
   const atualizar = (nova: Regua) => mutate(nova, { revalidate: false });
 
   return (
-    <div className="space-y-4">
-      <Cartao className="p-5 sm:p-6">
-        <h2 className="text-lg font-bold">Régua de cobrança</h2>
-        <p className="mt-1 text-sm text-suave">
+    <div className="space-y-4 lg:space-y-6">
+      <Cartao className="pad-cartao">
+        <h2 className={TITULO_SECAO}>Régua de cobrança</h2>
+        <p className="mt-2 text-sm text-suave">
           O que o sistema faz com cada parcela em aberto, contando do vencimento. Cada etapa dispara uma vez só por
           parcela, no primeiro dia útil a partir do dia dela. Pausa quando a parcela é paga, com promessa de pagamento
           ativa, com a régua pausada na venda, com contestação ou quando o cliente pede para não receber.
         </p>
-        <p className="mt-2 text-sm">
+        <p className="mt-3 text-sm">
           Canal:{" "}
           {regua.canal === "registro" ? (
-            <b>só registro — o WhatsApp ainda não está ligado; as mensagens ficam gravadas na venda.</b>
+            <b className="font-semibold">só registro — o WhatsApp ainda não está ligado; as mensagens ficam gravadas na venda.</b>
           ) : (
             <b>{regua.canal}</b>
           )}
           {!regua.asaas_configurado && <span className="text-vermelho"> · Asaas não configurado (ASAAS_API_KEY).</span>}
         </p>
 
-        <ul className="mt-4 space-y-2">
+        <ul className="mt-5 space-y-2">
           {regua.etapas.map((e) =>
             editando === e.id ? (
               <li key={e.id}>
@@ -327,22 +316,22 @@ export function ConfigRegua() {
                 <button
                   type="button"
                   onClick={() => setEditando(e.id)}
-                  className={`flex w-full flex-wrap items-start gap-x-3 gap-y-1 rounded-xl border border-borda p-3 text-left hover:border-azul ${
-                    e.ativa ? "bg-white" : "bg-gelo opacity-70"
+                  className={`flex w-full flex-wrap items-start gap-x-3 gap-y-1 rounded-bloco border-[1.5px] p-4 text-left transition-colors hover:border-azul ${
+                    e.ativa ? "border-borda bg-white" : "border-transparent bg-gelo opacity-70"
                   }`}
                 >
-                  <b className="num w-12 shrink-0 text-azul">{rotuloDia(e.dias)}</b>
+                  <b className="num w-12 shrink-0 font-semibold text-azul">{rotuloDia(e.dias)}</b>
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
-                      <b>{e.nome}</b>
+                      <span className="font-semibold">{e.nome}</span>
                       <Etiqueta cor={e.acao === "mensagem" ? "azul" : e.acao === "ligacao" ? "laranja" : "vermelho"}>
                         {ACAO_ETAPA[e.acao]}
                       </Etiqueta>
                       {!e.ativa && <Etiqueta>Desativada</Etiqueta>}
                     </span>
-                    <span className="mt-1 line-clamp-2 block text-sm text-suave">{e.texto}</span>
+                    <span className="mt-1 line-clamp-2 text-sm text-suave [overflow-wrap:anywhere]">{e.texto}</span>
                   </span>
-                  <span className="text-xs text-suave">
+                  <span className="ml-[3.75rem] basis-full text-xs text-suave sm:ml-0 sm:basis-auto">
                     {e.disparos} {e.disparos === 1 ? "disparo" : "disparos"}
                   </span>
                 </button>
@@ -350,7 +339,7 @@ export function ConfigRegua() {
             ),
           )}
         </ul>
-        <div className="mt-3">
+        <div className="mt-4">
           {editando === "nova" ? (
             <EditorEtapa etapa={null} variaveis={regua.variaveis} aoSalvar={atualizar} aoFechar={() => setEditando(null)} />
           ) : (
@@ -361,18 +350,18 @@ export function ConfigRegua() {
         </div>
       </Cartao>
 
-      <Cartao className="p-5 sm:p-6">
-        <h2 className="text-lg font-bold">Horário da cobrança</h2>
-        <p className="mb-4 mt-1 text-sm text-suave">
+      <Cartao className="pad-cartao">
+        <h2 className={TITULO_SECAO}>Horário da cobrança</h2>
+        <p className="mb-5 mt-2 text-sm text-suave">
           Fora destes dias e horas (fuso do Piauí) nada é disparado; a etapa sai no próximo dia útil.
         </p>
         <Horario regua={regua} aoSalvar={atualizar} />
       </Cartao>
 
       {regua.simulacao_permitida && (
-        <Cartao className="p-5 sm:p-6">
-          <h2 className="text-lg font-bold">Simular a régua</h2>
-          <p className="mb-4 mt-1 text-sm text-suave">
+        <Cartao className="pad-cartao">
+          <h2 className={TITULO_SECAO}>Simular a régua</h2>
+          <p className="mb-5 mt-2 text-sm text-suave">
             Roda a régua dia a dia no período, como se as datas tivessem passado, e mostra o que seria enviado. Não
             grava nem envia nada (só existe fora de produção).
           </p>

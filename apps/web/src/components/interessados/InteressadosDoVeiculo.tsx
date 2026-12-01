@@ -15,9 +15,9 @@ export function InteressadosDoVeiculo({ v }: { v: VeiculoDetalhe }) {
   const [novo, setNovo] = useState(false);
   const vendido = v.venda !== null;
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">
+    <Cartao className="pad-cartao">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">
           Interessados{data && data.length > 0 && <span className="text-suave"> ({data.length})</span>}
         </h2>
         {!vendido && (
@@ -26,7 +26,7 @@ export function InteressadosDoVeiculo({ v }: { v: VeiculoDetalhe }) {
           </Botao>
         )}
       </div>
-      <p className="mb-3 text-xs text-suave">
+      <p className="mb-4 text-sm text-suave">
         {v.situacao === "a_venda"
           ? "Quem marcou este veículo ou procura algo assim."
           : "Quem vai querer saber quando ele ficar à venda."}
@@ -36,13 +36,13 @@ export function InteressadosDoVeiculo({ v }: { v: VeiculoDetalhe }) {
       ) : !data ? null : data.length === 0 ? (
         <p className="text-sm text-suave">Nenhum interessado em aberto combina com este veículo.</p>
       ) : (
-        <ul className="divide-y divide-borda">
+        <ul className="lista-pontilhada">
           {data.map((i) => (
             <li key={i.id}>
-              <Link href={`/interessados/${i.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 hover:text-azul">
+              <Link href={`/interessados/${i.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-3 hover:text-azul">
                 <span className="min-w-0 flex-1 basis-48">
-                  <b className="block truncate">{i.nome}</b>
-                  <span className="block truncate text-sm text-suave">
+                  <b className="block truncate font-semibold">{i.nome}</b>
+                  <span className="mt-0.5 block truncate text-sm text-suave">
                     {i.motivo === "marcou" ? "Marcou este veículo" : i.resumo}
                     {i.responsavel ? ` · ${i.responsavel.nome}` : " · sem responsável"}
                   </span>

@@ -12,7 +12,7 @@ export default function Erro({ retry }: { error: unknown; retry: () => void }) {
         </h1>
         <p className="aviso-pagina__texto">Não deu para carregar este anúncio. Tente de novo em instantes.</p>
         <div className="aviso-pagina__acoes">
-          <button type="button" className="acao acao--tinta acao--sem-seta" onClick={() => retry()}>
+          <button type="button" className="acao acao--sem-seta" onClick={() => retry()}>
             Tentar de novo
           </button>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- recarrega tudo de propósito */}

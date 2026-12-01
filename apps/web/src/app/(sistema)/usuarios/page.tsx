@@ -3,7 +3,21 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Exigir, useEu } from "@/components/Sessao";
-import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Etiqueta, Modal, Selecao, Titulo, useAcao } from "@/components/ui";
+import {
+  Aviso,
+  BOTOES_RODAPE,
+  Botao,
+  Campo,
+  CampoValor,
+  Carregando,
+  Cartao,
+  Etiqueta,
+  Modal,
+  RODAPE_MODAL,
+  Selecao,
+  Titulo,
+  useAcao,
+} from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { PERFIL, REGRA, regraDescrita, valorParaApi, valorParaCampo } from "@/lib/formato";
 import type { Perfil, RegraComissao, Usuario } from "@/lib/tipos";
@@ -38,9 +52,9 @@ function RedefinirDoisFatores({ usuario, aoRedefinir }: { usuario: Usuario; aoRe
     );
   }
   return (
-    <div className="rounded-2xl border border-borda p-4 text-sm">
+    <div className="rounded-bloco bg-gelo p-4 text-sm sm:p-5">
       <p>
-        <b>Verificação em duas etapas ativa.</b>{" "}
+        <span className="font-semibold">Verificação em duas etapas ativa.</span>{" "}
         <span className="text-suave">
           Perdeu o celular e os códigos de recuperação? Redefina: a pessoa é desconectada e entra de novo só com a
           senha.
@@ -143,7 +157,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
           disabled={euMesmo}
           opcoes={(Object.keys(PERFIL) as Perfil[]).map((p) => ({ valor: p, rotulo: PERFIL[p] }))}
         />
-        <p className="-mt-2 text-xs text-suave">{ACESSOS[perfil]}</p>
+        <p className="-mt-2 pl-1 text-xs text-suave">{ACESSOS[perfil]}</p>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Selecao
@@ -171,7 +185,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
         </div>
 
         {perfil !== "dono" && (
-          <label className="flex items-start gap-2.5 text-sm">
+          <label className="flex items-start gap-2.5 py-1 text-sm">
             <input
               type="checkbox"
               checked={aportes}
@@ -179,7 +193,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
               className="mt-0.5 size-4 accent-azul"
             />
             <span>
-              <b>Pode ver os aportes</b>
+              <span className="font-semibold">Pode ver os aportes</span>
               <span className="block text-xs text-suave">Gastos pessoais do dono investidos na loja.</span>
             </span>
           </label>
@@ -189,20 +203,20 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
           <RedefinirDoisFatores usuario={usuario} aoRedefinir={aoSalvar} />
         )}
         {usuario && !euMesmo && (
-          <label className="flex items-center gap-2.5 text-sm">
+          <label className="flex min-h-11 flex-wrap items-center gap-x-2.5 text-sm">
             <input
               type="checkbox"
               checked={ativo}
               onChange={(e) => setAtivo(e.target.checked)}
               className="size-4 accent-azul"
             />
-            <b>Acesso ativo</b>
+            <span className="font-semibold">Acesso ativo</span>
             <span className="text-xs text-suave">(desmarque para bloquear a entrada)</span>
           </label>
         )}
 
         <Aviso>{erro}</Aviso>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className={`${RODAPE_MODAL} ${BOTOES_RODAPE}`}>
           <Botao tom="neutro" onClick={aoFechar}>
             Cancelar
           </Botao>
@@ -227,31 +241,33 @@ function Conteudo() {
       {error && <Aviso>{mensagemDe(error)}</Aviso>}
       {!usuarios && !error && <Carregando />}
       {usuarios && (
-        <Cartao className="divide-y divide-borda">
-          {usuarios.map((u) => (
-            <button
-              key={u.id}
-              type="button"
-              onClick={() => setEditando(u)}
-              className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-gelo/60 sm:px-5 ${
-                u.ativo ? "" : "opacity-60"
-              }`}
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{u.nome}</span>
-                <span className="block truncate text-sm text-suave">
-                  {u.email}
-                  {u.comissao_regra && u.comissao_valor && ` · ${regraDescrita(u.comissao_regra, u.comissao_valor)}`}
-                </span>
-              </span>
-              <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
-                {!u.ativo && <Etiqueta cor="vermelho">Desativado</Etiqueta>}
-                {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
-                {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
-                <Etiqueta cor={u.perfil === "dono" ? "azul" : "cinza"}>{PERFIL[u.perfil]}</Etiqueta>
-              </span>
-            </button>
-          ))}
+        <Cartao className="pad-cartao py-3 lg:py-5">
+          <ul className="lista-pontilhada">
+            {usuarios.map((u) => (
+              <li key={u.id} className="py-1.5">
+                <button
+                  type="button"
+                  onClick={() => setEditando(u)}
+                  className={`-mx-3 block w-[calc(100%+1.5rem)] rounded-bloco px-3 py-2.5 text-left transition-colors hover:bg-gelo ${
+                    u.ativo ? "" : "opacity-60"
+                  }`}
+                >
+                  {/* Etiquetas sempre logo depois do nome; e-mail e regra de comissão na linha de baixo */}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 max-w-full truncate font-semibold">{u.nome}</span>
+                    <Etiqueta cor={u.perfil === "dono" ? "azul" : "cinza"}>{PERFIL[u.perfil]}</Etiqueta>
+                    {!u.ativo && <Etiqueta cor="vermelho">Desativado</Etiqueta>}
+                    {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
+                    {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-suave">
+                    {u.email}
+                    {u.comissao_regra && u.comissao_valor && ` · ${regraDescrita(u.comissao_regra, u.comissao_valor)}`}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </Cartao>
       )}
       {editando && (

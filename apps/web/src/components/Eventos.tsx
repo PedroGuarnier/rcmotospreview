@@ -171,18 +171,18 @@ function detalhes(e: Evento): string[] {
 /** Linha do tempo do audit log: quem, quando, o quê. */
 export function ListaEventos({ eventos }: { eventos: Evento[] }) {
   return (
-    <ol className="divide-y divide-borda">
+    <ol className="lista-pontilhada">
       {eventos.map((e) => {
         const linhas = detalhes(e);
         return (
-          <li key={e.id} className="py-3 text-sm">
+          <li key={e.id} className="py-3.5 text-sm">
             <p>
-              <b>{e.usuario_nome ?? "Sistema"}</b> {frase(e)}
+              <span className="font-semibold">{e.usuario_nome ?? "Sistema"}</span> {frase(e)}
             </p>
             {linhas.length > 0 && (
-              <p className="mt-0.5 text-[13px] leading-relaxed text-suave">{linhas.join(" · ")}</p>
+              <p className="mt-1 break-words text-[13px] leading-relaxed text-suave">{linhas.join(" · ")}</p>
             )}
-            <time className="mt-0.5 block text-xs text-suave">{dataHora(e.criado_em)}</time>
+            <time className="num mt-1 block text-xs text-suave">{dataHora(e.criado_em)}</time>
           </li>
         );
       })}

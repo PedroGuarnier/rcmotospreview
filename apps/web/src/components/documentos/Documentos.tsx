@@ -25,7 +25,7 @@ function IconeArquivo({ formato }: { formato: Documento["formato"] }) {
   return (
     <span
       aria-hidden
-      className={`grid size-10 shrink-0 place-items-center rounded-xl text-[11px] font-bold uppercase ${
+      className={`grid size-11 shrink-0 place-items-center rounded-full text-xs font-semibold uppercase ${
         formato === "pdf" ? "bg-vermelho/10 text-vermelho" : "bg-azul/10 text-azul"
       }`}
     >
@@ -86,9 +86,9 @@ export function Documentos({
   if (semAcesso) return null;
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">
+    <Cartao className="pad-cartao">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">
           {titulo}
           {data && data.length > 0 && <span className="text-suave"> ({data.length})</span>}
         </h2>
@@ -98,11 +98,11 @@ export function Documentos({
           </Botao>
         )}
       </div>
-      <p className="mb-4 text-xs text-suave">Privados: só a equipe com acesso vê. Nunca aparecem no site.</p>
+      <p className="mb-5 text-sm text-suave">Privados: só a equipe com acesso vê. Nunca aparecem no site.</p>
 
       {abrindo && (
-        <div className="mb-4 space-y-3 rounded-xl bg-gelo p-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <div className="mb-5 space-y-4 rounded-bloco bg-gelo p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Selecao
               rotulo="Tipo"
               valor={tipo}
@@ -135,7 +135,9 @@ export function Documentos({
           </div>
         </div>
       )}
-      <Aviso>{envio.erro}</Aviso>
+      <div className="mb-4 empty:hidden">
+        <Aviso>{envio.erro}</Aviso>
+      </div>
 
       {error ? (
         <Aviso>{mensagemDe(error)}</Aviso>
@@ -144,7 +146,7 @@ export function Documentos({
       ) : data.length === 0 ? (
         <p className="text-sm text-suave">Nenhum documento anexado.</p>
       ) : (
-        <ul className="divide-y divide-borda">
+        <ul className="lista-pontilhada">
           {data.map((doc) => (
             <li key={doc.id} className="flex items-center gap-3 py-3">
               <IconeArquivo formato={doc.formato} />
@@ -156,9 +158,9 @@ export function Documentos({
                   className="block truncate text-[15px] font-semibold hover:text-azul hover:underline"
                 >
                   {TIPO_DOCUMENTO[doc.tipo]}
-                  {doc.descricao && <span className="font-normal text-suave"> · {doc.descricao}</span>}
+                  {doc.descricao && <span className="font-medium text-suave"> · {doc.descricao}</span>}
                 </a>
-                <p className="truncate text-xs text-suave">
+                <p className="mt-0.5 truncate text-xs text-suave">
                   {doc.nome_original} · {tamanhoArquivo(doc.tamanho)} · {dataHora(doc.criado_em)}
                   {doc.enviado_por && ` · ${doc.enviado_por}`}
                 </p>
@@ -167,7 +169,7 @@ export function Documentos({
                 <a
                   href={`/api${doc.url}?baixar=1`}
                   aria-label={`Baixar ${doc.nome_original}`}
-                  className="grid size-9 place-items-center rounded-full text-suave hover:bg-azul/10 hover:text-azul"
+                  className="grid size-11 place-items-center rounded-full text-suave hover:bg-azul/10 hover:text-azul lg:size-9"
                 >
                   <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
@@ -179,7 +181,7 @@ export function Documentos({
                     aria-label={`Excluir ${doc.nome_original}`}
                     disabled={envio.ocupado}
                     onClick={() => excluir(doc)}
-                    className="grid size-9 place-items-center rounded-full text-xl text-suave hover:bg-vermelho/10 hover:text-vermelho"
+                    className="grid size-11 place-items-center rounded-full text-xl text-suave hover:bg-vermelho/10 hover:text-vermelho lg:size-9"
                   >
                     ×
                   </button>

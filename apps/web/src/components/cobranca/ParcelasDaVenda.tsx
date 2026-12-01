@@ -3,7 +3,8 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, useAcao } from "@/components/ui";
+import { TITULO_SECAO } from "@/components/gestao/visual";
+import { AreaTexto, Aviso, Botao, CLASSE_AREA, Campo, Carregando, Cartao, Etiqueta, Modal, Resumo, classeBotao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   COR_PARCELA,
@@ -33,9 +34,9 @@ const ORIGEM: Record<string, string> = {
 
 function Total({ rotulo, valor, cor }: { rotulo: string; valor: string; cor?: string }) {
   return (
-    <div className="rounded-xl bg-gelo px-3 py-2.5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-suave">{rotulo}</p>
-      <p className={`num mt-0.5 font-bold ${cor ?? ""}`}>{moeda(valor)}</p>
+    <div className="min-w-0 rounded-bloco bg-gelo px-4 py-3">
+      <p className="sobre text-suave">{rotulo}</p>
+      <p className={`num mt-1 font-semibold ${cor ?? ""}`}>{moeda(valor)}</p>
     </div>
   );
 }
@@ -79,7 +80,7 @@ function CopiarPix({ parcela }: { parcela: Parcela }) {
             rows={5}
             value={codigo}
             onFocus={(e) => e.currentTarget.select()}
-            className="num w-full rounded-xl border border-borda p-3 text-xs"
+            className={`${CLASSE_AREA} num text-xs`}
           />
         </Modal>
       )}
@@ -110,7 +111,7 @@ function LinhaParcela({
   const aberta = parcela.situacao === "aberta" || parcela.situacao === "vencida";
   const acao = useAcao();
   return (
-    <li className="py-3.5">
+    <li className="py-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="font-semibold">
@@ -163,14 +164,14 @@ function LinhaParcela({
         </p>
       )}
       {aberta && (
-        <div className="mt-2.5 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           {parcela.tem_pix && <CopiarPix parcela={parcela} />}
           {parcela.link_fatura && (
             <a
               href={parcela.link_fatura}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center rounded-full border border-borda bg-white px-3.5 text-sm font-semibold hover:border-azul"
+              className={classeBotao("neutro", true)}
             >
               Fatura ↗
             </a>
@@ -180,7 +181,7 @@ function LinhaParcela({
               href={parcela.link_boleto}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-9 items-center rounded-full border border-borda bg-white px-3.5 text-sm font-semibold hover:border-azul"
+              className={classeBotao("neutro", true)}
             >
               Boleto ↗
             </a>
@@ -246,7 +247,7 @@ function Status({ c, gerir, aoMudar }: { c: CobrancaDetalhe; gerir: boolean; aoM
   if (c.status === "cancelada") return <Aviso tom="info">Venda cancelada: carnê encerrado.</Aviso>;
   if (c.status === "pendente_dados") {
     return (
-      <div className="rounded-xl border border-laranja/40 bg-laranja/5 p-4 text-sm">
+      <div className="rounded-bloco border-[1.5px] border-laranja/40 bg-laranja/5 p-4 text-sm sm:p-5">
         <p className="font-semibold text-laranja">O carnê ainda não foi criado no Asaas: falta o CPF/CNPJ do comprador.</p>
         <p className="mt-1 text-suave">A venda está gravada. Informe o documento para gerar os boletos e o Pix.</p>
         {gerir && (
@@ -283,7 +284,7 @@ function Status({ c, gerir, aoMudar }: { c: CobrancaDetalhe; gerir: boolean; aoM
     );
   }
   return (
-    <div className="rounded-xl border border-vermelho/30 bg-vermelho/5 p-4 text-sm">
+    <div className="rounded-bloco border-[1.5px] border-vermelho/30 bg-vermelho/5 p-4 text-sm sm:p-5">
       <p className="font-semibold text-vermelho">
         {c.status === "erro" ? "Erro ao criar o carnê no Asaas." : "O carnê ainda está sendo criado no Asaas."}
       </p>
@@ -341,11 +342,11 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
   };
 
   return (
-    <Cartao className="p-5 sm:p-6" >
-      <div id="parcelas" className="mb-4 flex flex-wrap items-start justify-between gap-3 scroll-mt-20">
-        <div>
-          <h2 className="text-lg font-bold">Parcelas</h2>
-          <p className="text-sm text-suave">
+    <Cartao className="pad-cartao">
+      <div id="parcelas" className="mb-5 flex flex-wrap items-start justify-between gap-3 scroll-mt-20">
+        <div className="min-w-0">
+          <h2 className={TITULO_SECAO}>Parcelas</h2>
+          <p className="mt-1 text-sm text-suave">
             {c.cliente.nome}
             {c.cliente.telefone && <> · {telefone(c.cliente.telefone)}</>}
             {c.cliente.cpf_cnpj && <> · {cpfCnpj(c.cliente.cpf_cnpj)}</>}
@@ -359,9 +360,9 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
       <div className="space-y-3">
         <Status c={c} gerir={gerir} aoMudar={atualizar} />
         {c.regua_pausada && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amarelo/30 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
             <span>
-              <b>Régua pausada</b>
+              <span className="font-semibold">Régua pausada</span>
               {c.regua_pausada_motivo && <>: {c.regua_pausada_motivo}</>}. Nenhuma mensagem automática para esta venda.
             </span>
             {gerir && (
@@ -394,14 +395,14 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <Total rotulo="Total" valor={c.total} />
         <Total rotulo="Pago" valor={c.pago} cor="text-verde" />
         <Total rotulo="Em aberto" valor={c.em_aberto} />
         <Total rotulo="Em atraso" valor={c.em_atraso} cor={Number(c.em_atraso) > 0 ? "text-vermelho" : ""} />
       </div>
 
-      <ul className="mt-2 divide-y divide-borda">
+      <ul className="lista-pontilhada mt-2">
         {c.parcelas.map((p) => (
           <LinhaParcela
             key={p.id}
@@ -420,7 +421,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
       <AcordosDaVenda acordos={c.acordos} aoMudar={() => mutate()} />
 
       {(gerir || pode("cobranca.negociar")) && c.status !== "cancelada" && (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-borda pt-4">
+        <div className="divisor mt-5 flex flex-wrap items-center gap-2 pt-5">
           {c.pode_negociar && pode("cobranca.negociar") && (
             <Botao tom="amarelo" pequeno onClick={() => setNegociando(true)}>
               Negociar
@@ -453,7 +454,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
               Conferir com o Asaas
             </Botao>
           )}
-          <label className={`items-center gap-2 text-sm text-suave ${gerir ? "flex" : "hidden"}`}>
+          <label className={`min-h-11 items-center gap-2.5 px-1 text-sm text-suave ${gerir ? "flex" : "hidden"}`}>
             <input
               type="checkbox"
               className="size-4 accent-azul"
@@ -471,17 +472,14 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         </div>
       )}
 
-      <details className="group mt-4 border-t border-borda pt-4">
-        <summary className="cursor-pointer list-none text-sm font-bold [&::-webkit-details-marker]:hidden">
-          <span className="text-azul group-open:hidden">▸</span>
-          <span className="hidden text-azul group-open:inline">▾</span> Mensagens da régua ({c.disparos.length})
-        </summary>
+      <details className="group divisor mt-5 pt-3">
+        <Resumo>Mensagens da régua ({c.disparos.length})</Resumo>
         {c.disparos.length === 0 ? (
           <p className="mt-2 text-sm text-suave">Nenhuma mensagem ainda.</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {c.disparos.map((d) => (
-              <li key={d.id} className="rounded-xl bg-gelo p-3 text-sm">
+              <li key={d.id} className="rounded-bloco bg-gelo p-4 text-sm">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <b className="num">{data(d.dia)}</b>
                   <span>
@@ -499,17 +497,14 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         )}
       </details>
 
-      <details className="group mt-3">
-        <summary className="cursor-pointer list-none text-sm font-bold [&::-webkit-details-marker]:hidden">
-          <span className="text-azul group-open:hidden">▸</span>
-          <span className="hidden text-azul group-open:inline">▾</span> Histórico da cobrança ({c.eventos.length})
-        </summary>
+      <details className="group mt-1">
+        <Resumo>Histórico da cobrança ({c.eventos.length})</Resumo>
         <ol className="mt-3 space-y-2 text-sm">
           {c.eventos.map((e) => (
-            <li key={e.id} className="flex flex-col gap-0.5 border-l-2 border-borda pl-3 sm:flex-row sm:gap-3">
+            <li key={e.id} className="flex flex-col gap-0.5 border-l-[1.5px] border-dotted border-divisor pl-3 sm:flex-row sm:gap-3">
               <span className="num shrink-0 text-xs text-suave sm:w-32">{dataHora(e.criado_em)}</span>
               <span className="min-w-0">
-                <span className="mr-1.5 text-xs font-semibold uppercase tracking-wide text-azul">
+                <span className="sobre mr-1.5 text-azul">
                   {ORIGEM[e.origem] ?? e.origem}
                 </span>
                 {e.resumo}
@@ -610,7 +605,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         <Modal titulo="2ª via" aoFechar={() => { setDialogo(null); mutate(); }}>
           <Aviso tom="info">{STATUS_DISPARO[dialogo.resultado.status] ?? dialogo.resultado.status}</Aviso>
           <p className="mt-3 text-sm text-suave">Mensagem para {c.cliente.nome}:</p>
-          <p className="mt-1 whitespace-pre-line break-words rounded-xl bg-gelo p-3 text-sm">{dialogo.resultado.texto}</p>
+          <p className="mt-1 whitespace-pre-line break-words rounded-bloco bg-gelo p-4 text-sm">{dialogo.resultado.texto}</p>
         </Modal>
       )}
     </Cartao>

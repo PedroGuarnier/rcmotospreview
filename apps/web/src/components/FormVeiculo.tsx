@@ -92,8 +92,8 @@ export function FormVeiculo({
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <form onSubmit={salvar} className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Selecao
           rotulo="Tipo"
           valor={tipo}
@@ -106,18 +106,18 @@ export function FormVeiculo({
         <Campo rotulo="Marca" placeholder="Honda" required {...campo("marca")} />
         <Campo rotulo="Modelo" placeholder="CG 160 Fan" required {...campo("modelo")} />
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <Campo rotulo="Ano fabricação" inputMode="numeric" maxLength={4} {...campo("ano_fabricacao")} />
         <Campo rotulo="Ano modelo" inputMode="numeric" maxLength={4} {...campo("ano_modelo")} />
         <Campo rotulo="Cor" {...campo("cor")} />
         <Campo rotulo="Km" inputMode="numeric" {...campo("km")} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Campo rotulo="Placa" placeholder="ABC1D23" maxLength={8} autoCapitalize="characters" {...campo("placa")} />
         <Campo rotulo="Chassi" maxLength={17} autoCapitalize="characters" {...campo("chassi")} />
         <Campo rotulo="RENAVAM" inputMode="numeric" maxLength={11} {...campo("renavam")} />
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         <CampoValor rotulo="Valor de compra" valor={valorCompra} aoMudar={setValorCompra} required />
         <Campo rotulo="Data da compra" type="date" {...campo("data_compra")} />
         <CampoValor
@@ -127,8 +127,9 @@ export function FormVeiculo({
           dica="Obrigatório para colocar à venda"
         />
       </div>
-      <fieldset className="rounded-2xl border border-borda p-4">
-        <legend className="px-1 text-sm font-semibold">Avaliação FIPE (opcional)</legend>
+      {/* Bloco interno (gelo, sem borda); a legenda flutua para ficar dentro do bloco, como sobretítulo */}
+      <fieldset className="min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
+        <legend className="sobre float-left mb-3 w-full text-suave">Avaliação FIPE (opcional)</legend>
         {consultandoFipe ? (
           <ConsultaFipe
             tipo={tipo}
@@ -174,8 +175,8 @@ export function FormVeiculo({
       )}
       <AreaTexto rotulo="Observações" {...campo("observacoes")} />
       <Aviso>{erro}</Aviso>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Botao tom="neutro" onClick={aoCancelar}>
+      <div className="divisor flex flex-col-reverse gap-2 pt-5 sm:flex-row sm:justify-end">
+        <Botao tom="secundario" onClick={aoCancelar}>
           Cancelar
         </Botao>
         <Botao type="submit" ocupado={ocupado}>

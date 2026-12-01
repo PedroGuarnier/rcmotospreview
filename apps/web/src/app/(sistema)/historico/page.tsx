@@ -43,19 +43,19 @@ function Conteudo() {
   return (
     <>
       <Titulo sobre="Quem fez o quê, e quando">Histórico</Titulo>
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 max-w-xs lg:mb-6">
         <Selecao rotulo="Mostrar" valor={entidade} aoMudar={setEntidade} opcoes={ENTIDADES} />
       </div>
       {error && <Aviso>{mensagemDe(error)}</Aviso>}
       {!data && !error && <Carregando />}
       {data && eventos.length === 0 && <Vazio>Nada registrado ainda.</Vazio>}
       {eventos.length > 0 && (
-        <Cartao className="px-5 py-2">
+        <Cartao className="pad-cartao py-2 lg:py-4">
           <ListaEventos eventos={eventos} />
         </Cartao>
       )}
       {temMais && (
-        <div className="mt-4 text-center">
+        <div className="mt-6 text-center">
           <Botao tom="neutro" ocupado={isValidating} onClick={() => setSize(size + 1)}>
             Carregar mais
           </Botao>

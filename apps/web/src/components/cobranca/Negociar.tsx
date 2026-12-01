@@ -29,7 +29,7 @@ export function TabelaPagamentos({ pagamentos }: { pagamentos: PagamentoAcordo[]
   const total = pagamentos.length - (comEntrada ? 1 : 0);
   return (
     <table className="num w-full text-sm">
-      <tbody className="divide-y divide-borda">
+      <tbody className="lista-pontilhada">
         {pagamentos.map((p) => (
           <tr key={p.numero}>
             <td className="py-1.5">{p.entrada ? "Entrada" : `Parcela ${p.numero - (comEntrada ? 1 : 0)}/${total}`}</td>
@@ -49,7 +49,7 @@ function Linha({ rotulo, valor, detalhe, forte }: { rotulo: string; valor: strin
         {rotulo}
         {detalhe && <span className="block text-xs text-suave">{detalhe}</span>}
       </span>
-      <span className={`num shrink-0 ${forte ? "text-lg font-bold" : "font-semibold"}`}>{valor}</span>
+      <span className={`num shrink-0 font-semibold ${forte ? "text-lg" : ""}`}>{valor}</span>
     </div>
   );
 }
@@ -131,11 +131,11 @@ export function SimuladorAcordo({
       </p>
 
       <fieldset>
-        <legend className="mb-1.5 text-sm font-semibold">Parcelas que entram no acordo</legend>
-        <ul className="divide-y divide-borda rounded-xl border border-borda">
+        <legend className="mb-2 pl-1 text-sm font-semibold">Parcelas que entram no acordo</legend>
+        <ul className="lista-pontilhada rounded-bloco border-[1.5px] border-borda">
           {negociaveis.map((p) => (
             <li key={p.id}>
-              <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+              <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-sm">
                 <input
                   type="checkbox"
                   className="size-4 accent-azul"
@@ -198,7 +198,7 @@ export function SimuladorAcordo({
         />
       </div>
 
-      <div className="mt-4 rounded-2xl bg-gelo p-4" aria-live="polite">
+      <div className="mt-5 rounded-bloco bg-gelo p-4 sm:p-5" aria-live="polite">
         {!escolhidas.length ? (
           <p className="text-sm text-suave">Escolha ao menos uma parcela.</p>
         ) : error ? (
@@ -208,7 +208,7 @@ export function SimuladorAcordo({
         ) : (
           <>
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-suave">Resultado</p>
+              <p className="sobre text-suave">Resultado</p>
               <Etiqueta cor={s.dentro_alcada ? "verde" : "laranja"}>
                 {s.dentro_alcada ? "Dentro da alçada" : "Fora da alçada"}
               </Etiqueta>
@@ -220,10 +220,10 @@ export function SimuladorAcordo({
               detalhe={ORIGEM_ENCARGOS[s.encargos_origem] ?? s.encargos_origem}
             />
             {Number(s.desconto) > 0 && <Linha rotulo="Desconto (só nos juros e multa)" valor={`− ${moeda(s.desconto)}`} />}
-            <div className="mt-1 border-t border-borda pt-1">
+            <div className="divisor mt-1 pt-1">
               <Linha rotulo="Total do acordo" valor={moeda(s.total)} forte />
             </div>
-            <div className="mt-3 rounded-xl bg-white px-3 py-2">
+            <div className="mt-3 rounded-bloco bg-white px-4 py-2">
               <TabelaPagamentos pagamentos={s.pagamentos} />
             </div>
             {s.motivos.length > 0 && (
@@ -251,7 +251,7 @@ export function SimuladorAcordo({
         O acordo só vale depois que o cliente responder “ACEITO”. Aí as parcelas em atraso são canceladas no Asaas e as
         novas são criadas.
       </p>
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
+      <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
         <Botao tom="neutro" onClick={aoFechar}>
           Voltar
         </Botao>

@@ -11,6 +11,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
 import { Aviso, Botao, Cartao, Etiqueta, useAcao } from "@/components/ui";
+import { LINK_CANTO } from "@/components/gestao/visual";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda } from "@/lib/formato";
 import { ORIGEM } from "@/lib/relacionamento";
@@ -39,7 +40,7 @@ export function BotaoWhats({
       href={href}
       target="_blank"
       rel="noopener"
-      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-tinta px-3.5 text-sm font-semibold text-white hover:bg-azul ${className}`}
+      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-tinta px-4 text-sm font-medium text-white transition-colors hover:bg-azul lg:min-h-9 ${className}`}
     >
       <IconeWhats />
       {children}
@@ -63,7 +64,7 @@ export function LinhaAviso({ aviso, aoMudar }: { aviso: AvisoInteressado; aoMuda
     });
   }
   return (
-    <li className="py-3">
+    <li className="py-4">
       <div className="flex gap-3">
         {aviso.veiculo.foto_capa ? (
           // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
@@ -75,7 +76,7 @@ export function LinhaAviso({ aviso, aoMudar }: { aviso: AvisoInteressado; aoMuda
         )}
         <div className="min-w-0 flex-1 text-sm">
           <p>
-            <Link href={`/interessados/${aviso.interessado_id}`} className="font-bold hover:text-azul hover:underline">
+            <Link href={`/interessados/${aviso.interessado_id}`} className="font-semibold hover:text-azul hover:underline">
               {aviso.interessado_nome}
             </Link>{" "}
             <span className="text-suave">procurava algo assim. Chegou:</span>
@@ -89,12 +90,12 @@ export function LinhaAviso({ aviso, aoMudar }: { aviso: AvisoInteressado; aoMuda
           {aviso.responsavel && <p className="text-xs text-suave">Responsável: {aviso.responsavel.nome}</p>}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 pl-[4.25rem]">
+      <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-[4.25rem]">
         <BotaoWhats href={aviso.link_whatsapp}>Enviar mensagem</BotaoWhats>
         <Botao tom="neutro" pequeno ocupado={ocupado} onClick={() => resolver("enviado")}>
           Já avisei
         </Botao>
-        <Botao tom="fantasma" pequeno disabled={ocupado} onClick={() => resolver("descartado")}>
+        <Botao tom="fantasma" pequeno className="max-sm:-ml-4" disabled={ocupado} onClick={() => resolver("descartado")}>
           Descartar
         </Botao>
       </div>
@@ -109,10 +110,10 @@ export function LinhaAviso({ aviso, aoMudar }: { aviso: AvisoInteressado; aoMuda
 
 export function LinhaRetorno({ i }: { i: InteressadoResumo }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-4">
       <Link href={`/interessados/${i.id}`} className="min-w-0 flex-1 basis-52 hover:text-azul">
         <span className="flex flex-wrap items-center gap-2">
-          <b className="truncate">{i.nome}</b>
+          <span className="truncate font-semibold">{i.nome}</span>
           <Atraso dias={i.dias_atraso} />
           {i.origem === "site" && <Etiqueta cor="azul">{ORIGEM.site}</Etiqueta>}
         </span>
@@ -137,20 +138,20 @@ export function Retornos() {
   if (!data || (data.retornos.length === 0 && data.avisos.length === 0)) return null;
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">Interessados para hoje</h2>
-        <Link href="/interessados?retorno=1" className="text-sm font-semibold text-azul hover:underline">
+    <Cartao className="pad-cartao">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">Interessados para hoje</h2>
+        <Link href="/interessados?retorno=1" className={LINK_CANTO}>
           Ver todos
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-10 lg:grid-cols-2">
         {data.avisos.length > 0 && (
           <section aria-labelledby="titulo-chegou" className="min-w-0">
-            <h3 id="titulo-chegou" className="mt-2 text-xs font-bold uppercase tracking-wider text-suave">
+            <h3 id="titulo-chegou" className="sobre mt-3 text-suave">
               Chegou o que procuravam ({data.avisos.length})
             </h3>
-            <ul className="divide-y divide-borda">
+            <ul className="lista-pontilhada">
               {data.avisos.slice(0, 6).map((a) => (
                 <LinhaAviso key={a.id} aviso={a} aoMudar={() => mutate()} />
               ))}
@@ -159,10 +160,10 @@ export function Retornos() {
         )}
         {data.retornos.length > 0 && (
           <section aria-labelledby="titulo-retornos" className="min-w-0">
-            <h3 id="titulo-retornos" className="mt-2 text-xs font-bold uppercase tracking-wider text-suave">
+            <h3 id="titulo-retornos" className="sobre mt-3 text-suave">
               Retornos de hoje e atrasados ({data.retornos.length})
             </h3>
-            <ul className="divide-y divide-borda">
+            <ul className="lista-pontilhada">
               {data.retornos.slice(0, 8).map((i) => (
                 <LinhaRetorno key={i.id} i={i} />
               ))}

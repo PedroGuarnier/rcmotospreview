@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { Exigir, usePode } from "@/components/Sessao";
 import { MinhaMeta } from "@/components/gestao/Metas";
 import { Retornos } from "@/components/interessados/Retornos";
-import { Aviso, Botao, Carregando, Etiqueta, Titulo, Vazio } from "@/components/ui";
+import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, Vazio, classeBotao, Chip } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, moeda, numero, placa } from "@/lib/formato";
 import type { Situacao, TipoVeiculo, Veiculo } from "@/lib/tipos";
@@ -23,33 +23,18 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
   { valor: "vendidos", rotulo: "Vendidos" },
 ];
 
-function Chip({ ativo, children, onClick }: { ativo: boolean; children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`min-h-9 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors ${
-        ativo ? "border-azul bg-azul text-white" : "border-borda bg-white text-tinta hover:border-azul"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-borda bg-white">
+    <article className="superficie flex flex-col overflow-hidden border-0">
       <Link href={`/estoque/${v.id}`} className="group block">
-        <div className={`relative bg-gelo ${v.foto_capa ? "aspect-[4/3]" : "h-28 sm:aspect-[4/3] sm:h-auto"}`}>
+        <div className={`relative bg-nevoa/25 ${v.foto_capa ? "aspect-[4/3]" : "h-28 sm:aspect-[4/3] sm:h-auto"}`}>
           {v.foto_capa ? (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
             <img src={v.foto_capa} alt="" loading="lazy" className="size-full object-cover" />
           ) : (
             <div className="grid size-full place-items-center text-sm text-suave">Sem foto</div>
           )}
-          <span className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+          <span className="absolute left-4 top-4 flex flex-wrap gap-1.5 sm:left-5 sm:top-5">
             <Etiqueta sobreFoto cor={COR_SITUACAO[v.situacao]}>
               {SITUACAO[v.situacao]}
             </Etiqueta>
@@ -61,38 +46,40 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
             )}
           </span>
         </div>
-        <div className="px-4 pt-3">
-          <h2 className="font-bold leading-snug group-hover:text-azul">
+        <div className="px-5 pt-4 sm:px-6">
+          <h2 className="text-[17px] font-semibold leading-snug group-hover:text-azul">
             {v.marca} {v.modelo}
           </h2>
-          <p className="mt-0.5 text-sm text-suave">
+          <p className="mt-1 text-sm text-suave">
             {[v.ano_modelo, v.cor, v.km !== null ? `${numero(v.km)} km` : null, placa(v.placa)]
               .filter(Boolean)
               .join(" · ")}
           </p>
         </div>
       </Link>
-      <div className="mt-auto flex items-end justify-between gap-3 px-4 pb-4 pt-3">
-        <div>
-          <p className="num text-xl font-bold">{v.preco_venda ? moeda(v.preco_venda) : "Sem preço"}</p>
-          {v.custo_total !== null && (
-            <p className="num text-xs text-suave">
-              Custo {moeda(v.custo_total)}
-              {v.lucro_previsto !== null && (
-                <>
-                  {" · "}
-                  <span className={Number(v.lucro_previsto) < 0 ? "text-vermelho" : "text-verde"}>
-                    lucro previsto {moeda(v.lucro_previsto)}
-                  </span>
-                </>
-              )}
-            </p>
+      {/* Preço e "Vender" na mesma linha; o custo em linha inteira embaixo (o preço fica na mesma
+          altura nos cartões lado a lado, com ou sem botão) */}
+      <div className="mt-auto px-5 pb-5 pt-3 sm:px-6 sm:pb-6">
+        <div className="flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+          <p className="num text-xl font-semibold">{v.preco_venda ? moeda(v.preco_venda) : "Sem preço"}</p>
+          {aoVender && (
+            <Botao tom="amarelo" pequeno onClick={aoVender}>
+              Vender
+            </Botao>
           )}
         </div>
-        {aoVender && (
-          <Botao tom="amarelo" pequeno onClick={aoVender}>
-            Vender
-          </Botao>
+        {v.custo_total !== null && (
+          <p className="num mt-0.5 text-xs text-suave">
+            Custo {moeda(v.custo_total)}
+            {v.lucro_previsto !== null && (
+              <>
+                {" · "}
+                <span className={Number(v.lucro_previsto) < 0 ? "text-vermelho" : "text-verde"}>
+                  lucro previsto {moeda(v.lucro_previsto)}
+                </span>
+              </>
+            )}
+          </p>
         )}
       </div>
     </article>
@@ -131,16 +118,13 @@ function Estoque() {
               <Link
                 href="/assistente"
                 aria-label="Cadastrar por mensagem"
-                className="order-last inline-flex min-h-11 items-center rounded-full px-4 text-[15px] font-semibold text-azul hover:bg-azul/10 sm:order-none"
+                className={`${classeBotao("fantasma")} order-last sm:order-none`}
               >
                 {/* no celular o rótulo encurta e vem depois do botão: "+ Novo veículo · Por mensagem" */}
                 <span className="hidden sm:inline">Cadastrar por mensagem</span>
                 <span className="sm:hidden">Por mensagem</span>
               </Link>
-              <Link
-                href="/estoque/novo"
-                className="inline-flex min-h-11 items-center rounded-full bg-azul px-5 text-[15px] font-semibold text-white hover:bg-azul-escuro"
-              >
+              <Link href="/estoque/novo" className={classeBotao("primario")}>
                 + Novo veículo
               </Link>
             </>
@@ -154,33 +138,39 @@ function Estoque() {
       {!pode("painel.ver") && pode("vendas.registrar") && <MinhaMeta />}
       {/* Tela inicial de quem não vê o painel (vendedor): os retornos e avisos de interessados */}
       {!pode("painel.ver") && (
-        <div className="mb-5 empty:hidden">
+        <div className="mb-8 empty:hidden">
           <Retornos />
         </div>
       )}
 
-      <div className="mb-5 space-y-3">
+      <div className="mb-6 space-y-3">
         <input
           type="search"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           placeholder="Buscar por modelo, marca, placa, cor…"
           aria-label="Buscar no estoque"
-          className="min-h-11 w-full rounded-full border border-borda bg-white px-5 text-[15px] focus:border-azul focus:outline-none focus:ring-2 focus:ring-azul/20"
+          className={CLASSE_CAMPO}
         />
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-          {FILTROS.map((f) => (
-            <Chip key={f.valor} ativo={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
-              {f.rotulo}
+        {/* Celular: uma linha que rola, com o pontilhado entre situação e tipo. Acima disso, os dois
+            grupos quebram como blocos; o pontilhado só aparece quando cabem na mesma linha (xl). */}
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-x-4 sm:px-0">
+          <div className="flex shrink-0 gap-2 sm:min-w-0 sm:shrink sm:flex-wrap">
+            {FILTROS.map((f) => (
+              <Chip key={f.valor} ativo={filtro === f.valor} onClick={() => setFiltro(f.valor)}>
+                {f.rotulo}
+              </Chip>
+            ))}
+          </div>
+          <span className="mx-1 shrink-0 border-l-[1.5px] border-dotted border-divisor sm:max-xl:hidden" aria-hidden />
+          <div className="flex shrink-0 gap-2">
+            <Chip ativo={tipo === "moto"} onClick={() => setTipo(tipo === "moto" ? "" : "moto")}>
+              Motos
             </Chip>
-          ))}
-          <span className="mx-1 w-px shrink-0 bg-borda" aria-hidden />
-          <Chip ativo={tipo === "moto"} onClick={() => setTipo(tipo === "moto" ? "" : "moto")}>
-            Motos
-          </Chip>
-          <Chip ativo={tipo === "carro"} onClick={() => setTipo(tipo === "carro" ? "" : "carro")}>
-            Carros
-          </Chip>
+            <Chip ativo={tipo === "carro"} onClick={() => setTipo(tipo === "carro" ? "" : "carro")}>
+              Carros
+            </Chip>
+          </div>
         </div>
       </div>
 
@@ -191,10 +181,10 @@ function Estoque() {
       )}
       {veiculos && veiculos.length > 0 && (
         <>
-          <p className="mb-3 text-sm text-suave">
+          <p className="mb-3 pl-1 text-sm text-suave">
             {veiculos.length} {veiculos.length === 1 ? "veículo" : "veículos"}
           </p>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-3">
             {veiculos.map((v) => (
               <CartaoVeiculo
                 key={v.id}
@@ -209,7 +199,6 @@ function Estoque() {
           </div>
         </>
       )}
-
     </>
   );
 }

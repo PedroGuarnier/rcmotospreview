@@ -4,6 +4,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta } from "@/components/ui";
+import { LINK_CANTO, TITULO_SECAO } from "./visual";
 import { buscar, mensagemDe } from "@/lib/api";
 import { CAMPOS_META, pct, realizadoDe } from "@/lib/gestao";
 import { mesLongo, moeda } from "@/lib/formato";
@@ -64,9 +65,9 @@ export function ProgressoMeta({
             <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-semibold">{rotulo}</span>
               <span className="num">
-                <b>{texto(feito, dinheiro)}</b>
+                <span className="font-semibold">{texto(feito, dinheiro)}</span>
                 <span className={escuro ? "text-nevoa" : "text-suave"}> de {texto(alvo, dinheiro)}</span>
-                <b className="ml-2">{pct(percentual)}</b>
+                <span className="ml-2 font-semibold">{pct(percentual)}</span>
               </span>
             </div>
             <Barra percentual={percentual} esperado={esperado} escuro={escuro} />
@@ -98,10 +99,10 @@ export function MetasDoPainel() {
   const pode = usePode();
   const { data: m, error } = useSWR<MetasDoMes>("/metas", buscar, { refreshInterval: 60_000 });
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">Metas do mês</h2>
-        <Link href="/metas" className="text-sm font-semibold text-azul hover:underline">
+    <Cartao className="pad-cartao">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <h2 className={TITULO_SECAO}>Metas do mês</h2>
+        <Link href="/metas" className={LINK_CANTO}>
           {pode("metas.definir") ? "Definir metas" : "Histórico"}
         </Link>
       </div>
@@ -116,11 +117,11 @@ export function MetasDoPainel() {
         </p>
       ) : (
         <>
-          <ul className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-x-10 gap-y-7 md:grid-cols-2">
             {m.metas.map((meta) => (
               <li key={meta.vendedor.id} className="min-w-0">
                 <div className="mb-2 flex items-center justify-between gap-3">
-                  <b className="min-w-0 truncate">{meta.vendedor.nome}</b>
+                  <span className="min-w-0 truncate text-base font-semibold">{meta.vendedor.nome}</span>
                   {meta.batida ? <Etiqueta cor="verde">Meta batida</Etiqueta> : <span className="num text-sm text-suave">{pct(meta.percentual)}</span>}
                 </div>
                 <ProgressoMeta meta={meta} esperado={ritmo(m.dias_passados, m.dias_no_mes)} />
@@ -143,15 +144,18 @@ export function MinhaMeta() {
   if (!m?.meta) return null;
   const meta = m.meta;
   return (
-    <section aria-label="Sua meta do mês" className="mb-5 rounded-2xl bg-tinta p-5 text-white sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-amarelo">Sua meta de {mesLongo(m.mes)}</p>
-          <p className="num mt-1 text-[28px] font-bold leading-tight">
+    <section aria-label="Sua meta do mês" className="superficie-destaque fundo-escuro pad-cartao mb-4 lg:mb-6">
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="sobre text-amarelo">Sua meta de {mesLongo(m.mes)}</p>
+          <p className="titulo-display mt-2 text-[40px] leading-none sm:text-5xl">
             {meta.batida ? "Meta batida!" : pct(meta.percentual)}
           </p>
         </div>
-        <Link href="/metas" className="text-sm font-semibold text-amarelo hover:underline">
+        <Link
+          href="/metas"
+          className="-mr-3 -mt-2 inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-medium text-amarelo transition-colors hover:bg-white/10 lg:min-h-9"
+        >
           Histórico
         </Link>
       </div>

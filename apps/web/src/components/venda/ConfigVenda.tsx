@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, useAcao } from "@/components/ui";
+import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Chip, Variaveis, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
 import type { ConfigVenda as Config, ModelosVenda, TipoDocumentoVenda } from "@/lib/tipos";
@@ -45,7 +45,7 @@ function Crediario({ c, aoSalvar }: { c: Config; aoSalvar: (c: Config) => void }
   return (
     <form onSubmit={salvar} className="space-y-4">
       <div>
-        <h3 className="font-bold">Crediário (parcelado na loja)</h3>
+        <h3 className="text-lg font-semibold">Crediário (parcelado na loja)</h3>
         <p className="mt-1 text-sm text-suave">
           Juros ao mês da venda parcelada na loja, pela Tabela Price. Com 0, as parcelas são sem juros. Cada venda guarda a
           taxa do dia; mudar aqui não altera carnês já criados.
@@ -63,21 +63,21 @@ function Crediario({ c, aoSalvar }: { c: Config; aoSalvar: (c: Config) => void }
         dica={taxaInvalida ? "Informe um percentual de 0 a 10, com até duas casas." : undefined}
       />
       {parcela !== null && (
-        <p className="num rounded-xl bg-gelo px-4 py-3 text-sm">
+        <p className="num rounded-bloco bg-gelo px-5 py-3.5 text-sm">
           Exemplo ilustrativo: {moeda(EXEMPLO.valor / 100)} em {EXEMPLO.parcelas}× ={" "}
-          <b>{moeda(parcela / 100)}</b> por mês ({moeda((parcela * EXEMPLO.parcelas) / 100)} no total
+          <b className="font-semibold">{moeda(parcela / 100)}</b> por mês ({moeda((parcela * EXEMPLO.parcelas) / 100)} no total
           {Number(taxaApi) > 0 ? `, ${percentual(taxaApi ?? 0)} ao mês` : ", sem juros"}).
         </p>
       )}
 
-      <div className="pt-2">
-        <h3 className="font-bold">Garantia</h3>
+      <div className="divisor mt-8 pt-6">
+        <h3 className="text-lg font-semibold">Garantia</h3>
         <p className="mt-1 text-sm text-suave">
           Vai no termo de garantia e no contrato. Deixe dias ou km vazio se não usar. Confirme o prazo e a cobertura com o
           advogado da loja.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+      <div className="grid grid-cols-2 items-end gap-4 sm:max-w-md">
         <Campo
           rotulo="Dias"
           inputMode="numeric"
@@ -145,7 +145,7 @@ function Modelo({
   return (
     <div className="space-y-3">
       {m.provisorio && (
-        <p className="rounded-xl bg-amarelo/30 px-4 py-3 text-sm font-semibold">
+        <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm font-semibold">
           MODELO PROVISÓRIO — revisar com o advogado da loja. Troque o texto pelo do advogado (as variáveis entre chaves são
           preenchidas com a venda) e tire a linha do “modelo provisório”.
         </p>
@@ -158,21 +158,9 @@ function Modelo({
           setSalvo(false);
           setTexto(e.target.value);
         }}
-        className="[&_textarea]:font-mono [&_textarea]:text-[13px]"
+        className="[&_textarea]:text-sm"
       />
-      <div className="flex flex-wrap gap-1.5">
-        {Object.entries(variaveis).map(([nome, descricao]) => (
-          <button
-            key={nome}
-            type="button"
-            title={descricao}
-            onClick={() => setTexto((t) => `${t}{${nome}}`)}
-            className="rounded-full bg-white px-2.5 py-1 font-mono text-xs text-azul ring-1 ring-borda hover:ring-azul"
-          >
-            {`{${nome}}`}
-          </button>
-        ))}
-      </div>
+      <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
       <p className="text-xs text-suave">
         Razão social, CNPJ, endereço e cidade da loja vêm da configuração do site (LOJA_*). O que faltar sai marcado para
         preencher na hora de imprimir.
@@ -208,33 +196,31 @@ export function ConfigVenda() {
   const atual = data.modelos.find((m) => m.tipo === aba) ?? data.modelos[0];
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <h2 className="text-lg font-bold">Venda: crediário, garantia e documentos</h2>
-      <div className="mt-4">
+    <Cartao className="pad-cartao">
+      <h2 className="titulo-display text-[26px] sm:text-[28px]">Venda: crediário, garantia e documentos</h2>
+      <div className="mt-6">
         <Crediario
           c={data.configuracao}
           aoSalvar={(c) => mutate({ ...data, configuracao: c }, { revalidate: false })}
         />
       </div>
-      <h3 className="mt-8 font-bold">Contrato, recibo e termo de garantia</h3>
-      <p className="mb-3 mt-1 text-sm text-suave">
+      <h3 className="divisor mt-8 pt-6 text-lg font-semibold">Contrato, recibo e termo de garantia</h3>
+      <p className="mb-4 mt-1 text-sm text-suave">
         Gerados em cada venda (botões “Contrato”, “Recibo” e “Termo de garantia”), preenchidos com os dados da venda e
         prontos para imprimir ou salvar em PDF.
       </p>
       <div role="tablist" className="mb-4 flex flex-wrap gap-2">
         {data.modelos.map((m) => (
-          <button
+          <Chip
             key={m.tipo}
-            type="button"
+            ativo={m.tipo === aba}
             role="tab"
             aria-selected={m.tipo === aba}
+            aria-pressed={undefined}
             onClick={() => setAba(m.tipo)}
-            className={`min-h-10 rounded-full border px-4 text-sm font-semibold ${
-              m.tipo === aba ? "border-azul bg-azul text-white" : "border-borda bg-white hover:border-azul"
-            }`}
           >
             {m.titulo}
-          </button>
+          </Chip>
         ))}
       </div>
       <Modelo

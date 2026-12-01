@@ -16,6 +16,7 @@ import {
   Etiqueta,
   Modal,
   Selecao,
+  classeBotao,
   useAcao,
 } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
@@ -53,9 +54,9 @@ function Secao({
   children: React.ReactNode;
 }) {
   return (
-    <Cartao className="scroll-mt-20 p-5 sm:p-6">
-      <div id={id} className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{titulo}</h2>
+    <Cartao className="pad-cartao scroll-mt-20">
+      <div id={id} className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">{titulo}</h2>
         {acoes}
       </div>
       {children}
@@ -74,19 +75,19 @@ function corPrazo(dias: number): "vermelho" | "laranja" | "amarelo" | "cinza" {
 
 function Etapas({ l }: { l: LinhaVeiculo }) {
   return (
-    <ol className="relative space-y-3 border-l-2 border-borda pl-5">
+    <ol className="relative ml-1 space-y-3.5 border-l-[1.5px] border-dotted border-divisor pl-5">
       {l.etapas.map((e, i) => {
         const atual = i === l.etapas.length - 1;
         return (
           <li key={`${e.situacao}-${e.entrou_em}`} className="relative">
             <i
               aria-hidden
-              className={`absolute -left-[1.6rem] top-1 size-3 rounded-full border-2 border-white ${
+              className={`absolute -left-[1.62rem] top-1 size-3 rounded-full border-2 border-white ${
                 atual ? "bg-azul" : "bg-suave/50"
               }`}
             />
             <p className="text-sm">
-              <b className={atual ? "text-azul" : ""}>{SITUACAO[e.situacao]}</b>
+              <b className={`font-semibold ${atual ? "text-azul" : ""}`}>{SITUACAO[e.situacao]}</b>
               <span className="text-suave">
                 {" "}
                 · {data(e.entrou_em.slice(0, 10))} ·{" "}
@@ -106,13 +107,13 @@ function ListaPendencias({ l }: { l: LinhaVeiculo }) {
     return <p className="text-sm text-verde">Nenhuma pendência na linha deste veículo.</p>;
   }
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-2.5">
       {l.pendencias.map((p) => (
         <li key={`${p.tipo}-${p.titulo}`} className="flex gap-2.5 text-sm">
           <i aria-hidden className={`mt-1.5 size-2.5 shrink-0 rounded-full ${PONTO[p.gravidade]}`} />
           <span>
-            <b className={p.gravidade === "vermelho" ? "text-vermelho" : ""}>{p.titulo}</b>
-            {p.detalhe && <span className="block text-xs text-suave">{p.detalhe}</span>}
+            <b className={`font-semibold ${p.gravidade === "vermelho" ? "text-vermelho" : ""}`}>{p.titulo}</b>
+            {p.detalhe && <span className="mt-0.5 block text-xs text-suave">{p.detalhe}</span>}
           </span>
         </li>
       ))}
@@ -123,17 +124,20 @@ function ListaPendencias({ l }: { l: LinhaVeiculo }) {
 function Avisos({ l }: { l: LinhaVeiculo }) {
   if (l.avisos.length === 0) return null;
   return (
-    <details className="group mt-4 border-t border-borda pt-3">
-      <summary className="cursor-pointer list-none text-sm font-semibold [&::-webkit-details-marker]:hidden">
-        Avisos já dados ({l.avisos.length}) <span className="text-suave group-open:hidden">▾</span>
+    <details className="group divisor mt-6 pt-2">
+      <summary className="-mx-3 flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-full px-3 text-sm font-semibold hover:bg-gelo [&::-webkit-details-marker]:hidden">
+        Avisos já dados ({l.avisos.length}){" "}
+        <span aria-hidden className="text-suave transition-transform group-open:rotate-180">
+          ▾
+        </span>
       </summary>
-      <ul className="mt-2 space-y-2 text-sm">
+      <ul className="lista-pontilhada mt-1 text-sm">
         {l.avisos.map((a) => (
-          <li key={a.id}>
+          <li key={a.id} className="py-2.5">
             <span className="text-xs text-suave">
               {data(a.dia)} · {a.para === "comprador" ? `ao comprador (${STATUS_AVISO[a.status] ?? a.status})` : "equipe"}
             </span>
-            <p className="whitespace-pre-line">{a.texto}</p>
+            <p className="mt-0.5 whitespace-pre-line">{a.texto}</p>
           </li>
         ))}
       </ul>
@@ -182,8 +186,8 @@ function FormDebito({
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <form onSubmit={salvar} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Selecao rotulo="Tipo" valor={tipo} aoMudar={setTipo} opcoes={TIPOS_DEBITO} />
         <Campo
           rotulo="Descrição"
@@ -257,13 +261,13 @@ function PagarDebito({
     <Modal titulo="Débito pago" aoFechar={aoFechar}>
       <form onSubmit={pagar} className="space-y-4">
         <p className="text-sm">
-          <b>{debito.descricao}</b>
+          <b className="font-semibold">{debito.descricao}</b>
           {debito.valor !== null && <span className="num"> · {moeda(debito.valor)}</span>}
         </p>
         <Campo rotulo="Pago em" type="date" required max={hojeIso()} value={dia} onChange={(e) => setDia(e.target.value)} />
         <fieldset className="space-y-2">
           <legend className="mb-1.5 text-sm font-semibold">Custo do veículo</legend>
-          <label className="flex items-start gap-2.5 rounded-xl border border-borda p-3 text-sm has-[:checked]:border-azul">
+          <label className="flex cursor-pointer items-start gap-3 rounded-bloco border-[1.5px] border-borda p-4 text-sm has-[:checked]:border-azul has-[:checked]:bg-azul/5">
             <input
               type="radio"
               name="custo"
@@ -273,13 +277,13 @@ function PagarDebito({
             />
             <span>
               Lançar o custo agora
-              <span className="block text-xs text-suave">Entra nos custos como “débito pago”, com o valor do débito.</span>
+              <span className="mt-0.5 block text-xs text-suave">Entra nos custos como “débito pago”, com o valor do débito.</span>
             </span>
           </label>
           {livres.map((c) => (
             <label
               key={c.id}
-              className="flex items-start gap-2.5 rounded-xl border border-borda p-3 text-sm has-[:checked]:border-azul"
+              className="flex cursor-pointer items-start gap-3 rounded-bloco border-[1.5px] border-borda p-4 text-sm has-[:checked]:border-azul has-[:checked]:bg-azul/5"
             >
               <input
                 type="radio"
@@ -289,8 +293,8 @@ function PagarDebito({
                 onChange={() => setCusto(String(c.id))}
               />
               <span>
-                Já lancei: <b>{c.descricao}</b>
-                <span className="num block text-xs text-suave">
+                Já lancei: <b className="font-semibold">{c.descricao}</b>
+                <span className="num mt-0.5 block text-xs text-suave">
                   {moeda(c.valor)} · {data(c.data)} — liga o débito a este custo, sem lançar outro
                 </span>
               </span>
@@ -335,31 +339,31 @@ function Debitos({
         )
       }
     >
-      <p className="mb-3 text-sm text-suave">
+      <p className="mb-4 text-sm text-suave">
         IPVA, licenciamento e multas que vieram com o veículo. Pago, vira custo do veículo. Em aberto, o veículo não vai à
         venda.
       </p>
       {l.aviso && (
-        <div className="mb-3">
+        <div className="mb-4">
           <Aviso>{l.aviso}</Aviso>
         </div>
       )}
       {abertos.length > 0 && emEstoque && v.situacao !== "a_venda" && (
-        <p className="mb-3 rounded-xl bg-vermelho/10 px-4 py-3 text-sm font-medium text-vermelho">
+        <p className="mb-4 rounded-bloco bg-vermelho/10 px-5 py-3.5 text-sm text-vermelho">
           Com {abertos.length === 1 ? "este débito em aberto" : "estes débitos em aberto"} o veículo não vai à venda.
         </p>
       )}
       {l.debitos.length === 0 ? (
         <p className="text-sm text-suave">Nenhum débito lançado.</p>
       ) : (
-        <ul className="divide-y divide-borda">
+        <ul className="lista-pontilhada">
           {l.debitos.map((d) => (
             <li key={d.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 text-sm">
               <div className="min-w-0">
                 <p className="font-semibold">
-                  {d.descricao} <span className="font-normal text-suave">· {TIPO_DEBITO[d.tipo]}</span>
+                  {d.descricao} <span className="font-medium text-suave">· {TIPO_DEBITO[d.tipo]}</span>
                 </p>
-                <p className="text-xs text-suave">
+                <p className="mt-0.5 text-xs text-suave">
                   Prazo {data(d.prazo)}
                   {d.situacao === "aberto" ? (
                     <>
@@ -391,7 +395,7 @@ function Debitos({
                     </Botao>
                     <Botao
                       pequeno
-                      tom="fantasma"
+                      tom="perigo"
                       ocupado={ocupado}
                       onClick={() => {
                         if (!confirm(`Excluir o débito “${d.descricao}”?`)) return;
@@ -424,10 +428,12 @@ function Debitos({
           ))}
         </ul>
       )}
-      <Aviso>{erro}</Aviso>
+      <div className="mt-3 empty:hidden">
+        <Aviso>{erro}</Aviso>
+      </div>
       {lancando && (
-        <div className="mt-4 border-t border-borda pt-4">
-          <h3 className="mb-3 text-sm font-bold">Lançar débito</h3>
+        <div className="divisor mt-5 pt-6">
+          <h3 className="mb-4 text-lg font-semibold">Lançar débito</h3>
           <FormDebito
             url={`/veiculos/${v.id}/debitos`}
             metodo="POST"
@@ -490,10 +496,10 @@ function ItemRenave({
   }
 
   return (
-    <div className="rounded-xl bg-gelo px-4 py-3">
+    <div className="rounded-bloco bg-gelo px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">
-          <b>{titulo}</b>{" "}
+          <b className="font-semibold">{titulo}</b>{" "}
           {feitaEm ? (
             <span className="text-suave">
               · feita em {data(feitaEm)}
@@ -521,7 +527,7 @@ function ItemRenave({
         </span>
       </div>
       {abrindo && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div className="mt-3 grid gap-4 pb-1 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <Campo rotulo="Feita em" type="date" max={hojeIso()} value={dia} onChange={(e) => setDia(e.target.value)} />
           <Campo
             rotulo="Nº / protocolo (opcional)"
@@ -548,7 +554,7 @@ function Renave({ v, l, aoMudar }: { v: VeiculoDetalhe; l: LinhaVeiculo; aoMudar
   const editar = usePode()("estoque.editar");
   return (
     <Secao titulo="RENAVE">
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         <ItemRenave
           titulo="Entrada no estoque"
           feitaEm={l.renave.entrada_em}
@@ -572,7 +578,7 @@ function Renave({ v, l, aoMudar }: { v: VeiculoDetalhe; l: LinhaVeiculo; aoMudar
           <p className="px-1 text-xs text-suave">A saída é registrada depois da venda.</p>
         )}
       </div>
-      <p className="mt-3 text-xs text-suave">
+      <p className="mt-4 text-xs text-suave">
         A entrada e a saída são feitas no sistema do RENAVE; aqui a equipe anota a data e o protocolo (sem integração).
       </p>
     </Secao>
@@ -599,7 +605,7 @@ function Transferencia({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo)
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold">Transferência pelo comprador</h3>
+        <h3 className="text-lg font-semibold">Transferência pelo comprador</h3>
         {p.transferido_em ? (
           <Etiqueta cor="verde">Transferido em {data(p.transferido_em)}</Etiqueta>
         ) : (
@@ -607,8 +613,8 @@ function Transferencia({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo)
         )}
       </div>
       <p className="mt-1 text-sm text-suave">
-        Comprador: <b className="text-tinta">{p.comprador.nome}</b> · venda em {data(p.data_venda)} · prazo de 30 dias até{" "}
-        <b className="text-tinta">{data(p.prazo_transferencia)}</b>
+        Comprador: <b className="font-semibold text-tinta">{p.comprador.nome}</b> · venda em {data(p.data_venda)} · prazo de 30 dias até{" "}
+        <b className="font-semibold text-tinta">{data(p.prazo_transferencia)}</b>
         {!p.transferido_em && ` (${prazoRelativo(p.dias_para_o_prazo)})`}
       </p>
       {p.transferencia_obs && <p className="mt-1 text-sm">{p.transferencia_obs}</p>}
@@ -618,7 +624,7 @@ function Transferencia({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo)
           dia 30, alerta para a equipe.
         </p>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         {!p.transferido_em && !abrindo && (
           <Botao pequeno tom="neutro" onClick={() => setAbrindo(true)}>
             Marcar como transferido
@@ -638,15 +644,13 @@ function Transferencia({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo)
         )}
         <Link
           href={`/notificacao/${p.venda_id}`}
-          className={`inline-flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold ${
-            vencido ? "bg-tinta text-white hover:bg-azul" : "border border-borda bg-white hover:border-azul"
-          }`}
+          className={classeBotao(vencido ? "secundario" : "neutro", true)}
         >
           Notificação extrajudicial
         </Link>
       </div>
       {abrindo && (
-        <div className="mt-3 grid gap-3 rounded-xl bg-gelo p-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-4 rounded-bloco bg-gelo p-4 sm:grid-cols-2 sm:p-5">
           <Campo rotulo="Transferido em" type="date" max={hojeIso()} min={p.data_venda} value={dia} onChange={(e) => setDia(e.target.value)} />
           <Campo
             rotulo="Observação (opcional)"
@@ -719,8 +723,8 @@ function EditarGravame({
 
   return (
     <Modal titulo="Gravame" aoFechar={aoFechar} largo>
-      <form onSubmit={salvar} className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={salvar} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Selecao rotulo="Situação" valor={situacao} aoMudar={setSituacao} opcoes={SITUACOES_GRAVAME} />
           <Campo
             rotulo="Onde foi registrado"
@@ -771,7 +775,7 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
   if (!p.tem_gravame) {
     return (
       <div>
-        <h3 className="font-bold">Gravame</h3>
+        <h3 className="text-lg font-semibold">Gravame</h3>
         <p className="mt-1 text-sm text-suave">Venda à vista: sem gravame.</p>
       </div>
     );
@@ -799,7 +803,7 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold">Gravame (alienação fiduciária)</h3>
+        <h3 className="text-lg font-semibold">Gravame (alienação fiduciária)</h3>
         <span className="flex items-center gap-2">
           <Etiqueta cor={COR_GRAVAME[p.gravame_situacao]}>{SITUACAO_GRAVAME[p.gravame_situacao]}</Etiqueta>
           <Botao pequeno tom="fantasma" onClick={() => setEditando(true)}>
@@ -808,11 +812,11 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
         </span>
       </div>
       {p.gravame_situacao === "baixa_pendente" && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-vermelho/10 px-4 py-3 text-sm">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-bloco bg-vermelho/10 px-5 py-4 text-sm">
           <p className="min-w-0 flex-1 basis-60 font-semibold text-vermelho">
             Carnê quitado: fazer a baixa do gravame na Tecnobank.
             {p.gravame_baixa_avisada_em && (
-              <span className="block text-xs font-normal">Avisado em {dataHora(p.gravame_baixa_avisada_em)}.</span>
+              <span className="mt-0.5 block text-xs font-medium">Avisado em {dataHora(p.gravame_baixa_avisada_em)}.</span>
             )}
           </p>
           <Botao pequeno tom="perigo" ocupado={ocupado} onClick={baixaFeita}>
@@ -821,7 +825,7 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
         </div>
       )}
       {p.gravame_situacao !== "sem_gravame" && (
-        <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm sm:grid-cols-3">
           {(
             [
               ["Registrado na", p.gravame_plataforma],
@@ -832,14 +836,14 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
             ] as const
           ).map(([rotulo, valor]) => (
             <div key={rotulo}>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-suave">{rotulo}</dt>
-              <dd className="font-medium">{valor || "—"}</dd>
+              <dt className="sobre text-suave">{rotulo}</dt>
+              <dd className="mt-1 break-words">{valor || "—"}</dd>
             </div>
           ))}
         </dl>
       )}
       {p.gravame_obs && <p className="mt-2 text-sm">{p.gravame_obs}</p>}
-      <p className="mt-3 text-xs text-suave">
+      <p className="mt-4 text-xs text-suave">
         {p.tem_carne
           ? p.carne_quitado
             ? "Carnê da loja quitado."
@@ -874,13 +878,13 @@ export function LinhaDoVeiculo({ v, aoMudarVeiculo }: { v: VeiculoDetalhe; aoMud
   return (
     <>
       <Secao id="linha" titulo="Linha do veículo">
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-8 md:grid-cols-2">
           <div>
-            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-suave">Etapas</h3>
+            <h3 className="sobre mb-4 text-suave">Etapas</h3>
             <Etapas l={l} />
           </div>
           <div>
-            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-suave">Pendências</h3>
+            <h3 className="sobre mb-4 text-suave">Pendências</h3>
             <ListaPendencias l={l} />
           </div>
         </div>
@@ -891,7 +895,7 @@ export function LinhaDoVeiculo({ v, aoMudarVeiculo }: { v: VeiculoDetalhe; aoMud
         <Secao titulo="Pós-venda">
           <div className="space-y-6">
             <Transferencia key={`t-${l.pos_venda.transferido_em}`} p={l.pos_venda} aoMudar={aoMudar} />
-            <div className="border-t border-borda pt-5">
+            <div className="divisor pt-6">
               <Gravame p={l.pos_venda} aoMudar={aoMudar} />
             </div>
           </div>

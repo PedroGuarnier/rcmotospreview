@@ -11,46 +11,18 @@ import { MetasDoPainel } from "@/components/gestao/Metas";
 import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo } from "@/components/ui";
+import { LINHA_CLICAVEL, LINK_CANTO, Numero, TITULO_SECAO } from "@/components/gestao/visual";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, SITUACOES_ESTOQUE, mesLongo, moeda } from "@/lib/formato";
 import type { MaisProcurados, Painel } from "@/lib/tipos";
-
-function Numero({
-  rotulo,
-  valor,
-  detalhe,
-  destaque,
-  largo,
-}: {
-  rotulo: string;
-  valor: string;
-  detalhe?: string;
-  destaque?: boolean;
-  /** ocupa a linha inteira no celular */
-  largo?: boolean;
-}) {
-  return (
-    <div
-      className={`rounded-2xl border p-4 sm:p-5 ${largo ? "col-span-2 lg:col-span-1" : ""} ${
-        destaque ? "border-tinta bg-tinta text-white" : "border-borda bg-white"
-      }`}
-    >
-      <p className={`text-xs font-bold uppercase tracking-wider ${destaque ? "text-amarelo" : "text-suave"}`}>
-        {rotulo}
-      </p>
-      <p className={`num mt-2 font-bold sm:text-[28px] ${largo ? "text-[28px]" : "text-xl"}`}>{valor}</p>
-      {detalhe && <p className={`mt-1 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>}
-    </div>
-  );
-}
 
 /** Os veículos com mais cliques no WhatsApp do site (empate: mais visitas). Vê quem vê o estoque. */
 function Procurados() {
   const { data, error } = useSWR<MaisProcurados>("/procura/mais-procurados", buscar);
   return (
-    <Cartao className="p-5 sm:p-6">
-      <h2 className="mb-1 text-lg font-bold">Mais procurados no site</h2>
-      <p className="mb-4 text-xs text-suave">
+    <Cartao className="pad-cartao min-w-0">
+      <h2 className={TITULO_SECAO}>Mais procurados no site</h2>
+      <p className="mb-4 mt-1 text-xs text-suave">
         Cliques no WhatsApp e visitas à página do veículo nos últimos {data?.dias ?? 30} dias.
       </p>
       {error ? (
@@ -60,21 +32,21 @@ function Procurados() {
       ) : data.veiculos.length === 0 ? (
         <p className="text-sm text-suave">Nenhuma visita aos anúncios do site nos últimos {data.dias} dias.</p>
       ) : (
-        <ol className="divide-y divide-borda text-sm">
+        <ol className="lista-pontilhada text-sm">
           {data.veiculos.map((v, i) => (
             <li key={v.id}>
-              <Link href={`/estoque/${v.id}`} className="flex items-center gap-3 py-2.5 hover:text-azul">
-                <b className="num w-4 shrink-0 text-suave">{i + 1}</b>
+              <Link href={`/estoque/${v.id}`} className={`flex items-center gap-3 py-3 ${LINHA_CLICAVEL}`}>
+                <span className="num w-4 shrink-0 text-suave">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{v.descricao}</span>
+                  <span className="block truncate font-semibold">{v.descricao}</span>
                   <span className="mt-0.5 block">
                     <Etiqueta cor={COR_SITUACAO[v.situacao]}>{SITUACAO[v.situacao]}</Etiqueta>
                   </span>
                 </span>
                 <span className="num shrink-0 text-right">
-                  <b>
+                  <span className="font-semibold">
                     {v.cliques} {v.cliques === 1 ? "clique" : "cliques"}
-                  </b>
+                  </span>
                   <span className="block text-xs text-suave">
                     {v.visualizacoes} {v.visualizacoes === 1 ? "visita" : "visitas"}
                   </span>
@@ -105,7 +77,7 @@ function Conteudo() {
     <>
       <Titulo sobre={mesLongo(mes.mes)}>Painel</Titulo>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Numero
           destaque
           largo
@@ -137,54 +109,54 @@ function Conteudo() {
 
       {/* ---------- Resultado do mês (lucro real) e metas dos vendedores */}
       {pode("custos.ver") && pode("despesas.ver") && (
-        <div className="mt-4">
+        <div className="mt-4 lg:mt-6">
           <ResultadoDoMes />
         </div>
       )}
       {pode("metas.ver_todas") && (
-        <div className="mt-4">
+        <div className="mt-4 lg:mt-6">
           <MetasDoPainel />
         </div>
       )}
       {/* Interessados: retornos de hoje e atrasados, e "chegou o que procuravam" (some sem pendência) */}
       {pode("interessados.ver") && (
-        <div className="mt-4 empty:hidden">
+        <div className="mt-4 empty:hidden lg:mt-6">
           <Retornos />
         </div>
       )}
 
       {pode("cobranca.ver") && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-4 space-y-4 lg:mt-6 lg:space-y-6">
           <PendentesDoDono />
           <AvisosDoDia />
         </div>
       )}
 
       {pode("estoque.ver") && (
-        <div className="mt-4">
+        <div className="mt-4 lg:mt-6">
           <PendenciasLinha />
         </div>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Cartao className="p-5 sm:p-6 lg:col-span-2">
-          <h2 className="mb-4 text-lg font-bold">Faturamento e lucro por mês</h2>
+      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-3 lg:gap-6">
+        <Cartao className="pad-cartao min-w-0 lg:col-span-2">
+          <h2 className={`mb-5 ${TITULO_SECAO}`}>Faturamento e lucro por mês</h2>
           <GraficoMeses meses={p.meses} />
         </Cartao>
 
-        <Cartao className="p-5 sm:p-6">
-          <h2 className="mb-4 text-lg font-bold">Estoque</h2>
-          <p className="num text-3xl font-bold">{p.estoque.em_estoque}</p>
-          <p className="text-sm text-suave">veículos em estoque</p>
-          <ul className="mt-4 space-y-2 text-sm">
+        <Cartao className="pad-cartao min-w-0">
+          <h2 className={`mb-4 ${TITULO_SECAO}`}>Estoque</h2>
+          <p className="titulo-display text-5xl leading-none">{p.estoque.em_estoque}</p>
+          <p className="mt-1 text-sm text-suave">veículos em estoque</p>
+          <ul className="mt-5 space-y-2.5 text-sm">
             {SITUACOES_ESTOQUE.map((s) => (
               <li key={s} className="flex items-center justify-between">
                 <Etiqueta cor={COR_SITUACAO[s]}>{SITUACAO[s]}</Etiqueta>
-                <b className="num">{p.estoque.por_situacao[s]}</b>
+                <span className="num font-semibold">{p.estoque.por_situacao[s]}</span>
               </li>
             ))}
           </ul>
-          <dl className="num mt-4 space-y-1.5 border-t border-borda pt-4 text-sm">
+          <dl className="num divisor mt-5 space-y-2 pt-4 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-suave">Capital investido</dt>
               <dd className="font-semibold">{moeda(p.estoque.capital_investido)}</dd>
@@ -197,22 +169,22 @@ function Conteudo() {
         </Cartao>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Cartao className="p-5 sm:p-6">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold">Comissões do mês</h2>
-            <Link href="/comissoes" className="text-sm font-semibold text-azul hover:underline">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:mt-6 lg:grid-cols-2 lg:gap-6">
+        <Cartao className="pad-cartao min-w-0">
+          <div className="mb-4 flex items-start justify-between gap-3">
+            <h2 className={TITULO_SECAO}>Comissões do mês</h2>
+            <Link href="/comissoes" className={LINK_CANTO}>
               Relatório
             </Link>
           </div>
           {p.comissoes_mes.length === 0 ? (
             <p className="text-sm text-suave">Nenhuma comissão gerada este mês.</p>
           ) : (
-            <ul className="divide-y divide-borda text-sm">
+            <ul className="lista-pontilhada text-sm">
               {p.comissoes_mes.map((c) => (
-                <li key={c.vendedor.id} className="flex items-center justify-between gap-3 py-2.5">
+                <li key={c.vendedor.id} className="flex items-center justify-between gap-3 py-3">
                   <span>
-                    <b>{c.vendedor.nome}</b>
+                    <span className="font-semibold">{c.vendedor.nome}</span>
                     <span className="text-suave">
                       {" "}
                       · {c.vendas} {c.vendas === 1 ? "venda" : "vendas"}
@@ -230,20 +202,20 @@ function Conteudo() {
           )}
         </Cartao>
 
-        <Cartao className="p-5 sm:p-6">
-          <h2 className="mb-1 text-lg font-bold">Parados há muito tempo</h2>
-          <p className="mb-4 text-xs text-suave">Mais de {p.dias_parado_alerta} dias na mesma etapa.</p>
+        <Cartao className="pad-cartao min-w-0">
+          <h2 className={TITULO_SECAO}>Parados há muito tempo</h2>
+          <p className="mb-4 mt-1 text-xs text-suave">Mais de {p.dias_parado_alerta} dias na mesma etapa.</p>
           {p.parados.length === 0 ? (
-            <p className="text-sm text-suave">Nenhum veículo parado. 👏</p>
+            <p className="text-sm text-suave">Nenhum veículo parado.</p>
           ) : (
-            <ul className="divide-y divide-borda text-sm">
+            <ul className="lista-pontilhada text-sm">
               {p.parados.map((v) => (
                 <li key={v.id}>
-                  <Link href={`/estoque/${v.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-azul">
-                    <span className="min-w-0 truncate font-medium">{v.descricao}</span>
+                  <Link href={`/estoque/${v.id}`} className={`flex items-center justify-between gap-3 py-3 ${LINHA_CLICAVEL}`}>
+                    <span className="min-w-0 truncate font-semibold">{v.descricao}</span>
                     <span className="flex shrink-0 items-center gap-2">
                       <Etiqueta cor={COR_SITUACAO[v.situacao]}>{SITUACAO[v.situacao]}</Etiqueta>
-                      <b className="num">{v.dias} dias</b>
+                      <span className="num font-semibold">{v.dias} dias</span>
                     </span>
                   </Link>
                 </li>

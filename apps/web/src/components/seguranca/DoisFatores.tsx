@@ -2,7 +2,8 @@
 
 import { useCallback, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, useAcao } from "@/components/ui";
+import { TITULO_SECAO } from "@/components/gestao/visual";
+import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, classeBotao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { data } from "@/lib/formato";
 import type { AtivacaoDoisFatores, CodigosRecuperacao, DoisFatores as Status } from "@/lib/tipos";
@@ -66,7 +67,7 @@ function ListaCodigos({ codigos, aoConcluir }: { codigos: string[]; aoConcluir: 
         Guarde estes códigos <b>agora</b>: eles não aparecem de novo. Se o celular sumir, cada um
         deles entra no lugar do código do aplicativo, <b>uma vez só</b>.
       </p>
-      <ol className="grid grid-cols-2 gap-2 rounded-2xl bg-gelo p-4 font-placa text-[15px] tracking-wider">
+      <ol className="grid grid-cols-2 gap-2 rounded-bloco bg-gelo p-4 font-placa text-[15px] tracking-wider sm:p-5">
         {codigos.map((c) => (
           <li key={c} className="text-center">
             {c}
@@ -81,7 +82,7 @@ function ListaCodigos({ codigos, aoConcluir }: { codigos: string[]; aoConcluir: 
           Baixar (.txt)
         </Botao>
       </div>
-      <label className="flex items-start gap-2.5 text-sm">
+      <label className="flex items-start gap-2.5 py-1 text-sm">
         <input
           type="checkbox"
           checked={guardei}
@@ -180,11 +181,11 @@ function Ativar({ aoFechar }: { aoFechar: () => void }) {
             <img
               src={`data:image/svg+xml;utf8,${encodeURIComponent(ativacao.qr_svg)}`}
               alt="QR code para o aplicativo autenticador"
-              className="size-44 shrink-0 rounded-xl border border-borda bg-white p-1"
+              className="size-44 shrink-0 rounded-bloco border-[1.5px] border-borda bg-white p-2"
             />
             <div className="min-w-0 space-y-2 text-sm">
               <p className="text-suave">Não consegue ler o QR code? Digite esta chave no aplicativo:</p>
-              <p className="break-words rounded-xl bg-gelo px-3 py-2 font-placa text-[15px] tracking-wider">
+              <p className="break-words rounded-bloco bg-gelo px-4 py-2.5 font-placa text-[15px] tracking-wider">
                 {ativacao.segredo_legivel}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -194,7 +195,7 @@ function Ativar({ aoFechar }: { aoFechar: () => void }) {
                 {/* No celular: abre direto o aplicativo autenticador instalado */}
                 <a
                   href={ativacao.uri}
-                  className="inline-flex min-h-9 items-center rounded-full px-3.5 text-sm font-semibold text-azul hover:bg-azul/10 sm:hidden"
+                  className={`${classeBotao("fantasma", true)} sm:hidden`}
                 >
                   Abrir no aplicativo
                 </a>
@@ -279,16 +280,17 @@ function ConfirmarComCodigo({
           ) : (
             <CampoCodigo valor={codigo} aoMudar={setCodigo} />
           )}
-          <button
-            type="button"
+          <Botao
+            tom="fantasma"
+            pequeno
+            className="-ml-4 h-auto py-2 text-left"
             onClick={() => {
               setCodigo("");
               setRecuperacao((r) => !r);
             }}
-            className="text-sm font-semibold text-azul hover:underline"
           >
             {recuperacao ? "Usar o código do aplicativo" : "Estou sem o celular: usar um código de recuperação"}
-          </button>
+          </Botao>
           <Aviso>{acao.erro}</Aviso>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Botao tom="neutro" onClick={aoFechar}>
@@ -322,9 +324,9 @@ export function DoisFatores() {
   }, [recarregar]);
 
   return (
-    <Cartao className="p-5 sm:p-6">
+    <Cartao className="pad-cartao min-w-0">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">Verificação em duas etapas</h2>
+        <h2 className={TITULO_SECAO}>Verificação em duas etapas</h2>
         {status && (status.ativo ? <Etiqueta cor="verde">Ativa</Etiqueta> : <Etiqueta>Desligada</Etiqueta>)}
       </div>
       {error && <Aviso>{mensagemDe(error)}</Aviso>}
@@ -347,14 +349,14 @@ export function DoisFatores() {
       )}
       {status?.ativo && (
         <>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between gap-3">
+          <dl className="lista-pontilhada text-sm">
+            <div className="flex justify-between gap-3 py-2.5">
               <dt className="text-suave">Ativa desde</dt>
-              <dd className="font-medium">{data(status.ativo_desde)}</dd>
+              <dd className="font-semibold">{data(status.ativo_desde)}</dd>
             </div>
-            <div className="flex justify-between gap-3">
+            <div className="flex justify-between gap-3 py-2.5">
               <dt className="text-suave">Códigos de recuperação</dt>
-              <dd className="num font-medium">
+              <dd className="num font-semibold">
                 {status.codigos_restantes} de 10 sem uso
               </dd>
             </div>

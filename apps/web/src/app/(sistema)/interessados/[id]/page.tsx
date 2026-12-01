@@ -7,7 +7,19 @@ import useSWR from "swr";
 import { AtalhosRetorno, FormInteressado } from "@/components/interessados/FormInteressado";
 import { Atraso, BotaoWhats, LinhaAviso } from "@/components/interessados/Retornos";
 import { Exigir, usePode } from "@/components/Sessao";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, useAcao } from "@/components/ui";
+import {
+  AreaTexto,
+  Aviso,
+  Botao,
+  Campo,
+  Carregando,
+  Cartao,
+  Chip,
+  Etiqueta,
+  Modal,
+  classeBotao,
+  useAcao,
+} from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, data, dataHora, moeda, telefone } from "@/lib/formato";
 import {
@@ -22,9 +34,9 @@ import type { Cliente, InteressadoDetalhe, SituacaoInteressado, Veiculo, Veiculo
 
 function Secao({ titulo, acoes, children }: { titulo: string; acoes?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <Cartao className="p-5 sm:p-6">
+    <Cartao className="pad-cartao">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{titulo}</h2>
+        <h2 className="titulo-display text-[26px] sm:text-[28px]">{titulo}</h2>
         {acoes}
       </div>
       {children}
@@ -34,7 +46,7 @@ function Secao({ titulo, acoes, children }: { titulo: string; acoes?: React.Reac
 
 function LinhaVeiculo({ v, acao }: { v: VeiculoInteresse; acao?: React.ReactNode }) {
   return (
-    <li className="flex items-center gap-3 py-2.5">
+    <li className="flex items-center gap-3 py-3">
       {v.foto_capa ? (
         // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
         <img src={v.foto_capa} alt="" loading="lazy" className="size-12 shrink-0 rounded-xl object-cover" />
@@ -70,7 +82,7 @@ function NovoContato({ i, aoMudar }: { i: InteressadoDetalhe; aoMudar: (i: Inter
     });
   }
   return (
-    <form onSubmit={salvar} className="space-y-3 rounded-xl bg-gelo p-4">
+    <form onSubmit={salvar} className="space-y-4 rounded-bloco bg-gelo p-4 sm:p-5">
       <AreaTexto
         rotulo="Registrar contato"
         required
@@ -108,7 +120,7 @@ function MarcarVeiculo({ i, aoMudar }: { i: InteressadoDetalhe; aoMudar: (i: Int
   );
   const marcados = new Set(i.veiculos.map((v) => v.id));
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-4 space-y-2">
       <Campo
         rotulo="Marcar veículo do estoque"
         placeholder="Busque por modelo, marca ou placa"
@@ -116,12 +128,12 @@ function MarcarVeiculo({ i, aoMudar }: { i: InteressadoDetalhe; aoMudar: (i: Int
         onChange={(e) => setTexto(e.target.value)}
       />
       {achados && (
-        <ul className="divide-y divide-borda rounded-xl border border-borda bg-white px-3">
+        <ul className="lista-pontilhada rounded-bloco border-[1.5px] border-borda bg-white px-4">
           {achados.length === 0 ? (
-            <li className="py-2.5 text-sm text-suave">Nada no estoque com “{busca}”.</li>
+            <li className="py-3 text-sm text-suave">Nada no estoque com “{busca}”.</li>
           ) : (
             achados.slice(0, 6).map((v) => (
-              <li key={v.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <li key={v.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <span className="min-w-0 truncate">
                   {v.descricao} <span className="text-suave">· {SITUACAO[v.situacao]}</span>
                 </span>
@@ -162,11 +174,11 @@ function LigarCliente({ i, aoMudar }: { i: InteressadoDetalhe; aoMudar: (i: Inte
     <div className="space-y-2">
       <Campo rotulo="Ligar ao cadastro do cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
       {clientes && clientes.length === 0 && <p className="text-sm text-suave">Nenhum cliente com “{busca}”.</p>}
-      <ul className="divide-y divide-borda">
+      <ul className="lista-pontilhada">
         {clientes?.slice(0, 5).map((c) => (
-          <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+          <li key={c.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
             <span className="min-w-0 truncate">
-              <b>{c.nome}</b> <span className="num text-suave">{c.telefone ? telefone(c.telefone) : ""}</span>
+              <b className="font-semibold">{c.nome}</b> <span className="num text-suave">{c.telefone ? telefone(c.telefone) : ""}</span>
             </span>
             <Botao
               tom="neutro"
@@ -203,7 +215,12 @@ function Interessado() {
 
   if (error) {
     return (
-      <Aviso>{error instanceof ErroApi && error.status === 404 ? "Interessado não encontrado." : mensagemDe(error)}</Aviso>
+      <>
+        <Link href="/interessados" className={`${classeBotao("fantasma", true)} -ml-4 mb-3`}>
+          ‹ Interessados
+        </Link>
+        <Aviso>{error instanceof ErroApi && error.status === 404 ? "Interessado não encontrado." : mensagemDe(error)}</Aviso>
+      </>
     );
   }
   if (!i) return <Carregando />;
@@ -230,19 +247,19 @@ function Interessado() {
 
   return (
     <>
-      <Link href="/interessados" className="mb-4 inline-block text-sm font-semibold text-azul hover:underline">
+      <Link href="/interessados" className={`${classeBotao("fantasma", true)} -ml-4 mb-3`}>
         ‹ Interessados
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4 lg:mb-10">
         <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
             <Etiqueta cor={COR_SITUACAO_INTERESSADO[i.situacao]}>{SITUACAO_INTERESSADO[i.situacao]}</Etiqueta>
             <span className="text-xs text-suave">
               {ORIGEM[i.origem]} · desde {data(i.criado_em)}
             </span>
           </div>
-          <h1 className="display break-words text-3xl leading-tight sm:text-4xl">{i.nome}</h1>
-          <p className="num mt-1 text-lg font-semibold">{telefone(i.telefone)}</p>
+          <h1 className="titulo-display break-words text-[32px] sm:text-[40px] lg:text-5xl">{i.nome}</h1>
+          <p className="num mt-2 text-lg font-semibold">{telefone(i.telefone)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <BotaoWhats href={i.link_whatsapp}>Conversar</BotaoWhats>
@@ -255,11 +272,11 @@ function Interessado() {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0 space-y-4">
           {pendentes.length > 0 && (
-            <section className="rounded-2xl border border-verde/30 bg-verde/5 p-4 sm:p-5" aria-labelledby="titulo-chegou">
-              <h2 id="titulo-chegou" className="font-bold">
+            <section className="superficie pad-cartao border-verde/30 bg-verde/5" aria-labelledby="titulo-chegou">
+              <h2 id="titulo-chegou" className="titulo-display text-[26px] sm:text-[28px]">
                 Chegou o que procura
               </h2>
-              <ul className="divide-y divide-borda">
+              <ul className="lista-pontilhada mt-1">
                 {pendentes.map((a) => (
                   <LinhaAviso key={a.id} aviso={a} aoMudar={() => mutate()} />
                 ))}
@@ -269,20 +286,20 @@ function Interessado() {
 
           <Secao titulo="O que procura">
             {i.resumo ? (
-              <p className="text-[15px] font-semibold first-letter:uppercase">{i.resumo}</p>
+              <p className="text-lg font-semibold leading-snug first-letter:uppercase">{i.resumo}</p>
             ) : (
               <p className="text-sm text-suave">Nenhum critério anotado.</p>
             )}
             {i.observacao && <p className="mt-2 whitespace-pre-line text-sm text-suave">{i.observacao}</p>}
             {i.sem_criterio && ativo && (
-              <p className="mt-3 rounded-xl bg-amarelo/25 px-4 py-3 text-sm font-medium">
+              <p className="mt-4 rounded-bloco bg-amarelo/25 px-5 py-3.5 text-sm">
                 Sem marca, modelo, ano ou preço o sistema não consegue avisar quando chegar algo. Edite o interesse.
               </p>
             )}
             {ativo && i.combinam_agora.length > 0 && (
-              <div className="mt-4 border-t border-borda pt-4">
-                <h3 className="text-sm font-bold">À venda agora e combinando</h3>
-                <ul className="divide-y divide-borda">
+              <div className="divisor mt-5 pt-5">
+                <h3 className="text-base font-semibold">À venda agora e combinando</h3>
+                <ul className="lista-pontilhada">
                   {i.combinam_agora.map((v) => (
                     <LinhaVeiculo key={v.id} v={v} />
                   ))}
@@ -296,11 +313,11 @@ function Interessado() {
             {i.anotacoes.length === 0 ? (
               <p className="mt-3 text-sm text-suave">Nenhum contato registrado ainda.</p>
             ) : (
-              <ol className="mt-4 space-y-3">
+              <ol className="lista-pontilhada mt-4">
                 {i.anotacoes.map((a) => (
-                  <li key={a.id} className="border-l-2 border-azul/30 pl-3">
+                  <li key={a.id} className="py-3.5">
                     <p className="whitespace-pre-line text-sm">{a.texto}</p>
-                    <p className="mt-0.5 text-xs text-suave">
+                    <p className="mt-1 text-xs text-suave">
                       {dataHora(a.criado_em)} · {a.autor_nome ?? "Sistema"}
                     </p>
                   </li>
@@ -314,7 +331,7 @@ function Interessado() {
               Veículo marcado aqui gera aviso sempre que voltar a ficar à venda (por exemplo, se a venda for cancelada).
             </p>
             {i.veiculos.length > 0 && (
-              <ul className="mt-2 divide-y divide-borda">
+              <ul className="lista-pontilhada mt-2">
                 {i.veiculos.map((v) => (
                   <LinhaVeiculo
                     key={v.id}
@@ -333,7 +350,7 @@ function Interessado() {
                             ),
                           )
                         }
-                        className="grid size-9 shrink-0 place-items-center rounded-full text-xl text-suave hover:bg-vermelho/10 hover:text-vermelho"
+                        className="grid size-11 shrink-0 place-items-center rounded-full text-xl text-suave transition-colors hover:bg-vermelho/10 hover:text-vermelho lg:size-9"
                       >
                         ×
                       </button>
@@ -347,9 +364,9 @@ function Interessado() {
 
           {resolvidos.length > 0 && (
             <Secao titulo="Avisos anteriores">
-              <ul className="divide-y divide-borda text-sm">
+              <ul className="lista-pontilhada text-sm">
                 {resolvidos.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                     <Link href={`/estoque/${a.veiculo.id}`} className="min-w-0 truncate hover:text-azul">
                       {a.veiculo.descricao}
                     </Link>
@@ -368,24 +385,19 @@ function Interessado() {
           <Secao titulo="Situação">
             <div className="flex flex-wrap gap-2">
               {SITUACOES_INTERESSADO.map((s) => (
-                <button
+                <Chip
                   key={s}
-                  type="button"
+                  ativo={s === i.situacao}
                   disabled={acao.ocupado || s === i.situacao || s === "comprou"}
-                  aria-pressed={s === i.situacao}
                   onClick={() => mudarSituacao(s)}
-                  className={`min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
-                    s === i.situacao
-                      ? "border-azul bg-azul text-white"
-                      : "border-borda bg-white hover:border-azul disabled:opacity-50"
-                  }`}
+                  className={s === i.situacao ? "" : "disabled:opacity-50 disabled:hover:border-tinta/45"}
                 >
                   {SITUACAO_INTERESSADO[s]}
-                </button>
+                </Chip>
               ))}
             </div>
             <Aviso>{acao.erro}</Aviso>
-            <dl className="mt-4 space-y-2 text-sm">
+            <dl className="divisor lista-pontilhada mt-5 text-sm [&>div]:py-2.5">
               <div className="flex justify-between gap-3">
                 <dt className="text-suave">Responsável</dt>
                 <dd className="text-right font-medium">{i.responsavel?.nome ?? "Sem responsável"}</dd>
@@ -408,7 +420,7 @@ function Interessado() {
             {i.cliente ? (
               <p className="text-sm">
                 Comprou como{" "}
-                <Link href={`/clientes/${i.cliente.id}`} className="font-semibold text-azul hover:underline">
+                <Link href={`/clientes/${i.cliente.id}`} className="font-semibold text-azul underline underline-offset-4">
                   {i.cliente.nome}
                 </Link>
                 .
