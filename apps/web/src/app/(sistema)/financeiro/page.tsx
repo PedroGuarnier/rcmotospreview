@@ -6,34 +6,25 @@ import useSWR from "swr";
 import { RelatorioContador } from "@/components/gestao/RelatorioContador";
 import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
 import { Exigir, usePode } from "@/components/Sessao";
+import { LINHA_CLICAVEL, Numero, TITULO_SECAO } from "@/components/gestao/visual";
 import { Aviso, Carregando, Cartao, Etiqueta, SeletorMes, Titulo } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data, mesAtual, mesLongo, mesVizinho, moeda } from "@/lib/formato";
 import type { Financeiro, LinhaFinanceiro } from "@/lib/tipos";
 
-function Numero({ rotulo, valor, detalhe, destaque }: { rotulo: string; valor: string; detalhe?: string; destaque?: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-4 sm:p-5 ${destaque ? "border-tinta bg-tinta text-white" : "border-borda bg-white"}`}>
-      <p className={`text-xs font-bold uppercase tracking-wider ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
-      <p className="num mt-2 text-xl font-bold sm:text-[26px]">{moeda(valor)}</p>
-      {detalhe && <p className={`mt-1 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>}
-    </div>
-  );
-}
-
 function Linhas({ linhas, vazio, recebido }: { linhas: LinhaFinanceiro[]; vazio: string; recebido?: boolean }) {
-  if (linhas.length === 0) return <p className="px-5 pb-5 text-sm text-suave">{vazio}</p>;
+  if (linhas.length === 0) return <p className="divisor pt-4 text-sm text-suave">{vazio}</p>;
   return (
-    <ul className="divide-y divide-borda border-t border-borda">
+    <ul className="lista-pontilhada divisor">
       {linhas.map((l) => (
         <li key={l.venda_id}>
           <Link
             href={`/estoque/${l.veiculo_id}#parcelas`}
-            className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-gelo/60 sm:px-5"
+            className={`flex items-center justify-between gap-3 py-3.5 ${LINHA_CLICAVEL}`}
           >
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-2">
-                <b className="truncate">{l.cliente}</b>
+                <span className="truncate font-semibold">{l.cliente}</span>
                 {l.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
                 {recebido && !l.ilustrativa && (
                   <Etiqueta cor={l.conciliado ? "verde" : "laranja"}>
@@ -70,35 +61,36 @@ function Conteudo() {
     <>
       <Titulo sobre="Parcelado na loja">Financeiro</Titulo>
       {f.ilustrativo && (
-        <p className="mb-4 rounded-xl bg-amarelo/30 px-4 py-2.5 text-sm">
+        <p className="mb-4 rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm lg:mb-6">
           Inclui carnês ilustrativos (dados de demonstração), que não existem no Asaas.
         </p>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Numero
           destaque
+          largo
           rotulo="A receber até o mês que vem"
-          valor={f.a_receber_total}
+          valor={moeda(f.a_receber_total)}
           detalhe={`de hoje até ${data(f.ate)}`}
         />
-        <Numero rotulo="Neste mês" valor={f.a_receber_mes_atual} detalhe="a vencer" />
-        <Numero rotulo="No mês que vem" valor={f.a_receber_mes_que_vem} detalhe="a vencer" />
-        <Numero rotulo="Em atraso" valor={f.em_atraso_total} detalhe="vencido e não pago" />
+        <Numero rotulo="Neste mês" valor={moeda(f.a_receber_mes_atual)} detalhe="a vencer" />
+        <Numero rotulo="No mês que vem" valor={moeda(f.a_receber_mes_que_vem)} detalhe="a vencer" />
+        <Numero largo rotulo="Em atraso" valor={moeda(f.em_atraso_total)} detalhe="vencido e não pago" />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Cartao className="min-w-0">
-          <div className="p-5 pb-3">
-            <h2 className="text-lg font-bold">A receber, por venda</h2>
-            <p className="text-xs text-suave">Parcelas que vencem de hoje até {data(f.ate)}.</p>
+      <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-2 lg:gap-6">
+        <Cartao className="pad-cartao min-w-0">
+          <div className="pb-4">
+            <h2 className={TITULO_SECAO}>A receber, por venda</h2>
+            <p className="mt-1 text-xs text-suave">Parcelas que vencem de hoje até {data(f.ate)}.</p>
           </div>
           <Linhas linhas={f.a_receber} vazio="Nenhuma parcela a vencer no período." />
         </Cartao>
-        <Cartao className="min-w-0">
-          <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3">
+        <Cartao className="pad-cartao min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-3 pb-4">
             <div>
-              <h2 className="text-lg font-bold">Recebido</h2>
-              <p className="text-xs text-suave">
+              <h2 className={TITULO_SECAO}>Recebido</h2>
+              <p className="mt-1 text-xs text-suave">
                 Confirmado pelo Asaas (webhook ou conferência): <b className="num">{moeda(f.recebido_total)}</b>
               </p>
             </div>
@@ -115,12 +107,12 @@ function Conteudo() {
 
       {/* ---------- Resultado do mês (quem vê custos) e relatório do contador */}
       {pode("custos.ver") && pode("despesas.ver") && (
-        <div className="mt-4">
+        <div className="mt-4 lg:mt-6">
           <ResultadoDoMes comSeletor />
         </div>
       )}
       {pode("relatorio.contador") && (
-        <div className="mt-4">
+        <div className="mt-4 lg:mt-6">
           <RelatorioContador />
         </div>
       )}

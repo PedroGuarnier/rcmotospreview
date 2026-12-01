@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
+import { LINHA_CLICAVEL, TITULO_SECAO } from "@/components/gestao/visual";
 import { usePode } from "@/components/Sessao";
 import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, Selecao, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
@@ -26,7 +27,7 @@ function RegistrarAceite({ acordo, aoFechar, aoMudar }: { acordo: Acordo; aoFech
   return (
     <Modal titulo={`Aceite do acordo nº ${acordo.id}`} aoFechar={aoFechar}>
       <form
-        className="space-y-3"
+        className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
           acao.executar(async () => {
@@ -38,7 +39,7 @@ function RegistrarAceite({ acordo, aoFechar, aoMudar }: { acordo: Acordo; aoFech
           });
         }}
       >
-        <p className="rounded-xl bg-gelo p-3 text-sm">
+        <p className="rounded-bloco bg-gelo px-5 py-3.5 text-sm">
           {descreverPagamentos(acordo.pagamentos)} · total <b className="num">{moeda(acordo.total)}</b>
         </p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -64,7 +65,7 @@ function RegistrarAceite({ acordo, aoFechar, aoMudar }: { acordo: Acordo; aoFech
           value={obs}
           onChange={(e) => setObs(e.target.value)}
         />
-        <label className="flex items-start gap-2 text-sm">
+        <label className="flex items-start gap-2.5 py-1 text-sm">
           <input
             type="checkbox"
             required
@@ -80,7 +81,7 @@ function RegistrarAceite({ acordo, aoFechar, aoMudar }: { acordo: Acordo; aoFech
         <p className="text-xs text-suave">
           Ao registrar, as parcelas em atraso são canceladas no Asaas e as cobranças do acordo são criadas.
         </p>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Botao tom="neutro" onClick={aoFechar}>
             Voltar
           </Botao>
@@ -105,7 +106,7 @@ export function DecisaoDoDono({ acordo, aoMudar }: { acordo: Acordo; aoMudar: ()
       aoMudar();
     });
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-4 space-y-3">
       <Campo
         rotulo="Recado (opcional)"
         maxLength={500}
@@ -206,7 +207,9 @@ function AcordoDaVenda({ a, aoMudar }: { a: Acordo; aoMudar: () => void }) {
   const encerrado = ["quitado", "recusado", "contraproposta", "cancelado"].includes(a.status);
 
   return (
-    <li className={`rounded-2xl border p-4 ${encerrado ? "border-borda bg-gelo/50" : "border-azul/30 bg-white"}`}>
+    <li
+      className={`rounded-bloco border-[1.5px] p-4 sm:p-5 ${encerrado ? "border-transparent bg-gelo" : "border-azul/30 bg-white"}`}
+    >
       <Cabecalho a={a} />
       <div className="mt-2">
         <Detalhes a={a} />
@@ -252,8 +255,8 @@ function AcordoDaVenda({ a, aoMudar }: { a: Acordo; aoMudar: () => void }) {
 
       {!encerrado && (
         <details className="mt-2">
-          <summary className="cursor-pointer text-sm font-semibold text-azul">Pagamentos do acordo</summary>
-          <div className="mt-2 rounded-xl bg-gelo px-3 py-2">
+          <summary className="cursor-pointer py-1.5 text-sm font-medium text-azul">Pagamentos do acordo</summary>
+          <div className="mt-2 rounded-bloco bg-gelo px-4 py-2">
             <TabelaPagamentos pagamentos={a.pagamentos} />
           </div>
         </details>
@@ -301,8 +304,8 @@ function AcordoDaVenda({ a, aoMudar }: { a: Acordo; aoMudar: () => void }) {
 export function AcordosDaVenda({ acordos, aoMudar }: { acordos: Acordo[]; aoMudar: () => void }) {
   if (!acordos.length) return null;
   return (
-    <div id="acordos" className="mt-4 scroll-mt-20 border-t border-borda pt-4">
-      <h3 className="mb-3 font-bold">Acordos</h3>
+    <div id="acordos" className="divisor mt-5 scroll-mt-20 pt-5">
+      <h3 className="mb-3 text-lg font-semibold">Acordos</h3>
       <ul className="space-y-3">
         {acordos.map((a) => (
           <AcordoDaVenda key={a.id} a={a} aoMudar={aoMudar} />
@@ -323,21 +326,22 @@ export function PendentesDoDono() {
   );
   if (!ativo || error || !lista?.length) return null;
   return (
-    <Cartao className="border-amarelo p-5 ring-2 ring-amarelo/60 sm:p-6">
-      <h2 className="text-lg font-bold">
-        Acordos para você decidir <span className="num font-normal text-suave">· {lista.length}</span>
+    <Cartao className="pad-cartao border-2 border-amarelo">
+      <h2 className={TITULO_SECAO}>
+        Acordos para você decidir{" "}
+        <span className="num align-middle font-sans text-base normal-case tracking-normal text-suave">· {lista.length}</span>
       </h2>
-      <p className="mt-1 text-sm text-suave">Propostas da equipe fora da política de renegociação.</p>
-      <ul className="mt-4 space-y-3">
+      <p className="mt-2 text-sm text-suave">Propostas da equipe fora da política de renegociação.</p>
+      <ul className="mt-5 space-y-3">
         {lista.map((a) => (
-          <li key={a.id} className="rounded-2xl border border-borda p-4">
+          <li key={a.id} className="rounded-bloco bg-gelo p-4 sm:p-5">
             <Cabecalho a={a} comCliente />
             <div className="mt-2">
               <Detalhes a={a} />
             </div>
             <p className="mt-1 text-xs text-suave">
               Enviado por {a.criado_por ?? "sistema"} em {dataHora(a.criado_em)} ·{" "}
-              <Link href={`/estoque/${a.veiculo_id}#parcelas`} className="font-semibold text-azul hover:underline">
+              <Link href={`/estoque/${a.veiculo_id}#parcelas`} className="font-medium text-azul hover:underline">
                 Ver parcelas
               </Link>
             </p>
@@ -363,10 +367,10 @@ export function ListaAcordos() {
   const [aba, setAba] = useState<Aba>("ativos");
   const { data: lista, error } = useSWR<Acordo[]>(`/cobranca/acordos?situacao=${aba}`, buscar);
   return (
-    <Cartao>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-borda p-4 sm:p-5">
-        <h2 className="text-lg font-bold">Acordos</h2>
-        <div role="tablist" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1">
+    <Cartao className="pad-cartao">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+        <h2 className={TITULO_SECAO}>Acordos</h2>
+        <div role="tablist" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 py-0.5">
           {ABAS.map((a) => (
             <button
               key={a.valor}
@@ -374,8 +378,8 @@ export function ListaAcordos() {
               role="tab"
               aria-selected={aba === a.valor}
               onClick={() => setAba(a.valor)}
-              className={`min-h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold ${
-                aba === a.valor ? "bg-azul text-white" : "text-tinta hover:bg-gelo"
+              className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+                aba === a.valor ? "bg-amarelo text-tinta" : "text-tinta hover:bg-gelo"
               }`}
             >
               {a.rotulo}
@@ -384,26 +388,22 @@ export function ListaAcordos() {
         </div>
       </div>
       {error ? (
-        <div className="p-5">
-          <Aviso>{mensagemDe(error)}</Aviso>
-        </div>
+        <Aviso>{mensagemDe(error)}</Aviso>
       ) : !lista ? (
         <Carregando />
       ) : lista.length === 0 ? (
-        <div className="p-4 sm:p-5">
-          <Vazio>Nenhum acordo nesta situação.</Vazio>
-        </div>
+        <Vazio>Nenhum acordo nesta situação.</Vazio>
       ) : (
-        <ul className="divide-y divide-borda">
+        <ul className="lista-pontilhada divisor">
           {lista.map((a) => (
             <li key={a.id}>
               <Link
                 href={`/estoque/${a.veiculo_id}#acordos`}
-                className="grid gap-1 px-4 py-3.5 hover:bg-gelo/60 sm:grid-cols-[1fr_auto] sm:px-5"
+                className={`grid gap-1 py-3.5 sm:grid-cols-[1fr_auto] sm:gap-4 ${LINHA_CLICAVEL}`}
               >
                 <span className="min-w-0">
                   <span className="flex flex-wrap items-center gap-2">
-                    <b className="truncate">{a.cliente}</b>
+                    <span className="truncate font-semibold">{a.cliente}</span>
                     {a.ilustrativo && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
                     <Etiqueta cor={COR_ACORDO[a.status]}>{STATUS_ACORDO[a.status]}</Etiqueta>
                   </span>
@@ -415,7 +415,7 @@ export function ListaAcordos() {
                   )}
                 </span>
                 <span className="num text-sm sm:text-right">
-                  <b className="block text-base">{moeda(a.total)}</b>
+                  <b className="block text-base font-semibold">{moeda(a.total)}</b>
                   {["ativo", "quebrado", "quitado"].includes(a.status)
                     ? `${a.pagos}/${a.pagamentos.length} pagos`
                     : a.encerrado_em

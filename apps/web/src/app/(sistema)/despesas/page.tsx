@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { FormDespesa, FormRecorrente } from "@/components/gestao/FormDespesa";
+import { LINHA_CLICAVEL, Numero, TITULO_SECAO } from "@/components/gestao/visual";
 import { Exigir, usePode } from "@/components/Sessao";
 import {
   Aviso,
@@ -23,16 +24,6 @@ import { FORMA_DESPESA } from "@/lib/gestao";
 import { data, hojeIso, mesAtual, mesCurto, mesLongo, mesVizinho, moeda } from "@/lib/formato";
 import type { CategoriaDespesa, Despesa, DespesaRecorrente, Despesas } from "@/lib/tipos";
 
-function Numero({ rotulo, valor, detalhe, destaque }: { rotulo: string; valor: string; detalhe?: string; destaque?: boolean }) {
-  return (
-    <div className={`rounded-2xl border p-4 sm:p-5 ${destaque ? "border-tinta bg-tinta text-white" : "border-borda bg-white"}`}>
-      <p className={`text-xs font-bold uppercase tracking-wider ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
-      <p className="num mt-2 text-xl font-bold sm:text-[26px]">{moeda(valor)}</p>
-      {detalhe && <p className={`mt-1 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>}
-    </div>
-  );
-}
-
 /** "vence 05/12/2026", "paga em 03/12/2026"… */
 function quando(d: Despesa): string {
   if (d.paga) return `paga em ${data(d.data_pagamento)}`;
@@ -52,10 +43,10 @@ function Linha({
   ocupado: boolean;
 }) {
   return (
-    <li className="flex items-center gap-3 px-4 py-3 sm:px-5">
-      <button type="button" onClick={aoAbrir} className="min-w-0 flex-1 text-left hover:text-azul">
+    <li className="flex items-center gap-3 py-1.5">
+      <button type="button" onClick={aoAbrir} className={`min-w-0 flex-1 py-2.5 text-left ${LINHA_CLICAVEL}`}>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <b className="min-w-0 truncate">{d.descricao}</b>
+          <span className="min-w-0 truncate font-semibold">{d.descricao}</span>
           {!d.paga && <Etiqueta cor={d.vencida ? "vermelho" : "amarelo"}>{d.vencida ? "Vencida" : "A pagar"}</Etiqueta>}
           {d.recorrente_id && <Etiqueta cor="cinza">Recorrente</Etiqueta>}
           {d.comprovante && <Etiqueta cor="azul">Comprovante</Etiqueta>}
@@ -81,8 +72,8 @@ function Linha({
 function PorCategoria({ r }: { r: Despesas }) {
   const maior = Math.max(...r.por_categoria.map((t) => Number(t.total)), 1);
   return (
-    <Cartao className="p-5">
-      <h2 className="mb-3 text-lg font-bold">Por categoria</h2>
+    <Cartao className="pad-cartao">
+      <h2 className={`mb-4 ${TITULO_SECAO}`}>Por categoria</h2>
       {r.por_categoria.length === 0 ? (
         <p className="text-sm text-suave">Nada lançado em {mesLongo(r.mes)}.</p>
       ) : (
@@ -103,20 +94,20 @@ function PorCategoria({ r }: { r: Despesas }) {
         </ul>
       )}
 
-      <h3 className="mb-2 mt-6 text-xs font-bold uppercase tracking-wider text-suave">Total por mês</h3>
+      <h3 className="sobre divisor mb-3 mt-6 pt-5 text-suave">Total por mês</h3>
       <ul className="num space-y-1.5 text-sm">
         {(() => {
           const topo = Math.max(...r.por_mes.map((m) => Number(m.total)), 1);
           return r.por_mes.map((m) => (
             <li key={m.mes} className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-2">
-              <span className={m.mes === r.mes ? "font-bold" : "text-suave"}>{mesCurto(m.mes)}</span>
+              <span className={m.mes === r.mes ? "font-semibold" : "text-suave"}>{mesCurto(m.mes)}</span>
               <span className="h-2 overflow-hidden rounded-full bg-gelo">
                 <i
                   className={`block h-full rounded-full ${m.mes === r.mes ? "bg-azul" : "bg-azul/40"}`}
                   style={{ width: `${(Number(m.total) / topo) * 100}%` }}
                 />
               </span>
-              <span className={m.mes === r.mes ? "font-bold" : ""}>{moeda(m.total)}</span>
+              <span className={m.mes === r.mes ? "font-semibold" : ""}>{moeda(m.total)}</span>
             </li>
           ));
         })()}
@@ -137,11 +128,11 @@ function Recorrentes({
   const { data: lista, error, mutate } = useSWR<DespesaRecorrente[]>("/despesas/recorrentes", buscar);
   const [aberta, setAberta] = useState<DespesaRecorrente | "nova" | null>(null);
   return (
-    <Cartao className="mt-4">
-      <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3">
+    <Cartao className="pad-cartao mt-4 lg:mt-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4">
         <div>
-          <h2 className="text-lg font-bold">Despesas recorrentes</h2>
-          <p className="text-xs text-suave">Lançadas sozinhas todo mês, como “a pagar” (aluguel, salários, internet…).</p>
+          <h2 className={TITULO_SECAO}>Despesas recorrentes</h2>
+          <p className="mt-1 text-xs text-suave">Lançadas sozinhas todo mês, como “a pagar” (aluguel, salários, internet…).</p>
         </div>
         {editar && (
           <Botao tom="neutro" pequeno onClick={() => setAberta("nova")}>
@@ -149,26 +140,22 @@ function Recorrentes({
           </Botao>
         )}
       </div>
-      {error && (
-        <div className="px-5 pb-5">
-          <Aviso>{mensagemDe(error)}</Aviso>
-        </div>
-      )}
+      {error && <Aviso>{mensagemDe(error)}</Aviso>}
       {!lista && !error && <Carregando />}
-      {lista && lista.length === 0 && <p className="px-5 pb-5 text-sm text-suave">Nenhuma despesa recorrente.</p>}
+      {lista && lista.length === 0 && <p className="divisor pt-4 text-sm text-suave">Nenhuma despesa recorrente.</p>}
       {lista && lista.length > 0 && (
-        <ul className="divide-y divide-borda border-t border-borda">
+        <ul className="lista-pontilhada divisor">
           {lista.map((r) => (
-            <li key={r.id}>
+            <li key={r.id} className="py-1.5">
               <button
                 type="button"
                 disabled={!editar}
                 onClick={() => setAberta(r)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left enabled:hover:bg-gelo/60 sm:px-5"
+                className="-mx-3 flex w-[calc(100%+1.5rem)] items-center gap-3 rounded-bloco px-3 py-2.5 text-left transition-colors enabled:hover:bg-gelo"
               >
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <b className="min-w-0 truncate">{r.descricao}</b>
+                    <span className="min-w-0 truncate font-semibold">{r.descricao}</span>
                     {!r.ativa && <Etiqueta cor="cinza">Pausada</Etiqueta>}
                     {r.ativa && !r.proxima && <Etiqueta cor="cinza">Encerrada</Etiqueta>}
                   </span>
@@ -214,18 +201,18 @@ function Categorias({ categorias, aoMudar }: { categorias: CategoriaDespesa[]; a
   }
 
   return (
-    <Cartao className="mt-4 p-5">
+    <Cartao className="pad-cartao mt-4 lg:mt-6">
       <details>
         <summary className="cursor-pointer">
-          <h2 className="inline text-lg font-bold">Categorias</h2>
+          <h2 className={`inline ${TITULO_SECAO}`}>Categorias</h2>
           <span className="text-sm text-suave"> · {categorias.filter((c) => c.ativa).length} ativas</span>
         </summary>
-        <p className="mb-3 mt-1 text-xs text-suave">
+        <p className="mb-3 mt-2 text-xs text-suave">
           Categoria com despesa lançada não pode ser excluída: desative para tirar da lista de lançamento.
         </p>
-        <ul className="divide-y divide-borda">
+        <ul className="lista-pontilhada">
           {categorias.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5">
+            <li key={c.id} className="flex flex-wrap items-center gap-2 py-3">
               <span className="min-w-0 flex-1 basis-40">
                 <span className={`font-medium ${c.ativa ? "" : "text-suave"}`}>{c.nome}</span>
                 {!c.ativa && (
@@ -274,7 +261,7 @@ function Categorias({ categorias, aoMudar }: { categorias: CategoriaDespesa[]; a
           ))}
         </ul>
         <form
-          className="mt-3 flex flex-wrap items-end gap-2"
+          className="divisor mt-2 flex flex-wrap items-end gap-2 pt-4"
           onSubmit={(e) => {
             e.preventDefault();
             fazer(async () => {
@@ -359,12 +346,12 @@ function Conteudo() {
       >
         Despesas
       </Titulo>
-      <p className="-mt-3 mb-5 text-sm text-suave">
+      <p className="-mt-4 mb-6 max-w-2xl text-sm text-suave lg:-mt-6 lg:mb-8">
         Aluguel, salários, contas e o que mais a loja paga. Não entram aqui os custos de cada veículo nem os
         aportes do dono.
       </p>
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 lg:mb-6">
         <SeletorMes
           rotulo={mesLongo(mes)}
           aoAnterior={() => setMes(mesVizinho(mes, -1))}
@@ -387,32 +374,31 @@ function Conteudo() {
       {!r && !error && <Carregando />}
       {r && (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <div className="col-span-2 lg:col-span-1">
-              <Numero
-                destaque
-                rotulo={categoria ? "Total da categoria" : "Total do mês"}
-                valor={r.total}
-                detalhe={`${r.itens.length} ${r.itens.length === 1 ? "despesa" : "despesas"} · competência ${mesCurto(r.mes)}`}
-              />
-            </div>
-            <Numero rotulo="Pago" valor={r.pago} />
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            <Numero
+              destaque
+              largo
+              rotulo={categoria ? "Total da categoria" : "Total do mês"}
+              valor={moeda(r.total)}
+              detalhe={`${r.itens.length} ${r.itens.length === 1 ? "despesa" : "despesas"} · competência ${mesCurto(r.mes)}`}
+            />
+            <Numero rotulo="Pago" valor={moeda(r.pago)} />
             <Numero
               rotulo="A pagar"
-              valor={r.a_pagar}
+              valor={moeda(r.a_pagar)}
               detalhe={Number(r.vencido) > 0 ? `${moeda(r.vencido)} vencido` : undefined}
             />
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+          <div className="mt-4 grid gap-4 lg:mt-6 lg:grid-cols-3 lg:gap-6">
             <div className="min-w-0 lg:col-span-2">
               {r.itens.length === 0 ? (
                 <Vazio>
                   Nenhuma despesa {categoria ? "desta categoria " : ""}em {mesLongo(r.mes)}.
                 </Vazio>
               ) : (
-                <Cartao>
-                  <ul className="divide-y divide-borda">
+                <Cartao className="pad-cartao py-3 lg:py-5">
+                  <ul className="lista-pontilhada">
                     {r.itens.map((d) => (
                       <Linha
                         key={d.id}
