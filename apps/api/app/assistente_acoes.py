@@ -190,6 +190,7 @@ def ler_venda(leitor: _Leitor, limpo: str, *, sim: bool, nao: bool) -> Interpret
     dados = r.venda_dados
     aguardando = leitor.aguardando
 
+    _ler_troca(leitor, dados)  # antes de tudo: a placa e o modelo da troca não são da venda
     _ler_pessoas(leitor, dados)
     _ler_contatos(leitor, dados)
     _ler_forma(leitor, dados)
@@ -236,6 +237,85 @@ def ler_venda(leitor: _Leitor, limpo: str, *, sim: bool, nao: bool) -> Interpret
     return r
 
 
+# ---------- Venda nova: veículo recebido na troca
+# "pegou uma Biz 125 2019 placa ABC1D23 na troca avaliada em 8 mil",
+# "na troca, uma Biz 2019 avaliada em 8.000"
+
+_TROCA_VALOR = (
+    r"[\s,;]*(?:e\s+)?(?:avaliad[oa]s?|avaliacao|no valor|pelo valor|valendo|que vale|por)"
+    r"\s*(?:em|de|por|:)?\s*(?P<valor>(?:r\$\s*)?\d[\d.,]*(?:\s*(?:mil|k)\b)?)"
+)
+_TROCA_PEGOU = re.compile(
+    r"\b(?:pegou|peguei|pegamos|pegaram|recebeu|recebi|recebemos|aceitou|aceitei|aceitamos|"
+    r"deu|dando|entrou|entrando|ficamos com|ficou com)\s+"
+    r"(?P<veiculo>(?:(?!\btroca\b)[^§]){3,120}?)\s+(?:na|como|de|em|pela|por)\s+troca\b"
+    rf"(?:{_TROCA_VALOR})?"
+)
+_TROCA_NA = re.compile(
+    r"\b(?:na|de|com|e)\s+troca\b\s*[,:]?\s*(?:de|com|foi)?\s*"
+    r"(?P<veiculo>(?:(?!\btroca\b)[^§]){3,120}?)" + _TROCA_VALOR
+)
+
+
+def _valor_da_troca(texto: str) -> Any:
+    from app.assistente import _ler_numero
+
+    texto = texto.replace("r$", "").strip()
+    m = re.fullmatch(r"(\d[\d.,]*)\s*(mil|k)?", texto)
+    if not m:
+        return None
+    numero = _ler_numero(m[1], multiplicado=bool(m[2]))
+    if numero is None:
+        return None
+    if m[2]:
+        numero *= 1000
+    return numero.quantize(CENTAVO)
+
+
+def _ler_troca(leitor: _Leitor, dados: dict[str, Any]) -> None:
+    """Veículo da troca: lê o veículo com o leitor do cadastro, a avaliação, e tira o trecho
+    da frase (a placa e o modelo da troca não podem ser confundidos com o veículo vendido)."""
+    from app.assistente import _Leitor as Leitor
+
+    r = leitor.r
+    texto = leitor.texto()
+    m = _TROCA_PEGOU.search(texto) or _TROCA_NA.search(texto)
+    if m is None:
+        if re.search(r"\btroca\b", texto) and not re.search(r"\bsem troca\b", texto):
+            r.erros.append(
+                "Entendi que teve troca, mas não o veículo e a avaliação. Escreva, por exemplo: "
+                "“pegou uma Biz 125 2019 placa ABC1D23 na troca avaliada em 8 mil”."
+            )
+            for t in re.finditer(r"\btroca\b", texto):
+                leitor.apagar(t.start(), t.end())
+        return
+    trecho = leitor.original[m.start("veiculo") : m.end("veiculo")]
+    lido = Leitor(trecho, None, leitor.ano_atual, "cadastro", leitor.dia).ler()
+    campos = lido.campos
+    valor = _valor_da_troca(m["valor"]) if m.groupdict().get("valor") else None
+    leitor.apagar(m.start(), m.end())
+    if not (campos.get("tipo") and campos.get("marca") and campos.get("modelo")):
+        r.erros.append(
+            f"Não entendi o veículo da troca (“{trecho.strip()}”): diga marca e modelo, por "
+            "exemplo “pegou uma Biz 125 2019 na troca avaliada em 8 mil”."
+        )
+        return
+    if not valor:
+        r.erros.append(
+            "Faltou a avaliação do veículo da troca. Escreva, por exemplo: “pegou uma Biz 125 "
+            "2019 na troca avaliada em 8 mil”."
+        )
+        return
+    troca = {
+        c: campos[c]
+        for c in ("tipo", "marca", "modelo", "ano_fabricacao", "ano_modelo", "cor", "km", "placa")
+        if campos.get(c) is not None
+    }
+    troca["valor"] = valor
+    dados["troca"] = troca
+    r.avisos.extend(f"Troca: {a}" for a in lido.avisos)
+
+
 def _ler_pessoas(leitor: _Leitor, dados: dict[str, Any]) -> None:
     for m in _EU_VENDI.finditer(leitor.texto()):
         dados["vendedor_eu"] = True
@@ -273,6 +353,11 @@ def _ler_contatos(leitor: _Leitor, dados: dict[str, Any]) -> None:
             if m:
                 achado = m[0]
                 break
+    if achado is None and leitor.aguardando == "cpf_cnpj":
+        # resposta à pergunta do CPF: só os números também valem ("52998224725")
+        m = re.search(r"(?<![\w.])\d[\d.\-/ ]{9,18}\d(?![\w])", leitor.texto())
+        if m and len(re.sub(r"\D", "", m[0])) in (11, 14):
+            achado = m[0]
     if m and achado:
         try:
             dados["cpf_cnpj"] = validacao.normalizar_cpf_cnpj(achado)

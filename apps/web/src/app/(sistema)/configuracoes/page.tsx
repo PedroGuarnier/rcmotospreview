@@ -6,6 +6,7 @@ import { Exigir } from "@/components/Sessao";
 import { ConfigEncargos } from "@/components/cobranca/ConfigEncargos";
 import { ConfigRegua } from "@/components/cobranca/ConfigRegua";
 import { ConfigLinha } from "@/components/linha/ConfigLinha";
+import { ConfigVenda } from "@/components/venda/ConfigVenda";
 import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
@@ -21,6 +22,10 @@ function Conteudo() {
   return (
     <>
       <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />
+      {/* Venda nova: crediário, garantia e modelos do contrato, recibo e termo de garantia */}
+      <div className="mt-4 max-w-3xl">
+        <ConfigVenda />
+      </div>
       <div className="mt-4 max-w-3xl">
         <ConfigEncargos />
       </div>

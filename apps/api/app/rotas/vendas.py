@@ -5,9 +5,17 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app import cobranca, schemas, servicos
+from app import cobranca, schemas, servicos, venda_pagamentos
 from app.db import obter_db
-from app.models import Cobranca, FormaPagamento, SituacaoParcela, StatusVenda, Usuario, Venda
+from app.models import (
+    Cobranca,
+    FormaPagamento,
+    SituacaoParcela,
+    StatusVenda,
+    Usuario,
+    Venda,
+    VendaPagamento,
+)
 from app.permissoes import P, exigir, pode, usuario_atual
 from app.tempo import hoje
 
@@ -19,7 +27,34 @@ _CARGA = (
     selectinload(Venda.vendedor),
     selectinload(Venda.comissao),
     selectinload(Venda.cobranca).selectinload(Cobranca.parcelas),
+    selectinload(Venda.pagamentos),
 )
+
+
+def serializar_pagamento(parte: VendaPagamento) -> schemas.PagamentoOut:
+    troca = None
+    if parte.troca:
+        troca = schemas.TrocaOut(
+            **parte.troca, descricao=venda_pagamentos.descrever_troca(parte.troca)
+        )
+    return schemas.PagamentoOut(
+        id=parte.id,
+        tipo=parte.tipo,
+        valor=parte.valor,
+        meio=parte.meio,
+        recebido_em=parte.recebido_em,
+        troca=troca,
+        veiculo_troca_id=parte.veiculo_troca_id,
+        banco=parte.banco,
+        contrato=parte.contrato,
+        numero_parcelas=parte.numero_parcelas,
+        valor_parcela=parte.valor_parcela,
+        primeiro_vencimento=parte.primeiro_vencimento,
+        taxa_mes=parte.taxa_mes,
+        total_parcelado=parte.total_parcelado,
+        observacao=parte.observacao,
+        descricao=venda_pagamentos.descrever(parte),
+    )
 
 
 def intervalo_do_mes(mes: str) -> tuple[date, date]:
@@ -55,6 +90,8 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
         "id": venda.id,
         "data_venda": venda.data_venda,
         "valor": venda.valor,
+        "preco_anunciado": venda.preco_anunciado,
+        "pagamentos": [serializar_pagamento(p) for p in venda.pagamentos],
         "forma": venda.forma,
         "status": venda.status,
         "veiculo": schemas.VeiculoRef(
@@ -136,12 +173,26 @@ def registrar(
         db.rollback()
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Não foi possível registrar: veículo já vendido ou CPF/CNPJ já cadastrado.",
+            "Não foi possível registrar: veículo já vendido, CPF/CNPJ já cadastrado ou placa "
+            "da troca já cadastrada.",
         ) from exc
     # Venda gravada; agora o carnê no Asaas (falha fica registrada, a venda não se perde).
     if venda.forma == FormaPagamento.parcelado_loja:
         cobranca.criar_carne(db, venda.id, usuario=usuario)
     return serializar(_obter(db, venda.id, usuario), usuario)
+
+
+@router.post("/previa", response_model=schemas.VendaPrevia)
+def previa(
+    dados: schemas.VendaCriar,
+    usuario: Usuario = Depends(exigir(P.vendas_registrar)),
+    db: Session = Depends(obter_db),
+):
+    """Venda nova: o resumo antes de confirmar, com as mesmas regras da baixa. Não grava."""
+    try:
+        return servicos.previa_venda(db, dados, usuario)
+    finally:
+        db.rollback()
 
 
 @router.get("/{venda_id}", response_model=schemas.VendaOut)
@@ -159,7 +210,10 @@ def cancelar(
     db: Session = Depends(obter_db),
 ):
     venda = _obter(db, venda_id, usuario)
-    servicos.cancelar_venda(db, venda, dados.motivo, usuario)
+    removidos = servicos.cancelar_venda(db, venda, dados.motivo, usuario)
     db.commit()
-    aviso = cobranca.cancelar_no_asaas(db, venda.id)
+    avisos = [cobranca.cancelar_no_asaas(db, venda.id)]
+    if removidos:
+        avisos.append("Saiu do estoque o veículo recebido na troca: " + "; ".join(removidos) + ".")
+    aviso = " ".join(a for a in avisos if a) or None
     return serializar(_obter(db, venda.id, usuario), usuario, aviso)

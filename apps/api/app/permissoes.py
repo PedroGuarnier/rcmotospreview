@@ -42,6 +42,10 @@ class P(enum.StrEnum):
     cobranca_negociar = "cobranca.negociar"
     # Aprovar, contrapropor ou recusar acordo fora da alçada (só o dono)
     cobranca_aprovar_acordo = "cobranca.aprovar_acordo"
+    # ---------- Venda nova
+    # Receber veículo na troca: ele entra no estoque com valor de compra = avaliação
+    # (estoque + custos). Dono e gerente; o vendedor pede a um deles.
+    vendas_troca = "vendas.troca"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -63,6 +67,8 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.cobranca_gerir,
             P.linha_pos_venda,
             P.cobranca_negociar,
+            # Venda nova
+            P.vendas_troca,
         }
     ),
     Perfil.financeiro: frozenset(

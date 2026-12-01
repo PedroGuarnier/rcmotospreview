@@ -124,7 +124,8 @@ def test_audit_log_registra_quem_quando_o_que(dono, gerente, vendedor, db):
 
     # Histórico do veículo junta veículo, custos e venda
     do_veiculo = gerente.get(f"/veiculos/{v['id']}/historico").json()
-    assert {e["entidade"] for e in do_veiculo} == {"veiculo", "custo", "venda"}
+    # venda nova: as partes do pagamento também entram no histórico do veículo
+    assert {e["entidade"] for e in do_veiculo} == {"veiculo", "custo", "venda", "pagamento_venda"}
 
     # Filtros e permissão
     assert all(e["entidade"] == "venda" for e in dono.get("/historico?entidade=venda").json())

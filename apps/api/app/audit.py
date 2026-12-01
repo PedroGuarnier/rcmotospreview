@@ -23,6 +23,7 @@ from app.models import (
     Comissao,
     Configuracao,
     ConfiguracaoLinha,
+    ConfiguracaoVenda,
     CustoVeiculo,
     DebitoVeiculo,
     EtapaRegua,
@@ -34,6 +35,7 @@ from app.models import (
     Usuario,
     Veiculo,
     Venda,
+    VendaPagamento,
 )
 
 # Só estas tabelas entram no histórico. `ContagemSite` (visitas e cliques do site) fica de fora
@@ -61,6 +63,9 @@ ENTIDADES: dict[type, str] = {
     EtapaTransferencia: "etapa_transferencia",
     ConfiguracaoLinha: "configuracao_linha",
     Acordo: "acordo",
+    # Venda nova
+    VendaPagamento: "pagamento_venda",
+    ConfiguracaoVenda: "configuracao_venda",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -118,6 +123,11 @@ def _rotulo(obj: Any) -> str:
         return "da linha do veículo"
     if isinstance(obj, Acordo):
         return f"acordo nº {obj.id} da venda nº {obj.venda_id}"
+    # Venda nova
+    if isinstance(obj, VendaPagamento):
+        return f"{obj.tipo.value.replace('_', ' ')} da venda nº {obj.venda_id}"
+    if isinstance(obj, ConfiguracaoVenda):
+        return "da venda (crediário, garantia e documentos)"
     return f"nº {obj.id}"
 
 

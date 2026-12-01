@@ -595,7 +595,8 @@ def linha_ilustrativa(db, dono: Usuario, dia, veiculos: list[Veiculo]) -> None:
     # Pós-venda das outras vendas: transferidas as antigas; a de 38 dias está vencida.
     for venda in db.scalars(select(Venda).where(Venda.id != quitada.id)).all():
         idade = (dia - venda.data_venda).days
-        pos = PosVenda(venda=venda, gravame_situacao=SituacaoGravame.sem_gravame)
+        # Venda nova: o financiamento já criou o pós-venda (banco no gravame); reaproveita.
+        pos = linha.obter_pos_venda(db, venda)
         if idade >= 40:
             pos.transferido_em = venda.data_venda + timedelta(days=18)
         if idade >= 5:

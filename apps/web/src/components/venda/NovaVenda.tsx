@@ -1,0 +1,672 @@
+"use client";
+
+/**
+ * Venda nova em três etapas: Comprador → Pagamento → Resumo.
+ *
+ * Caminho rápido (contrato, "baixa em dois toques"): "Vender" abre já preenchido (à vista, preço
+ * anunciado, vendedor = quem está logado); escolhido o comprador, "Confirmar à vista" grava.
+ * O resto (entradas, troca, financiamento, parcelado) fica na etapa Pagamento, com o "falta /
+ * sobra" até as partes fecharem o valor. A API confere tudo de novo e o resumo vem dela
+ * (`/vendas/previa`), com as mesmas regras da gravação.
+ */
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import useSWR from "swr";
+import { useEu, usePode } from "@/components/Sessao";
+import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Etiqueta, Selecao, Titulo, useAcao } from "@/components/ui";
+import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
+import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, telefone } from "@/lib/formato";
+import type { Cliente, ConfigVenda, PessoaRef, TipoPagamento, VeiculoDetalhe, Venda } from "@/lib/tipos";
+import { TIPO_PAGAMENTO, centavos, documentoValido, paraCampo } from "@/lib/venda";
+import { DadosDoCliente, EscolherComprador, erroDocumento } from "./Comprador";
+import { DocumentosDaVenda, PartesDaVenda } from "./Documentos";
+import { EditorParte, Saldo } from "./Pagamento";
+import { CLIENTE_VAZIO, type DadosCliente, type Parte, corpoDaVenda, novaParte, parcelaDe, somaPartes } from "./estado";
+
+type Etapa = "comprador" | "pagamento" | "resumo";
+
+interface Previa {
+  comprador: string;
+  veiculo: string;
+  vendedor: string;
+  data_venda: string;
+  valor: string;
+  preco_anunciado: string | null;
+  pagamentos: {
+    tipo: TipoPagamento;
+    valor: string;
+    descricao: string;
+    numero_parcelas: number | null;
+    valor_parcela: string | null;
+    total_parcelado: string | null;
+    primeiro_vencimento: string | null;
+    taxa_mes: string | null;
+  }[];
+  lucro: string | null;
+  imposto: string | null;
+  lucro_liquido: string | null;
+  comissao: string | null;
+  acontece: string[];
+  avisos: string[];
+}
+
+const ETAPAS: { chave: Etapa; rotulo: string }[] = [
+  { chave: "comprador", rotulo: "Comprador" },
+  { chave: "pagamento", rotulo: "Pagamento" },
+  { chave: "resumo", rotulo: "Resumo" },
+];
+
+function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
+  const indice = ETAPAS.findIndex((e) => e.chave === atual);
+  return (
+    <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Etapas da venda">
+      {ETAPAS.map((e, i) => (
+        <li key={e.chave}>
+          <button
+            type="button"
+            disabled={i > indice}
+            onClick={() => aoIr(e.chave)}
+            aria-current={i === indice ? "step" : undefined}
+            className={`flex w-full items-center justify-center gap-2 rounded-full border px-2 py-2 text-sm font-semibold transition-colors disabled:cursor-default sm:justify-start sm:px-3 ${
+              i === indice
+                ? "border-azul bg-azul text-white"
+                : i < indice
+                  ? "border-azul/30 bg-white text-azul hover:border-azul"
+                  : "border-borda bg-white text-suave"
+            }`}
+          >
+            <span
+              className={`hidden size-6 shrink-0 place-items-center rounded-full text-xs sm:grid ${
+                i === indice ? "bg-amarelo text-tinta" : "bg-gelo"
+              }`}
+            >
+              {i < indice ? "✓" : i + 1}
+            </span>
+            <span className="truncate">{e.rotulo}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
+  return (
+    <Cartao className="mb-4 flex items-center gap-3 p-3 sm:p-4">
+      {v.foto_capa ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={v.foto_capa} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+      ) : (
+        <div className="grid size-16 shrink-0 place-items-center rounded-xl bg-gelo text-xs text-suave">sem foto</div>
+      )}
+      <div className="min-w-0">
+        <p className="truncate font-bold">
+          {v.marca} {v.modelo} {v.ano_modelo ?? ""}
+        </p>
+        <p className="truncate text-sm text-suave">
+          {placa(v.placa)}
+          {v.cor ? ` · ${v.cor}` : ""}
+        </p>
+        <p className="num text-sm font-semibold text-azul">
+          {v.preco_venda ? `Anunciado por ${moeda(v.preco_venda)}` : "Sem preço anunciado"}
+        </p>
+      </div>
+    </Cartao>
+  );
+}
+
+/** Rodapé com os botões da etapa: fica preso no fim da tela, acima da barra do celular. */
+function Rodape({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-5 lg:bottom-4">
+      <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-borda bg-white/95 p-2.5 shadow-lg backdrop-blur sm:p-3 [&>button]:flex-1 sm:[&>button]:flex-none">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Linha({ rotulo, children, forte }: { rotulo: string; children: React.ReactNode; forte?: boolean }) {
+  return (
+    <div className={`flex justify-between gap-4 py-1.5 ${forte ? "font-bold" : ""}`}>
+      <dt className={forte ? "" : "text-suave"}>{rotulo}</dt>
+      <dd className="num text-right">{children}</dd>
+    </div>
+  );
+}
+
+function Conteudo({ veiculoId }: { veiculoId: number }) {
+  const { data: v, error } = useSWR<VeiculoDetalhe>(`/veiculos/${veiculoId}`, buscar, {
+    revalidateOnFocus: false,
+  });
+  const [registrada, setRegistrada] = useState<Venda | null>(null);
+  if (registrada) return <VendaRegistrada venda={registrada} />;
+  if (error) {
+    return <Aviso>{error instanceof ErroApi && error.status === 404 ? "Veículo não encontrado." : mensagemDe(error)}</Aviso>;
+  }
+  if (!v) return <Carregando />;
+  if (v.situacao !== "a_venda" || v.venda) {
+    return (
+      <Aviso>
+        {v.venda
+          ? "Este veículo já foi vendido."
+          : "Este veículo não está à venda. Mude a etapa para “à venda” na página dele antes de registrar a venda."}{" "}
+        <Link href={`/estoque/${v.id}`} className="underline">
+          Voltar ao veículo
+        </Link>
+      </Aviso>
+    );
+  }
+  return <Formulario v={v} aoRegistrar={setRegistrada} />;
+}
+
+function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda: Venda) => void }) {
+  const eu = useEu();
+  const pode = usePode();
+  const router = useRouter();
+  const veiculoId = v.id;
+  const { data: config } = useSWR<ConfigVenda>("/configuracoes/venda", buscar);
+  const escolheVendedor = pode("vendas.ver_todas");
+  const { data: vendedores } = useSWR<PessoaRef[]>(escolheVendedor ? "/usuarios/vendedores" : null, buscar);
+
+  const [etapa, setEtapa] = useState<Etapa>("comprador");
+  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [novo, setNovo] = useState(false);
+  const [dados, setDados] = useState<DadosCliente>(CLIENTE_VAZIO);
+  // Caminho rápido: à vista pelo preço anunciado
+  const [valor, setValor] = useState(() =>
+    v.preco_venda ? paraCampo(Math.round(Number(v.preco_venda) * 100)) : "",
+  );
+  const [partes, setPartes] = useState<Parte[]>(() => [novaParte("entrada", valor)]);
+  const [vendedorId, setVendedorId] = useState(String(eu.id));
+  const [dataVenda, setDataVenda] = useState(hojeIso());
+  const [observacoes, setObservacoes] = useState("");
+  const [previa, setPrevia] = useState<Previa | null>(null);
+  const [pedirCpf, setPedirCpf] = useState(false);
+  const acao = useAcao();
+
+  const taxaMes = Number(config?.crediario_taxa_mes ?? 0);
+  const valorCentavos = centavos(valor) ?? 0;
+  const diferenca = valorCentavos - somaPartes(partes);
+  const temParcelado = partes.some((p) => p.tipo === "parcelado_loja");
+  const temFinanciamento = partes.some((p) => p.tipo === "financiamento");
+  const cpfAtual = cliente?.cpf_cnpj || dados.cpf_cnpj;
+  // Parcelado sem CPF: o campo aparece no próprio parcelado (e continua lá até sair da etapa)
+  const faltaCpf = temParcelado && !cliente?.cpf_cnpj && !documentoValido(dados.cpf_cnpj);
+  const precisaCpf = temParcelado && (pedirCpf || faltaCpf);
+  const anunciado = v.preco_venda ? Math.round(Number(v.preco_venda) * 100) : null;
+  const rapido =
+    partes.length === 1 && partes[0].tipo === "entrada" && centavos(partes[0].valor) === valorCentavos && valorCentavos > 0;
+
+  const compradorPronto = cliente !== null || (novo && dados.nome.trim().length > 1);
+  const docInvalido = erroDocumento(dados.cpf_cnpj);
+
+  const corpo = useMemo(
+    () =>
+      corpoDaVenda({
+        veiculoId,
+        cliente,
+        dados,
+        valor,
+        partes,
+        vendedorId: Number(vendedorId),
+        dataVenda,
+        observacoes,
+      }),
+    [veiculoId, cliente, dados, valor, partes, vendedorId, dataVenda, observacoes],
+  );
+
+
+  const mudarDados = (campo: keyof DadosCliente, valorCampo: string) => setDados((d) => ({ ...d, [campo]: valorCampo }));
+  const mudarParte = (chave: number, mudanca: Partial<Parte>) =>
+    setPartes((ps) => ps.map((p) => (p.chave === chave ? { ...p, ...mudanca } : p)));
+
+  function adicionar(tipo: TipoPagamento) {
+    const falta = Math.max(diferenca, 0);
+    setPartes((ps) => [...ps, novaParte(tipo, falta > 0 ? paraCampo(falta) : "")]);
+  }
+
+  function ajustarUltima() {
+    setPartes((ps) => {
+      if (!ps.length) return ps;
+      const ultima = ps[ps.length - 1];
+      const novoValor = (centavos(ultima.valor) ?? 0) + diferenca;
+      if (novoValor <= 0) return ps;
+      return [...ps.slice(0, -1), { ...ultima, valor: paraCampo(novoValor), valorParcela: "" }];
+    });
+  }
+
+  function escolherNovo(texto: string) {
+    const digitos = texto.replace(/\D/g, "");
+    const comDigitos = /^[\d\s().\-/]+$/.test(texto) && digitos.length > 0;
+    setNovo(true);
+    setCliente(null);
+    setDados({
+      ...CLIENTE_VAZIO,
+      nome: comDigitos ? "" : texto,
+      cpf_cnpj: comDigitos && documentoValido(digitos) ? texto : "",
+      telefone: comDigitos && !documentoValido(digitos) ? texto : "",
+    });
+  }
+
+  // Valor fechado mudou: no caminho rápido a única parte acompanha
+  function mudarValor(novoValor: string) {
+    setValor(novoValor);
+    if (rapido) setPartes((ps) => [{ ...ps[0], valor: novoValor }]);
+  }
+
+  function confirmar() {
+    acao.executar(async () => {
+      const venda = await api<Venda>("/vendas", { corpo });
+      aoRegistrar(venda);
+      window.scrollTo({ top: 0 });
+    });
+  }
+
+  function irParaResumo() {
+    setPrevia(null);
+    acao.executar(async () => {
+      setPrevia(await api<Previa>("/vendas/previa", { corpo }));
+      setEtapa("resumo");
+      window.scrollTo({ top: 0 });
+    });
+  }
+
+  function irPara(e: Etapa) {
+    acao.limparErro();
+    if (e === "pagamento") setPedirCpf(!cliente?.cpf_cnpj && !documentoValido(dados.cpf_cnpj));
+    setEtapa(e);
+    window.scrollTo({ top: 0 });
+  }
+
+  const desconto = anunciado !== null && valorCentavos > 0 ? valorCentavos - anunciado : 0;
+  const tiposDisponiveis: TipoPagamento[] = ["entrada", "troca", "financiamento", "parcelado_loja"].filter(
+    (t) =>
+      (t !== "parcelado_loja" || (!temParcelado && !temFinanciamento)) &&
+      (t !== "financiamento" || (!temParcelado && !temFinanciamento)),
+  ) as TipoPagamento[];
+  const parcelaCurta = partes.some((p) => {
+    if (p.tipo !== "parcelado_loja") return false;
+    const n = Number(p.parcelas) || 0;
+    return n < 1 || parcelaDe(p, taxaMes).valor * n < (centavos(p.valor) ?? 0);
+  });
+  const trocaIncompleta = partes.some((p) => p.tipo === "troca" && (!p.troca.marca.trim() || !p.troca.modelo.trim()));
+  const partesInvalidas = partes.some((p) => (centavos(p.valor) ?? 0) <= 0);
+  const podeResumo =
+    compradorPronto &&
+    !docInvalido &&
+    partes.length > 0 &&
+    diferenca === 0 &&
+    !parcelaCurta &&
+    !trocaIncompleta &&
+    !partesInvalidas &&
+    !faltaCpf;
+
+  return (
+    <>
+      <Link href={`/estoque/${v.id}`} className="mb-4 inline-block text-sm font-semibold text-azul hover:underline">
+        ‹ {v.marca} {v.modelo}
+      </Link>
+      <Titulo sobre="Venda">Nova venda</Titulo>
+      <Passos atual={etapa} aoIr={irPara} />
+      <CartaoVeiculo v={v} />
+
+      {etapa === "comprador" && (
+        <>
+          <Cartao className="p-4 sm:p-6">
+            <h2 className="mb-4 text-lg font-bold">Quem comprou?</h2>
+            <EscolherComprador
+              cliente={cliente}
+              novo={novo}
+              dados={dados}
+              aoEscolher={(c) => {
+                setCliente(c);
+                setNovo(false);
+                setDados(CLIENTE_VAZIO);
+              }}
+              aoNovo={escolherNovo}
+              mudar={mudarDados}
+            />
+          </Cartao>
+          <Aviso>{acao.erro}</Aviso>
+          <Rodape>
+            {rapido && (
+              <p className="w-full px-1 text-sm sm:mr-auto sm:w-auto">
+                <b>À vista</b> por <b className="num">{moeda(valorCentavos / 100)}</b>
+                {anunciado === valorCentavos && " (anunciado)"} · vendedor{" "}
+                <b>{vendedores?.find((x) => String(x.id) === vendedorId)?.nome ?? eu.nome}</b> · {data(dataVenda)}
+              </p>
+            )}
+            <Botao tom="neutro" disabled={!compradorPronto || !!docInvalido} onClick={() => irPara("pagamento")}>
+              {rapido ? (
+                <>
+                  <span className="sm:hidden">Outra forma</span>
+                  <span className="hidden sm:inline">Outra forma de pagamento</span>
+                </>
+              ) : (
+                "Continuar"
+              )}
+            </Botao>
+            {rapido && (
+              <Botao
+                tom="amarelo"
+                disabled={!compradorPronto || !!docInvalido}
+                ocupado={acao.ocupado}
+                onClick={confirmar}
+              >
+                Confirmar à vista
+              </Botao>
+            )}
+          </Rodape>
+        </>
+      )}
+
+      {etapa === "pagamento" && (
+        <>
+          <Cartao className="p-4 sm:p-6">
+            <h2 className="mb-4 text-lg font-bold">Valor fechado</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <CampoValor
+                rotulo="Valor da venda"
+                valor={valor}
+                aoMudar={mudarValor}
+                required
+                dica={
+                  anunciado === null
+                    ? "Sem preço anunciado."
+                    : desconto === 0
+                      ? "Pelo preço anunciado."
+                      : desconto < 0
+                        ? `Desconto de ${moeda(-desconto / 100)} (${percentual(((-desconto / anunciado) * 100).toFixed(1))}) sobre ${moeda(anunciado / 100)}.`
+                        : `Acréscimo de ${moeda(desconto / 100)} sobre ${moeda(anunciado / 100)}.`
+                }
+              />
+              {escolheVendedor ? (
+                <Selecao
+                  rotulo="Vendedor"
+                  valor={vendedorId}
+                  aoMudar={setVendedorId}
+                  opcoes={(vendedores ?? [{ id: eu.id, nome: eu.nome }]).map((x) => ({ valor: String(x.id), rotulo: x.nome }))}
+                />
+              ) : (
+                <Campo rotulo="Vendedor" value={eu.nome} disabled />
+              )}
+              <Campo
+                rotulo="Data da venda"
+                type="date"
+                required
+                max={hojeIso()}
+                value={dataVenda}
+                onChange={(e) => setDataVenda(e.target.value)}
+              />
+            </div>
+          </Cartao>
+
+          <h2 className="mb-3 mt-6 text-lg font-bold">Como vai pagar</h2>
+          <div className="space-y-3">
+            {partes.map((p) => (
+              <EditorParte
+                key={p.chave}
+                parte={p}
+                mudar={(m) => mudarParte(p.chave, m)}
+                aoRemover={partes.length > 1 ? () => setPartes((ps) => ps.filter((x) => x.chave !== p.chave)) : undefined}
+                taxaMes={taxaMes}
+                dataVenda={dataVenda}
+                precisaCpf={precisaCpf}
+                cpf={dados.cpf_cnpj}
+                aoMudarCpf={(cpf) => mudarDados("cpf_cnpj", cpf)}
+              />
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {tiposDisponiveis.map((t) =>
+              t === "troca" && !pode("vendas.troca") ? (
+                <Botao key={t} tom="neutro" pequeno disabled title="Troca: só gerente ou dono">
+                  + Troca (gerente ou dono)
+                </Botao>
+              ) : (
+                <Botao key={t} tom="neutro" pequeno onClick={() => adicionar(t)}>
+                  + {TIPO_PAGAMENTO[t]}
+                </Botao>
+              ),
+            )}
+          </div>
+          <Campo
+            rotulo="Observações da venda (opcional)"
+            className="mt-5"
+            value={observacoes}
+            onChange={(e) => setObservacoes(e.target.value)}
+          />
+          <Aviso>{acao.erro}</Aviso>
+          <Rodape>
+            <div className="w-full sm:w-auto sm:min-w-0 sm:flex-1">
+              <Saldo diferenca={diferenca} aoCompletar={partes.length ? ajustarUltima : undefined} />
+            </div>
+            <Botao tom="neutro" onClick={() => irPara("comprador")}>
+              Voltar
+            </Botao>
+            <Botao disabled={!podeResumo} ocupado={acao.ocupado} onClick={irParaResumo}>
+              Ver resumo
+            </Botao>
+          </Rodape>
+          {!podeResumo && diferenca === 0 && (
+            <p className="mt-2 text-sm text-suave">
+              {trocaIncompleta
+                ? "Falta a marca ou o modelo do veículo da troca."
+                : parcelaCurta
+                  ? "Confira o parcelado: o número de parcelas e o valor da parcela."
+                  : faltaCpf
+                    ? "Falta o CPF/CNPJ do comprador para o carnê."
+                    : partesInvalidas
+                      ? "Toda parte precisa de um valor maior que zero."
+                      : !compradorPronto
+                        ? "Falta o comprador."
+                        : null}
+            </p>
+          )}
+        </>
+      )}
+
+      {etapa === "resumo" && previa && (
+        <>
+          <Resumo previa={previa} cliente={cliente} dados={dados} cpf={cpfAtual} />
+          <Aviso>{acao.erro}</Aviso>
+          <Rodape>
+            <Botao tom="neutro" onClick={() => irPara("pagamento")}>
+              Voltar e corrigir
+            </Botao>
+            <Botao tom="amarelo" ocupado={acao.ocupado} onClick={confirmar}>
+              Confirmar venda<span className="hidden sm:inline"> · {moeda(previa.valor)}</span>
+            </Botao>
+          </Rodape>
+        </>
+      )}
+      <p className="mt-6 text-center text-xs text-suave">
+        <button type="button" className="underline" onClick={() => router.push(`/estoque/${v.id}`)}>
+          Desistir e voltar ao veículo
+        </button>
+      </p>
+    </>
+  );
+}
+
+function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Cliente | null; dados: DadosCliente; cpf: string }) {
+  const endereco =
+    cliente?.endereco_completo ||
+    cliente?.endereco ||
+    [dados.logradouro, dados.numero, dados.complemento, dados.bairro, [dados.cidade, dados.uf].filter(Boolean).join("/")]
+      .filter(Boolean)
+      .join(", ");
+  const fone = cliente?.telefone || dados.telefone.replace(/\D/g, "");
+  const desconto = previa.preco_anunciado ? Number(previa.valor) - Number(previa.preco_anunciado) : 0;
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Cartao className="p-4 sm:p-6">
+          <h2 className="mb-2 text-lg font-bold">Comprador</h2>
+          <dl className="divide-y divide-borda text-sm">
+            <Linha rotulo="Nome">{previa.comprador}</Linha>
+            <Linha rotulo="CPF/CNPJ">{cpf || <Etiqueta cor="amarelo">não informado</Etiqueta>}</Linha>
+            <Linha rotulo="WhatsApp">{fone.length >= 10 ? telefone(fone.replace(/^55(?=\d{10,11}$)/, "")) : fone || "—"}</Linha>
+            <Linha rotulo="Endereço">{endereco || <Etiqueta cor="amarelo">não informado</Etiqueta>}</Linha>
+          </dl>
+        </Cartao>
+        <Cartao className="p-4 sm:p-6">
+          <h2 className="mb-2 text-lg font-bold">Venda</h2>
+          <dl className="divide-y divide-borda text-sm">
+            <Linha rotulo="Veículo">{previa.veiculo}</Linha>
+            <Linha rotulo="Data">{data(previa.data_venda)}</Linha>
+            <Linha rotulo="Vendedor">{previa.vendedor}</Linha>
+            {previa.preco_anunciado && <Linha rotulo="Anunciado">{moeda(previa.preco_anunciado)}</Linha>}
+            <Linha rotulo="Valor fechado" forte>
+              {moeda(previa.valor)}
+            </Linha>
+            {desconto !== 0 && (
+              <Linha rotulo={desconto < 0 ? "Desconto" : "Acréscimo"}>{moeda(Math.abs(desconto))}</Linha>
+            )}
+          </dl>
+        </Cartao>
+      </div>
+
+      <Cartao className="p-4 sm:p-6">
+        <h2 className="mb-2 text-lg font-bold">Pagamento</h2>
+        <ul className="divide-y divide-borda text-sm">
+          {previa.pagamentos.map((p, i) => (
+            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+              <span className="min-w-0 break-words">{p.descricao}</span>
+              {p.total_parcelado && (
+                <span className="num text-xs text-suave">
+                  total do carnê {moeda(p.total_parcelado)}
+                  {p.taxa_mes && Number(p.taxa_mes) > 0 ? ` · ${percentual(p.taxa_mes)} ao mês` : " · sem juros"}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Cartao>
+
+      {(previa.lucro !== null || previa.comissao !== null) && (
+        <Cartao className="p-4 sm:p-6">
+          <h2 className="mb-2 text-lg font-bold">Números</h2>
+          <dl className="divide-y divide-borda text-sm">
+            {previa.lucro !== null && (
+              <Linha rotulo="Lucro (venda − compra − custos)">
+                <span className={Number(previa.lucro) < 0 ? "text-vermelho" : "text-verde"}>{moeda(previa.lucro)}</span>
+              </Linha>
+            )}
+            {previa.imposto !== null && Number(previa.imposto) > 0 && (
+              <>
+                <Linha rotulo="Imposto estimado">{moeda(previa.imposto)}</Linha>
+                <Linha rotulo="Lucro líquido">{moeda(previa.lucro_liquido)}</Linha>
+              </>
+            )}
+            {previa.comissao !== null && <Linha rotulo={`Comissão prevista (${previa.vendedor})`}>{moeda(previa.comissao)}</Linha>}
+          </dl>
+          {previa.pagamentos.some((p) => p.tipo === "troca") && (
+            <p className="mt-2 text-xs text-suave">A troca é forma de receber: não muda o lucro nem a comissão desta venda.</p>
+          )}
+        </Cartao>
+      )}
+
+      <Cartao className="border-azul/30 bg-azul/5 p-4 sm:p-6">
+        <h2 className="mb-2 text-lg font-bold">Ao confirmar</h2>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          {previa.acontece.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      </Cartao>
+      {previa.avisos.length > 0 && (
+        <ul className="space-y-2">
+          {previa.avisos.map((a) => (
+            <li key={a} className="rounded-xl bg-amarelo/30 px-4 py-2.5 text-sm">
+              {a}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function VendaRegistrada({ venda }: { venda: Venda }) {
+  const trocas = (venda.pagamentos ?? []).filter((p) => p.tipo === "troca" && p.veiculo_troca_id);
+  return (
+    <div className="space-y-4">
+      <Titulo sobre={`Venda nº ${venda.id}`}>Venda registrada</Titulo>
+      <Cartao className="border-verde/30 bg-verde/5 p-4 sm:p-6">
+        <p className="text-[15px]">
+          <b>{venda.veiculo.descricao}</b> para <b>{venda.cliente.nome}</b> por{" "}
+          <b className="num">{moeda(venda.valor)}</b> em {data(venda.data_venda)}.
+        </p>
+        {venda.pagamentos && venda.pagamentos.length > 0 && (
+          <div className="mt-3">
+            <PartesDaVenda pagamentos={venda.pagamentos} />
+          </div>
+        )}
+        {venda.comissao && (
+          <p className="mt-3 text-sm">
+            Comissão de {venda.vendedor.nome}: <b className="num">{moeda(venda.comissao.valor)}</b> (pendente)
+          </p>
+        )}
+      </Cartao>
+
+      {venda.cobranca && (
+        <Aviso tom={venda.cobranca.status === "criada" ? "info" : "erro"}>
+          {venda.cobranca.status === "criada"
+            ? `Carnê criado no Asaas: ${venda.cobranca.parcelas} parcelas`
+            : `Carnê: ${STATUS_COBRANCA[venda.cobranca.status]}`}
+          {venda.cobranca.ultimo_erro && ` — ${venda.cobranca.ultimo_erro}`}. Acompanhe em Parcelas, na página do veículo.
+        </Aviso>
+      )}
+      {trocas.map((p) => (
+        <Aviso key={p.id} tom="info">
+          O veículo da troca entrou no estoque, na etapa Compra:{" "}
+          <Link href={`/estoque/${p.veiculo_troca_id}`} className="font-semibold underline">
+            {p.troca?.marca} {p.troca?.modelo}
+          </Link>
+          .
+        </Aviso>
+      ))}
+
+      <Cartao className="p-4 sm:p-6">
+        <h2 className="mb-1 text-lg font-bold">Documentos para imprimir</h2>
+        <p className="mb-3 text-sm text-suave">Contrato, recibo e termo de garantia, prontos para imprimir ou salvar em PDF.</p>
+        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
+      </Cartao>
+
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link
+          href={`/estoque/${venda.veiculo.id}`}
+          className="inline-flex min-h-11 items-center justify-center rounded-full bg-azul px-5 font-semibold text-white hover:bg-azul-escuro"
+        >
+          Ver o veículo vendido
+        </Link>
+        <Link
+          href="/vendas"
+          className="inline-flex min-h-11 items-center justify-center rounded-full border border-borda bg-white px-5 font-semibold hover:border-azul"
+        >
+          Ir para Vendas
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export function NovaVenda({ veiculoId }: { veiculoId: number | null }) {
+  if (!veiculoId) {
+    return (
+      <Aviso>
+        Escolha o veículo no{" "}
+        <Link href="/estoque" className="underline">
+          estoque
+        </Link>{" "}
+        e toque em “Vender”.
+      </Aviso>
+    );
+  }
+  return <Conteudo veiculoId={veiculoId} />;
+}
+
+export { DadosDoCliente };

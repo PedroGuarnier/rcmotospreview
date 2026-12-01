@@ -257,6 +257,18 @@ def _carregar(db: Session, venda_id: int, travar: bool = False) -> Cobranca | No
     return db.scalar(consulta)
 
 
+def endereco_asaas(cliente: Cliente) -> dict[str, str]:
+    """Endereço do comprador nos campos do Asaas (só o que estiver preenchido)."""
+    campos = {
+        "postalCode": cliente.cep,
+        "address": cliente.logradouro,
+        "addressNumber": cliente.numero,
+        "complement": cliente.complemento,
+        "province": cliente.bairro,
+    }
+    return {chave: valor for chave, valor in campos.items() if valor}
+
+
 def _cliente_no_asaas(db: Session, cli: ClienteAsaas, cliente: Cliente, venda_id: int) -> str:
     if cliente.asaas_id:
         return cliente.asaas_id
@@ -279,6 +291,7 @@ def _cliente_no_asaas(db: Session, cli: ClienteAsaas, cliente: Cliente, venda_id
         celular=cliente.telefone if cliente.telefone and len(cliente.telefone) == 11 else None,
         referencia=f"rcmotos-cliente-{cliente.id}",
         avisos_do_asaas=obter_config().asaas_avisos_do_asaas,
+        endereco=endereco_asaas(cliente),
     )
     cliente.asaas_id = novo["id"]
     registrar(
