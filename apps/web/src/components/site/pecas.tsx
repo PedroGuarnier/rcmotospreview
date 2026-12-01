@@ -1,8 +1,8 @@
 /** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou ilustração. */
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
-import { ROTULO_LAUDO, nomeVeiculo, precoVeiculo } from "./anuncio";
-import { IlustracaoVeiculo, corDaPintura } from "./ilustracao";
+import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo, precoVeiculo } from "./anuncio";
+import { IlustracaoVeiculo } from "./ilustracao";
 
 /** As três barras de velocidade do "R" da logo, no tamanho do texto. */
 export function Barras() {
@@ -62,28 +62,6 @@ export function SeloLaudo({ cor }: { cor: Cor }) {
       {ROTULO_LAUDO[cor]}
     </span>
   );
-}
-
-/** Fundos de figurinha (paleta de papel e figurinhas): a grade parece um álbum. */
-const FUNDOS = ["#ECD02F", "#E4E3FF", "#5BD6A0", "#FF6B4A", "#CFC8FF", "#FFF6CF", "#1610C4", "#F2F3FA"];
-
-function distancia(a: string, b: string): number {
-  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [x, y] = [rgb(a), rgb(b)];
-  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
-}
-
-/**
- * Fundo da figurinha de um veículo sem foto: escolhido pelo ID (sempre o mesmo para o mesmo
- * veículo) e pulando os que se confundiriam com a cor da pintura.
- */
-export function fundoDaFigurinha(id: number, cor: string | null | undefined): string {
-  const pintura = corDaPintura(cor).pintura;
-  for (let passo = 0; passo < FUNDOS.length; passo++) {
-    const fundo = FUNDOS[(id * 5 + passo) % FUNDOS.length];
-    if (/^#[0-9a-f]{6}$/i.test(pintura) ? distancia(fundo, pintura) > 90 : true) return fundo;
-  }
-  return FUNDOS[0];
 }
 
 /**

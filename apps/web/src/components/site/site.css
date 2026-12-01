@@ -413,19 +413,28 @@
   height: 100%;
   object-fit: cover;
 }
-/* veículo sem foto: a ilustração na cor dele sobre o fundo da figurinha */
+/* veículo sem foto: a ilustração na cor dele sobre o fundo da figurinha.
+   A arte tem o chão no pé do desenho (viewBox 400×260; carros são baixos, motos altas): ela assenta
+   embaixo, com folga para o aviso. Medidas em cqw: a mesma composição em qualquer tamanho. */
 .site .figurinha {
+  --margem: 6cqw;
+  --chao: max(11cqw, 2.3rem);
   position: relative;
-  display: grid;
-  place-items: center;
+  container-type: inline-size;
+  display: block;
+  overflow: hidden;
   width: 100%;
   height: 100%;
   background: var(--fundo, var(--amarelo));
 }
 .site .figurinha__arte {
+  position: absolute;
+  z-index: 1;
+  left: var(--margem);
+  bottom: var(--chao);
   display: block;
-  width: 84%;
-  height: 78%;
+  width: calc(100cqw - 2 * var(--margem));
+  height: auto;
 }
 .site .figurinha__aviso {
   position: absolute;
@@ -1002,6 +1011,9 @@
 .site .destaque__midia .figurinha__aviso {
   display: none;
 }
+.site .destaque__midia .figurinha {
+  --chao: 6cqw;
+}
 .site .destaque__corpo {
   display: grid;
   gap: 0.35rem;
@@ -1100,10 +1112,15 @@
   background: var(--menta);
   display: none;
 }
-.site .adesivo--moto svg,
+.site .adesivo--moto svg {
+  width: 94%;
+  height: auto;
+  margin-top: -6%;
+}
 .site .adesivo--carro svg {
-  width: 82%;
-  height: 82%;
+  width: 96%;
+  height: auto;
+  margin-top: -14%;
 }
 .site .adesivo--carro {
   --giro: 6deg;
@@ -1347,9 +1364,10 @@
 .site .seletor__arte {
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   height: clamp(4rem, 9vw, 6rem);
+  padding: 0 4% 6%;
   border: 2px solid var(--tinta);
   border-radius: 1.1rem;
   background: var(--lavanda);
@@ -1365,12 +1383,18 @@
   background: var(--amarelo);
   border-color: #fff;
 }
+/* a arte assenta no chão do quadro; o topo vazio do viewBox (carros são baixos) fica de fora */
 .site .seletor__arte svg {
-  width: 78%;
-  height: 80%;
+  width: auto;
+  height: 112%;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.site .seletor__opcao[data-tipo="tudo"] .seletor__arte {
+  gap: 2%;
 }
 .site .seletor__opcao[data-tipo="tudo"] .seletor__arte svg {
-  width: 46%;
+  max-width: 49%;
 }
 .site .seletor__rotulo {
   padding-left: 0.3rem;
@@ -1691,8 +1715,9 @@
   rotate: -6deg;
 }
 .site .vazio__arte svg {
-  width: 80%;
-  height: 80%;
+  width: 90%;
+  height: auto;
+  margin-top: -8%;
 }
 .site .vazio__balao {
   position: absolute;
@@ -2461,10 +2486,8 @@
   overflow: hidden;
   border: 2px solid var(--tinta);
   border-radius: 1.6rem;
-}
-.site .produto__arte .figurinha__arte {
-  width: 80%;
-  height: 76%;
+  --margem: 9cqw;
+  --chao: max(8cqw, 3.3rem);
 }
 .site .produto__arte .figurinha__aviso {
   left: 1rem;
@@ -2735,8 +2758,9 @@
   border: var(--contorno);
 }
 .site .aviso-pagina__adesivo svg {
-  width: 80%;
-  height: 80%;
+  width: 92%;
+  height: auto;
+  margin-top: -8%;
 }
 .site .aviso-pagina__adesivo--moto {
   top: 0;

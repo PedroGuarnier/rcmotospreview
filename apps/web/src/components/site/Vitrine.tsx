@@ -155,11 +155,16 @@ export function Vitrine({
                     >
                       <span className="seletor__arte" aria-hidden>
                         {valor ? (
-                          <IlustracaoVeiculo tipo={valor} marca="" modelo="" cor={valor === "moto" ? "Vermelha" : "Azul"} />
+                          <IlustracaoVeiculo
+                            tipo={valor}
+                            marca=""
+                            modelo={valor === "moto" ? "CG 160" : "Renegade"}
+                            cor={valor === "moto" ? "Vermelha" : "Azul"}
+                          />
                         ) : (
                           <>
                             <IlustracaoVeiculo tipo="moto" marca="" modelo="" cor="Vermelha" />
-                            <IlustracaoVeiculo tipo="carro" marca="" modelo="" cor="Azul" />
+                            <IlustracaoVeiculo tipo="carro" marca="" modelo="Renegade" cor="Azul" />
                           </>
                         )}
                       </span>
