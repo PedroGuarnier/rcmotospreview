@@ -22,7 +22,7 @@ pela placa. Escopo completo, prazos e regras do contrato estão em [`CLAUDE.md`]
 | Site público: vitrine sincronizada com o estoque, página por veículo, WhatsApp por veículo, SEO local, sitemap, prévia do link, contagem de procura | pronto; falta domínio e hospedagem |
 | Procedência pela placa: tela de consulta, semáforo, laudo salvo no veículo | pronto; provedor Consultar Placa integrado, falta a conta da loja com créditos (ver abaixo) |
 | Assistente por mensagem: cadastra e altera veículo, registra venda e anexa fotos, sempre com confirmação | pronto |
-| Assistente de IA: responde perguntas sobre vendas, estoque, comissões e painel com os dados do sistema | pronto; Groq (gratuito) ou Claude, falta a conta da loja |
+| Assistente de IA: responde perguntas sobre vendas, estoque, comissões, painel, despesas, lucro real, metas e FIPE com os dados do sistema | pronto; Groq (gratuito) ou Claude, falta a conta da loja |
 | Cobrança: carnê no Asaas na venda parcelada, baixa por webhook e conciliação, régua configurável, inadimplência, a receber | pronto no sandbox; falta a conta da loja e o WhatsApp oficial |
 | Juros, multa e desconto configuráveis; renegociação com política do dono, card de aprovação e aceite | pronto no sandbox |
 | Linha do veículo: quadro por etapa, débitos da compra, transferência, gravame, RENAVE | pronto; notificação extrajudicial com modelo provisório (falta o do advogado) |
@@ -112,10 +112,13 @@ o botão), e cada ação exige a mesma permissão da tela correspondente.
 - Número sem pista ou valor em escala duvidosa vira pergunta, nunca chute.
 
 **Perguntas (IA):** "quantas motos vendemos este mês?", "qual o lucro de outubro?", "o que está
-parado há mais de 30 dias?", "tem alguma CG 160 no estoque?", "e em setembro?".
-- O modelo só responde com o que cinco consultas ao banco devolvem (vendas, estoque, comissões,
-  painel, aportes), e cada uma devolve só o que o perfil de quem pergunta vê na tela: o vendedor
-  vê as próprias vendas e comissões, sem lucro; aportes só para quem o dono habilitou.
+parado há mais de 30 dias?", "tem alguma CG 160 no estoque?", "e em setembro?", "quanto
+gastamos com energia em novembro?", "qual o lucro real do mês passado?", "como estão as metas?",
+"quanto vale uma Biz 125 2021 na FIPE?".
+- O modelo só responde com o que as consultas ao banco devolvem (vendas, estoque, comissões,
+  painel, aportes, despesas, lucro real, metas e FIPE), e cada uma devolve só o que o perfil de
+  quem pergunta vê na tela: o vendedor vê as próprias vendas, comissões e meta, sem lucro;
+  aportes só para quem o dono habilitou; lucro real só para quem vê custos e despesas.
 - Quem não cadastra nem vende (financeiro) usa o assistente só para perguntas.
 - Provedor trocável por `IA_PROVEDOR`: `groq` (padrão; modelo `openai/gpt-oss-120b`, há camada
   gratuita) ou `anthropic` (Claude Haiku 5.5). Sem a chave do provedor, o assistente avisa que as
