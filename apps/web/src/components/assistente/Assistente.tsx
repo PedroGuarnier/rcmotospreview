@@ -385,7 +385,7 @@ export function Assistente() {
               : "Cadastre e altere veículos por mensagem"
             : vende
               ? "Registre vendas por mensagem"
-              : "Pergunte sobre vendas, estoque e comissões"
+              : "Pergunte sobre vendas, estoque, comissões e metas"
         }
         acoes={
           mensagens.length > 0 && (
