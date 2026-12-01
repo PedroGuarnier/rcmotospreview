@@ -5,6 +5,7 @@ import { useSWRConfig } from "swr";
 import { useEu } from "@/components/Sessao";
 import { DoisFatores } from "@/components/seguranca/DoisFatores";
 import { Sessoes } from "@/components/seguranca/Sessoes";
+import { TITULO_SECAO } from "@/components/gestao/visual";
 import { Aviso, Botao, Campo, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api } from "@/lib/api";
 import { PERFIL, regraDescrita } from "@/lib/formato";
@@ -37,28 +38,28 @@ export default function Conta() {
     <>
       <Titulo sobre={PERFIL[eu.perfil]}>Minha conta</Titulo>
       {eu.dois_fatores_pendente && (
-        <div className="mb-4">
+        <div className="mb-4 lg:mb-6">
           <Aviso>
             O dono da loja exige a verificação em duas etapas para o perfil {PERFIL[eu.perfil]}. Ative abaixo para
             voltar a usar o sistema.
           </Aviso>
         </div>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao className="p-5 sm:p-6">
-          <h2 className="mb-3 text-lg font-bold">Seus dados</h2>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between gap-3">
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <Cartao className="pad-cartao min-w-0">
+          <h2 className={`mb-3 ${TITULO_SECAO}`}>Seus dados</h2>
+          <dl className="lista-pontilhada text-sm">
+            <div className="flex justify-between gap-3 py-2.5">
               <dt className="text-suave">Nome</dt>
-              <dd className="font-medium">{eu.nome}</dd>
+              <dd className="min-w-0 break-words text-right font-semibold">{eu.nome}</dd>
             </div>
-            <div className="flex justify-between gap-3">
+            <div className="flex justify-between gap-3 py-2.5">
               <dt className="text-suave">E-mail</dt>
-              <dd className="font-medium">{eu.email}</dd>
+              <dd className="min-w-0 break-words text-right font-semibold">{eu.email}</dd>
             </div>
-            <div className="flex justify-between gap-3">
+            <div className="flex justify-between gap-3 py-2.5">
               <dt className="text-suave">Comissão</dt>
-              <dd className="font-medium">
+              <dd className="min-w-0 break-words text-right font-semibold">
                 {eu.comissao_regra && eu.comissao_valor
                   ? regraDescrita(eu.comissao_regra, eu.comissao_valor)
                   : "Sem comissão"}
@@ -68,9 +69,9 @@ export default function Conta() {
           <p className="mt-4 text-xs text-suave">Para mudar nome, e-mail ou comissão, fale com o dono da loja.</p>
         </Cartao>
 
-        <Cartao className="p-5 sm:p-6">
-          <h2 className="mb-3 text-lg font-bold">Trocar senha</h2>
-          <form onSubmit={trocar} className="space-y-3">
+        <Cartao className="pad-cartao min-w-0">
+          <h2 className={`mb-4 ${TITULO_SECAO}`}>Trocar senha</h2>
+          <form onSubmit={trocar} className="space-y-4">
             <Campo
               rotulo="Senha atual"
               type="password"

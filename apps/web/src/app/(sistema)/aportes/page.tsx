@@ -29,12 +29,12 @@ function Conteudo() {
   return (
     <>
       <Titulo sobre="Gastos pessoais investidos na loja">Aportes</Titulo>
-      <p className="-mt-3 mb-5 text-sm text-suave">
+      <p className="-mt-4 mb-6 text-sm text-suave lg:-mt-6 lg:mb-8">
         Só o dono e quem ele habilitar enxergam esta página.
       </p>
 
-      <Cartao className="mb-4 p-5 sm:p-6">
-        <form onSubmit={lancar} className="space-y-3">
+      <Cartao className="pad-cartao mb-4 lg:mb-6">
+        <form onSubmit={lancar} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr]">
             <Campo
               rotulo="Descrição"
@@ -65,15 +65,16 @@ function Conteudo() {
       {!aportes && !error && <Carregando />}
       {aportes && aportes.itens.length === 0 && <Vazio>Nenhum aporte lançado.</Vazio>}
       {aportes && aportes.itens.length > 0 && (
-        <Cartao>
-          <p className="num border-b border-borda px-5 py-4 text-sm">
-            Total investido: <b className="text-lg">{moeda(aportes.total)}</b>
-          </p>
-          <ul className="divide-y divide-borda">
+        <Cartao className="pad-cartao">
+          <div className="divisor-baixo pb-5">
+            <p className="sobre text-suave">Total investido</p>
+            <p className="titulo-display mt-2 text-[36px] leading-none sm:text-[44px]">{moeda(aportes.total)}</p>
+          </div>
+          <ul className="lista-pontilhada">
             {aportes.itens.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+              <li key={a.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{a.descricao}</p>
+                  <p className="truncate font-semibold">{a.descricao}</p>
                   <p className="text-xs text-suave">
                     {data(a.data)}
                     {a.registrado_por && ` · lançado por ${a.registrado_por}`}
@@ -93,7 +94,7 @@ function Conteudo() {
                           await mutate();
                         });
                       }}
-                      className="grid size-8 place-items-center rounded-full text-suave hover:bg-vermelho/10 hover:text-vermelho"
+                      className="-mr-2 grid size-11 place-items-center rounded-full text-xl text-suave transition-colors hover:bg-vermelho/10 hover:text-vermelho lg:size-9"
                     >
                       ×
                     </button>

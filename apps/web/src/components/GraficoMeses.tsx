@@ -28,10 +28,10 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
 
   return (
     <figure>
-      <figcaption className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-suave">
+      <figcaption className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-suave">
         {SERIES.map((s) => (
           <span key={s.chave} className="inline-flex items-center gap-1.5">
-            <i className="inline-block size-2.5 rounded-sm" style={{ background: s.cor }} /> {s.rotulo}
+            <i className="inline-block size-2.5 rounded-full" style={{ background: s.cor }} /> {s.rotulo}
           </span>
         ))}
       </figcaption>
@@ -63,7 +63,7 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
                 onFocus={() => setFoco(i)}
                 onBlur={() => setFoco(null)}
                 aria-label={`${mesLongo(m.mes)}: faturamento ${moeda(m.total.faturamento)}, lucro ${moeda(m.total.lucro)}, ${m.total.vendas} vendas`}
-                className={`relative flex-1 rounded-md outline-offset-0 ${foco === i ? "bg-azul/5" : ""}`}
+                className={`relative flex-1 rounded-bloco outline-offset-0 ${foco === i ? "bg-azul/5" : ""}`}
               >
                 <span className="absolute inset-y-0 left-1/2 flex -translate-x-1/2 gap-0.5">
                   {SERIES.map((s) => {
@@ -86,17 +86,17 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
           {foco !== null && (
             <div
               role="status"
-              className="pointer-events-none absolute top-0 z-10 w-44 -translate-x-1/2 rounded-xl border border-borda bg-white p-3 text-xs shadow-lg"
+              className="pointer-events-none absolute top-0 z-10 w-44 -translate-x-1/2 rounded-bloco border-[1.5px] border-borda bg-white p-3.5 text-xs"
               style={{ left: `clamp(5.5rem, ${((foco + 0.5) / meses.length) * 100}%, calc(100% - 5.5rem))` }}
             >
-              <p className="mb-1 font-bold first-letter:uppercase">{mesLongo(meses[foco].mes)}</p>
+              <p className="mb-1.5 font-semibold first-letter:uppercase">{mesLongo(meses[foco].mes)}</p>
               {SERIES.map((s) => (
                 <p key={s.chave} className="num flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-suave">
-                    <i className="inline-block size-2 rounded-sm" style={{ background: s.cor }} />
+                    <i className="inline-block size-2 rounded-full" style={{ background: s.cor }} />
                     {s.rotulo}
                   </span>
-                  <b>{moeda(meses[foco].total[s.chave])}</b>
+                  <span className="font-semibold">{moeda(meses[foco].total[s.chave])}</span>
                 </p>
               ))}
               <p className="mt-1 text-suave">
@@ -106,7 +106,7 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
           )}
         </div>
       </div>
-      <div className="ml-16 flex text-center text-[11px] text-suave" aria-hidden>
+      <div className="ml-16 flex text-center text-[10px] tracking-tight text-suave sm:text-[11px] sm:tracking-normal" aria-hidden>
         {meses.map((m) => (
           <span key={m.mes} className="flex-1 pt-1.5">
             {mesCurto(m.mes)}
@@ -114,29 +114,30 @@ export function GraficoMeses({ meses }: { meses: MesPainel[] }) {
         ))}
       </div>
 
-      <details className="mt-4 text-sm">
-        <summary className="cursor-pointer font-semibold text-azul">Ver em tabela</summary>
-        <div className="mt-2 overflow-x-auto">
+      <details className="divisor mt-5 pt-3 text-sm">
+        <summary className="cursor-pointer py-2 font-medium text-azul">Ver em tabela</summary>
+        {/* w-0 + min-w-full: a tabela larga rola só aqui dentro e não alarga o cartão nem a página */}
+        <div className="mt-2 w-0 min-w-full overflow-x-auto">
           <table className="num w-full min-w-[520px] text-left text-sm">
             <thead className="text-xs uppercase text-suave">
-              <tr>
-                <th className="py-1.5 font-semibold">Mês</th>
-                <th className="py-1.5 text-right font-semibold">Vendas</th>
-                <th className="py-1.5 text-right font-semibold">Faturamento</th>
-                <th className="py-1.5 text-right font-semibold">Lucro</th>
-                <th className="py-1.5 text-right font-semibold">Ticket moto</th>
-                <th className="py-1.5 text-right font-semibold">Ticket carro</th>
+              <tr className="divisor-baixo">
+                <th className="py-2 font-semibold">Mês</th>
+                <th className="py-2 text-right font-semibold">Vendas</th>
+                <th className="py-2 text-right font-semibold">Faturamento</th>
+                <th className="py-2 text-right font-semibold">Lucro</th>
+                <th className="py-2 text-right font-semibold">Ticket moto</th>
+                <th className="py-2 text-right font-semibold">Ticket carro</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-borda">
+            <tbody className="lista-pontilhada">
               {meses.map((m) => (
                 <tr key={m.mes}>
-                  <td className="py-1.5">{mesCurto(m.mes)}</td>
-                  <td className="py-1.5 text-right">{m.total.vendas}</td>
-                  <td className="py-1.5 text-right">{moeda(m.total.faturamento)}</td>
-                  <td className="py-1.5 text-right">{moeda(m.total.lucro)}</td>
-                  <td className="py-1.5 text-right">{moeda(m.moto.ticket_medio)}</td>
-                  <td className="py-1.5 text-right">{moeda(m.carro.ticket_medio)}</td>
+                  <td className="py-2">{mesCurto(m.mes)}</td>
+                  <td className="py-2 text-right">{m.total.vendas}</td>
+                  <td className="py-2 text-right">{moeda(m.total.faturamento)}</td>
+                  <td className="py-2 text-right">{moeda(m.total.lucro)}</td>
+                  <td className="py-2 text-right">{moeda(m.moto.ticket_medio)}</td>
+                  <td className="py-2 text-right">{moeda(m.carro.ticket_medio)}</td>
                 </tr>
               ))}
             </tbody>

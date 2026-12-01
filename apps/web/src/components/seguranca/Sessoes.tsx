@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { TITULO_SECAO } from "@/components/gestao/visual";
 import { Aviso, Botao, Carregando, Cartao, Etiqueta, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { dataHora } from "@/lib/formato";
@@ -39,9 +40,9 @@ export function Sessoes() {
   }
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <h2 className="text-lg font-bold">Aparelhos conectados</h2>
-      <p className="mt-1 text-sm text-suave">
+    <Cartao className="pad-cartao min-w-0">
+      <h2 className={TITULO_SECAO}>Aparelhos conectados</h2>
+      <p className="mt-2 text-sm text-suave">
         Onde a sua conta está aberta agora. Não reconhece algum? Saia dele e troque a senha.
       </p>
       {error && (
@@ -51,11 +52,11 @@ export function Sessoes() {
       )}
       {!sessoes && !error && <Carregando />}
       {sessoes && (
-        <ul className="mt-3 divide-y divide-borda">
+        <ul className="lista-pontilhada mt-3">
           {sessoes.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3">
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-1.5 font-semibold">
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
                   <span className="truncate">{s.dispositivo}</span>
                   {s.atual && <Etiqueta cor="azul">Este aparelho</Etiqueta>}
                 </p>
@@ -81,7 +82,7 @@ export function Sessoes() {
         </div>
       )}
       {outras.length > 0 && (
-        <Botao tom="perigo" className="mt-3" ocupado={acao.ocupado} onClick={sairDosOutros}>
+        <Botao tom="perigo" className="mt-4" ocupado={acao.ocupado} onClick={sairDosOutros}>
           Sair de todos os outros aparelhos
         </Botao>
       )}

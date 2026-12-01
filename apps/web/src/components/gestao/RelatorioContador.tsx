@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Aviso, Botao, Cartao, SeletorMes, useAcao } from "@/components/ui";
+import { TITULO_SECAO } from "./visual";
 import { buscar, mensagemDe } from "@/lib/api";
 import { baixarArquivo } from "@/lib/gestao";
 import { mesAtual, mesLongo, mesVizinho } from "@/lib/formato";
@@ -31,11 +32,11 @@ export function RelatorioContador() {
   }
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+    <Cartao className="pad-cartao">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold">Relatório do contador</h2>
-          <p className="text-xs text-suave">Tudo do mês numa planilha: valores em R$ e datas DD/MM/AAAA.</p>
+          <h2 className={TITULO_SECAO}>Relatório do contador</h2>
+          <p className="mt-1 text-xs text-suave">Tudo do mês numa planilha: valores em R$ e datas DD/MM/AAAA.</p>
         </div>
         <SeletorMes
           rotulo={mesLongo(mes)}
@@ -54,11 +55,11 @@ export function RelatorioContador() {
       </div>
 
       {r && (
-        <div className="mt-4">
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-suave">Abas · ou baixe uma em .csv</p>
-          <ul className="grid gap-x-4 sm:grid-cols-2">
+        <div className="mt-6">
+          <p className="sobre mb-2 text-suave">Abas · ou baixe uma em .csv</p>
+          <ul className="grid gap-x-10 sm:grid-cols-2">
             {r.abas.map((a) => (
-              <li key={a.slug} className="flex items-center justify-between gap-3 border-b border-borda py-1.5 text-sm">
+              <li key={a.slug} className="divisor-baixo flex items-center justify-between gap-3 py-1.5 text-sm">
                 <span className="min-w-0 truncate">
                   {a.nome}
                   {a.slug !== "resumo" && (

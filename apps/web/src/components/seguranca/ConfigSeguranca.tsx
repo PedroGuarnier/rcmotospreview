@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import useSWR from "swr";
+import { TITULO_SECAO } from "@/components/gestao/visual";
 import { Aviso, Botao, Carregando, Cartao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { PERFIL } from "@/lib/formato";
@@ -40,13 +41,13 @@ function Formulario({
   }
 
   return (
-    <form onSubmit={salvar} className="mt-4 space-y-4">
+    <form onSubmit={salvar} className="mt-5 space-y-4">
       <fieldset>
-        <legend className="mb-2 text-sm font-semibold">Exigir para</legend>
-        <ul className="divide-y divide-borda rounded-2xl border border-borda">
+        <legend className="mb-2 pl-1 text-sm font-semibold">Exigir para</legend>
+        <ul className="lista-pontilhada rounded-bloco border-[1.5px] border-borda">
           {atual.perfis.map((linha) => (
             <li key={linha.perfil}>
-              <label className="flex cursor-pointer items-start gap-3 px-4 py-3">
+              <label className="flex cursor-pointer items-start gap-3 px-4 py-3.5 sm:px-5">
                 <input
                   type="checkbox"
                   checked={perfis.includes(linha.perfil)}
@@ -54,7 +55,7 @@ function Formulario({
                   className="mt-0.5 size-4 accent-azul"
                 />
                 <span className="min-w-0 text-sm">
-                  <b className="block">{PERFIL[linha.perfil]}</b>
+                  <span className="block font-semibold">{PERFIL[linha.perfil]}</span>
                   <span className="text-xs text-suave">
                     {linha.pessoas === 0
                       ? "Ninguém com este perfil agora."
@@ -89,9 +90,9 @@ function Formulario({
 export function ConfigSeguranca() {
   const { data, error, mutate } = useSWR<ConfiguracaoSeguranca>("/seguranca/configuracao", buscar);
   return (
-    <Cartao className="p-5 sm:p-6">
-      <h2 className="text-lg font-bold">Verificação em duas etapas</h2>
-      <p className="mt-1 text-sm text-suave">
+    <Cartao className="pad-cartao">
+      <h2 className={TITULO_SECAO}>Verificação em duas etapas</h2>
+      <p className="mt-2 text-sm text-suave">
         Exige, além da senha, o código do aplicativo autenticador no celular para entrar. Recomendado para quem vê
         custos, lucro e dados de clientes.
       </p>

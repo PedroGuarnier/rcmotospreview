@@ -140,8 +140,13 @@ export function FormDespesa({
               onChange={(e) => setVencimento(e.target.value)}
             />
           </div>
-          <label className="flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={paga} onChange={(e) => setPaga(e.target.checked)} className="size-4" />
+          <label className="flex min-h-11 items-center gap-2.5 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={paga}
+              onChange={(e) => setPaga(e.target.checked)}
+              className="size-4 accent-azul"
+            />
             Já foi paga
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -165,8 +170,8 @@ export function FormDespesa({
           />
         </fieldset>
 
-        <div className="rounded-xl border border-borda p-3.5">
-          <p className="mb-1 text-sm font-semibold">Comprovante</p>
+        <div className="rounded-bloco bg-gelo p-4 sm:p-5">
+          <p className="mb-1.5 text-sm font-semibold">Comprovante</p>
           {despesa?.comprovante ? (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="min-w-0 flex-1 truncate text-suave">{despesa.comprovante_nome ?? "comprovante"}</span>
@@ -207,7 +212,7 @@ export function FormDespesa({
                 type="file"
                 accept="application/pdf,image/jpeg,image/png,image/webp"
                 onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
-                className="block w-full text-sm file:mr-3 file:min-h-9 file:rounded-full file:border-0 file:bg-gelo file:px-3.5 file:font-semibold file:text-tinta"
+                className="block w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-[1.5px] file:border-solid file:border-borda file:bg-white file:px-4 file:font-medium file:text-tinta hover:file:border-tinta lg:file:min-h-9"
               />
             </label>
           )}
