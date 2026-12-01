@@ -110,7 +110,7 @@ function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={v.foto_capa} alt="" className="size-16 shrink-0 rounded-bloco object-cover" />
       ) : (
-        <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">sem foto</div>
+        <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">Sem foto</div>
       )}
       <div className="min-w-0">
         <p className="truncate text-lg font-semibold leading-snug">

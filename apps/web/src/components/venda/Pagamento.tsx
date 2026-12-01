@@ -326,6 +326,7 @@ export function Saldo({ diferenca, aoCompletar }: { diferenca: number; aoComplet
     return (
       <p role="status" className="mr-auto shrink-0 px-2 text-sm font-semibold text-verde sm:px-0">
         <span aria-hidden>✓</span>
+        <span aria-hidden className="sm:hidden"> Fechou</span>
         <span className="max-sm:sr-only"> As partes fecham o valor da venda.</span>
       </p>
     );

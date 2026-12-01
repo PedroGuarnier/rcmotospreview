@@ -370,7 +370,7 @@ export function ListaAcordos() {
     <Cartao className="pad-cartao">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <h2 className={TITULO_SECAO}>Acordos</h2>
-        <div role="tablist" className="-mx-1 flex max-w-full gap-1 overflow-x-auto px-1 py-0.5">
+        <div role="tablist" className="flex max-w-full flex-wrap gap-1.5">
           {ABAS.map((a) => (
             <Chip
               key={a.valor}
