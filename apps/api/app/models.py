@@ -167,6 +167,10 @@ class Veiculo(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     observacoes: Mapped[str | None] = mapped_column(Text)
+    # RENAVE: entrada do veículo no estoque da loja (vazia = pendente). Sem integração: a
+    # entrada é feita no sistema do RENAVE e a equipe anota aqui.
+    renave_entrada_em: Mapped[date | None] = mapped_column(Date)
+    renave_entrada_protocolo: Mapped[str | None] = mapped_column(String(40))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -183,6 +187,11 @@ class Veiculo(Base):
     vendas: Mapped[list["Venda"]] = relationship(back_populates="veiculo", order_by="Venda.id")
     laudos: Mapped[list["LaudoProcedencia"]] = relationship(
         back_populates="veiculo", order_by="LaudoProcedencia.id.desc()"
+    )
+    debitos: Mapped[list["DebitoVeiculo"]] = relationship(
+        back_populates="veiculo",
+        cascade="all, delete-orphan",
+        order_by="DebitoVeiculo.prazo, DebitoVeiculo.id",
     )
 
     @property
@@ -634,6 +643,191 @@ class EventoCobranca(Base):
     resumo: Mapped[str] = mapped_column(String(500))
     dados: Mapped[dict | None] = mapped_column(JSONB)
     asaas_evento_id: Mapped[str | None] = mapped_column(String(150))
+
+
+# ---------- Linha do veículo (contrato, cláusula 1, item 4) ----------
+
+
+class EtapaVeiculo(Base):
+    """Cada entrada do veículo numa etapa (compra, documentação…): quando e por quem.
+
+    Gravada sozinha a cada mudança de `Veiculo.situacao` (`app/linha.py`, listener do
+    SQLAlchemy), qualquer que seja o caminho (tela, quadro, assistente, venda). Só inserção.
+    """
+
+    __tablename__ = "veiculo_etapas"
+    __table_args__ = (Index("ix_veiculo_etapas_veiculo", "veiculo_id", "entrou_em"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    veiculo_id: Mapped[int] = mapped_column(ForeignKey("veiculos.id", ondelete="CASCADE"))
+    situacao: Mapped[Situacao] = mapped_column(_enum(Situacao))
+    entrou_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    usuario_nome: Mapped[str | None] = mapped_column(String(120))
+
+
+class TipoDebito(enum.StrEnum):
+    ipva = "ipva"
+    licenciamento = "licenciamento"
+    multa = "multa"
+    outro = "outro"
+
+
+class SituacaoDebito(enum.StrEnum):
+    aberto = "aberto"
+    pago = "pago"
+
+
+class DebitoVeiculo(Base):
+    """Débito que veio com o veículo na compra (IPVA, licenciamento, multas), digitado pela
+    equipe. Aberto: alerta em 15, 7 e 0 dias do prazo e impede "à venda". Pago: vira custo do
+    veículo (tipo débito), criado aqui (`custo_automatico`) ou ligado a um custo já lançado."""
+
+    __tablename__ = "debitos_veiculo"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    veiculo_id: Mapped[int] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="CASCADE"), index=True
+    )
+    tipo: Mapped[TipoDebito] = mapped_column(_enum(TipoDebito))
+    descricao: Mapped[str] = mapped_column(String(200))
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    prazo: Mapped[date] = mapped_column(Date)
+    situacao: Mapped[SituacaoDebito] = mapped_column(
+        _enum(SituacaoDebito), default=SituacaoDebito.aberto
+    )
+    pago_em: Mapped[date | None] = mapped_column(Date)
+    custo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("custos_veiculo.id", ondelete="SET NULL")
+    )
+    # True: o custo foi criado ao pagar o débito (sai junto se o débito for reaberto).
+    custo_automatico: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    veiculo: Mapped[Veiculo] = relationship(back_populates="debitos")
+    custo: Mapped[CustoVeiculo | None] = relationship()
+
+
+class SituacaoGravame(enum.StrEnum):
+    sem_gravame = "sem_gravame"
+    registrado = "registrado"  # alienação registrada (B3)
+    baixa_pendente = "baixa_pendente"  # carnê quitado: falta a baixa (Tecnobank)
+    baixado = "baixado"
+
+
+class PosVenda(Base):
+    """O que acontece depois da venda: transferência pelo comprador, gravame e saída no RENAVE.
+
+    Uma linha por venda, criada na primeira vez que alguém mexe (sem a linha vale o padrão:
+    transferência pendente, sem gravame, saída no RENAVE pendente). O prazo da transferência
+    é sempre a data da venda + 30 dias (`app/linha.py`).
+    """
+
+    __tablename__ = "pos_venda"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id"), unique=True)
+    # Transferência para o nome do comprador
+    transferido_em: Mapped[date | None] = mapped_column(Date)
+    transferencia_obs: Mapped[str | None] = mapped_column(String(300))
+    # Gravame (alienação fiduciária): registro na B3, baixa na Tecnobank
+    gravame_situacao: Mapped[SituacaoGravame] = mapped_column(
+        _enum(SituacaoGravame), default=SituacaoGravame.sem_gravame
+    )
+    gravame_plataforma: Mapped[str | None] = mapped_column(String(40))  # onde foi registrado
+    gravame_credor: Mapped[str | None] = mapped_column(String(120))  # a loja ou o banco
+    gravame_contrato: Mapped[str | None] = mapped_column(String(60))
+    gravame_registrado_em: Mapped[date | None] = mapped_column(Date)
+    gravame_baixado_em: Mapped[date | None] = mapped_column(Date)
+    gravame_obs: Mapped[str | None] = mapped_column(String(300))
+    # Quando o sistema avisou "fazer a baixa na Tecnobank" (uma vez só por venda)
+    gravame_baixa_avisada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # RENAVE: saída do estoque na venda (vazia = pendente)
+    renave_saida_em: Mapped[date | None] = mapped_column(Date)
+    renave_saida_protocolo: Mapped[str | None] = mapped_column(String(40))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    venda: Mapped[Venda] = relationship()
+
+    @property
+    def veiculo_id(self) -> int | None:  # o audit log liga a mudança ao veículo
+        return self.venda.veiculo_id if self.venda is not None else None
+
+
+class EtapaTransferencia(Base):
+    """Lembretes da transferência, editáveis pelo dono como a régua: dias desde a venda,
+    mensagem ao comprador (10, 20, 25) ou alerta interno (30: o prazo venceu)."""
+
+    __tablename__ = "transferencia_etapas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dias: Mapped[int] = mapped_column(Integer, unique=True)  # desde a data da venda
+    nome: Mapped[str] = mapped_column(String(60))
+    acao: Mapped[AcaoEtapa] = mapped_column(_enum(AcaoEtapa))  # mensagem | alerta_interno
+    texto: Mapped[str] = mapped_column(Text)
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ConfiguracaoLinha(Base):
+    """Ajustes da linha do veículo feitos pelo dono. Linha única (id = 1)."""
+
+    __tablename__ = "configuracao_linha"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Modelo da notificação extrajudicial (vazio = modelo provisório do sistema, até o
+    # advogado da loja mandar o oficial).
+    notificacao_modelo: Mapped[str | None] = mapped_column(Text)
+    # As etapas padrão dos lembretes de transferência já foram criadas.
+    transferencia_etapas_criadas: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AvisoLinha(Base):
+    """Cada aviso da linha do veículo já dado: alerta de débito (15, 7 e 0 dias), lembrete ao
+    comprador e alerta do prazo da transferência, "fazer a baixa do gravame".
+
+    `chave` é única: o mesmo aviso nunca sai duas vezes (agendador repetido, duas cópias
+    rodando, simulação de datas). Só inserção; fica fora do audit log, como os disparos da régua.
+    """
+
+    __tablename__ = "avisos_linha"
+    __table_args__ = (Index("ix_avisos_linha_criado_em", "criado_em"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(120), unique=True)
+    tipo: Mapped[str] = mapped_column(String(30))  # debito | transferencia | gravame
+    para: Mapped[str] = mapped_column(String(20))  # equipe | comprador
+    veiculo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="CASCADE"), index=True
+    )
+    venda_id: Mapped[int | None] = mapped_column(ForeignKey("vendas.id"), index=True)
+    debito_id: Mapped[int | None] = mapped_column(
+        ForeignKey("debitos_veiculo.id", ondelete="SET NULL")
+    )
+    dia: Mapped[date] = mapped_column(Date)  # o "hoje" do agendador (pode ser simulado)
+    canal: Mapped[str] = mapped_column(String(20))  # interno | registro | (whatsapp)
+    # alerta | registrado | enviado | falhou | sem_telefone
+    status: Mapped[str] = mapped_column(String(20))
+    texto: Mapped[str] = mapped_column(Text)
+    detalhe: Mapped[str | None] = mapped_column(String(300))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AuditLog(Base):

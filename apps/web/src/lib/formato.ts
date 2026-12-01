@@ -1,13 +1,16 @@
 import type {
   AcaoEtapa,
   FormaPagamento,
+  Gravidade,
   Perfil,
   RegraComissao,
   Situacao,
+  SituacaoGravame,
   SituacaoParcela,
   StatusCobranca,
   StatusComissao,
   TipoCusto,
+  TipoDebito,
   TipoVeiculo,
 } from "./tipos";
 
@@ -249,4 +252,44 @@ export function somarDias(iso: string, dias: number): string {
   const [ano, mes, dia] = iso.split("-").map(Number);
   const d = new Date(Date.UTC(ano, mes - 1, dia + dias));
   return d.toISOString().slice(0, 10);
+}
+
+// ---------- Linha do veículo
+
+export const TIPO_DEBITO: Record<TipoDebito, string> = {
+  ipva: "IPVA",
+  licenciamento: "Licenciamento",
+  multa: "Multa",
+  outro: "Outro",
+};
+
+export const SITUACAO_GRAVAME: Record<SituacaoGravame, string> = {
+  sem_gravame: "Sem gravame",
+  registrado: "Registrado",
+  baixa_pendente: "Baixa pendente",
+  baixado: "Baixado",
+};
+
+export const COR_GRAVIDADE: Record<Gravidade, "vermelho" | "laranja" | "amarelo" | "cinza"> = {
+  vermelho: "vermelho",
+  laranja: "laranja",
+  amarelo: "amarelo",
+  cinza: "cinza",
+};
+
+/** Situação de um aviso da linha do veículo, para a tela. */
+export const STATUS_AVISO: Record<string, string> = {
+  alerta: "aviso interno",
+  registrado: "só registrada (WhatsApp ainda não ligado)",
+  enviado: "enviada",
+  falhou: "falhou",
+  sem_telefone: "sem telefone",
+};
+
+/** dias até o prazo → "vence em 3 dias", "vence hoje", "venceu há 2 dias" */
+export function prazoRelativo(dias: number, verbo = "vence"): string {
+  if (dias > 1) return `${verbo} em ${dias} dias`;
+  if (dias === 1) return `${verbo} amanhã`;
+  if (dias === 0) return `${verbo} hoje`;
+  return `venceu há ${-dias} ${dias === -1 ? "dia" : "dias"}`;
 }

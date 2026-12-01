@@ -23,11 +23,14 @@ from app.models import (
     RegraComissao,
     Semaforo,
     Situacao,
+    SituacaoDebito,
+    SituacaoGravame,
     SituacaoParcela,
     StatusCobranca,
     StatusComissao,
     StatusVenda,
     TipoCusto,
+    TipoDebito,
     TipoVeiculo,
 )
 
@@ -1094,3 +1097,225 @@ class ReenvioOut(BaseModel):
 
 
 VendaOut.model_rebuild()
+
+
+# ---------- Linha do veículo ----------
+
+Gravidade = Literal["vermelho", "laranja", "amarelo", "cinza"]
+
+
+class PendenciaOut(BaseModel):
+    # debito | debito_a_venda | sem_laudo | transferencia | gravame | renave_entrada |
+    # renave_saida
+    tipo: str
+    gravidade: Gravidade
+    titulo: str
+    detalhe: str | None
+    veiculo_id: int
+    veiculo: str
+    venda_id: int | None
+    prazo: date | None
+
+
+class AvisoLinhaOut(Modelo):
+    id: int
+    tipo: str  # debito | transferencia | gravame
+    para: str  # equipe | comprador
+    veiculo_id: int | None
+    venda_id: int | None
+    dia: date
+    canal: str
+    status: str
+    texto: str
+    detalhe: str | None
+    criado_em: datetime
+
+
+class PendenciasOut(BaseModel):
+    hoje: date
+    pendencias: list[PendenciaOut]
+    avisos: list[AvisoLinhaOut]  # últimos dias
+
+
+class CartaoQuadro(BaseModel):
+    id: int
+    tipo: TipoVeiculo
+    descricao: str
+    marca: str
+    modelo: str
+    ano_modelo: int | None
+    placa: str | None
+    foto_capa: str | None
+    preco_venda: Decimal | None
+    situacao: Situacao
+    situacao_desde: datetime
+    dias_na_etapa: int
+    parado: bool
+    # Por que não pode ir "à venda" agora (sem preço, débito em aberto); None = pode.
+    bloqueio_a_venda: str | None
+    vendido: bool
+    pendencias: list[PendenciaOut]
+
+
+class ColunaQuadro(BaseModel):
+    situacao: Situacao
+    total: int
+    cartoes: list[CartaoQuadro]  # concluído: só os recentes e os com pendência
+
+
+class QuadroOut(BaseModel):
+    hoje: date
+    dias_parado_alerta: int
+    colunas: list[ColunaQuadro]
+
+
+class EtapaDoVeiculo(BaseModel):
+    situacao: Situacao
+    entrou_em: datetime
+    usuario_nome: str | None
+    dias: int  # quanto tempo ficou (ou está) nesta etapa
+
+
+class DebitoOut(BaseModel):
+    id: int
+    tipo: TipoDebito
+    descricao: str
+    valor: Decimal | None  # só com custos.ver
+    prazo: date
+    situacao: SituacaoDebito
+    pago_em: date | None
+    custo_id: int | None
+    custo_automatico: bool
+    dias_para_o_prazo: int  # negativo: venceu
+
+
+class DebitoCriar(BaseModel):
+    tipo: TipoDebito
+    descricao: Texto = Field(max_length=200)
+    valor: ValorPositivo
+    prazo: date
+
+
+class DebitoEditar(BaseModel):
+    tipo: TipoDebito | None = None
+    descricao: Texto | None = Field(None, max_length=200)
+    valor: ValorPositivo | None = None
+    prazo: date | None = None
+
+
+class DebitoPagar(BaseModel):
+    pago_em: date | None = None  # padrão: hoje
+    # Custo (tipo débito) já lançado à mão para este débito: liga em vez de criar outro.
+    custo_id: int | None = None
+
+
+class RenaveOut(BaseModel):
+    entrada_em: date | None
+    entrada_protocolo: str | None
+    saida_em: date | None
+    saida_protocolo: str | None
+    tem_venda: bool  # a saída só existe com venda ativa
+
+
+class RenaveEditar(BaseModel):
+    feita_em: date | None  # vazio = pendente
+    protocolo: TextoOpcional = Field(None, max_length=40)
+
+
+class PosVendaOut(BaseModel):
+    venda_id: int
+    data_venda: date
+    forma: FormaPagamento
+    comprador: PessoaRef
+    comprador_telefone: str | None
+    # Transferência
+    prazo_transferencia: date
+    dias_para_o_prazo: int  # negativo: venceu
+    transferido_em: date | None
+    transferencia_obs: str | None
+    # Gravame
+    tem_gravame: bool  # financiado pelo banco ou parcelado na loja
+    tem_carne: bool  # parcelado na loja: o sistema avisa a baixa quando quitar
+    carne_quitado: bool
+    gravame_situacao: SituacaoGravame
+    gravame_plataforma: str | None
+    gravame_credor: str | None
+    gravame_contrato: str | None
+    gravame_registrado_em: date | None
+    gravame_baixado_em: date | None
+    gravame_obs: str | None
+    gravame_baixa_avisada_em: datetime | None
+
+
+class TransferenciaEditar(BaseModel):
+    transferido_em: date | None  # vazio = pendente
+    observacao: TextoOpcional = Field(None, max_length=300)
+
+
+class GravameEditar(BaseModel):
+    situacao: SituacaoGravame
+    plataforma: TextoOpcional = Field(None, max_length=40)
+    credor: TextoOpcional = Field(None, max_length=120)
+    contrato: TextoOpcional = Field(None, max_length=60)
+    registrado_em: date | None = None
+    baixado_em: date | None = None
+    observacao: TextoOpcional = Field(None, max_length=300)
+
+
+class LinhaVeiculoOut(BaseModel):
+    veiculo_id: int
+    hoje: date
+    situacao: Situacao
+    etapas: list[EtapaDoVeiculo]
+    debitos: list[DebitoOut]
+    bloqueio_a_venda: str | None
+    renave: RenaveOut
+    pos_venda: PosVendaOut | None  # só com linha.pos_venda e venda ativa
+    pendencias: list[PendenciaOut]
+    avisos: list[AvisoLinhaOut]
+    # Débito lançado com o veículo já à venda: a tela avisa (não bloqueia o lançamento).
+    aviso: str | None = None
+
+
+class NotificacaoOut(BaseModel):
+    venda_id: int
+    veiculo_id: int
+    modelo: str
+    provisorio: bool  # ainda é o modelo provisório (o do advogado não chegou)
+    valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
+    variaveis: dict[str, str]
+    prazo: date
+    vencido: bool
+    transferido_em: date | None
+
+
+class EtapaTransferenciaOut(Modelo):
+    id: int
+    dias: int
+    nome: str
+    acao: AcaoEtapa
+    texto: str
+    ativa: bool
+    avisos: int = 0  # quantos já saíram
+
+
+class EtapaTransferenciaEditar(BaseModel):
+    dias: int | None = Field(None, ge=1, le=120)
+    nome: Texto | None = Field(None, max_length=60)
+    texto: TextoEtapa | None = None
+    ativa: bool | None = None
+
+
+class ConfigLinhaOut(BaseModel):
+    etapas: list[EtapaTransferenciaOut]
+    variaveis_transferencia: dict[str, str]
+    canal: str
+    notificacao_modelo: str
+    notificacao_provisoria: bool
+    notificacao_modelo_padrao: str  # o provisório do sistema (para restaurar)
+    variaveis_notificacao: dict[str, str]
+
+
+class NotificacaoModeloEditar(BaseModel):
+    # vazio = volta ao modelo provisório do sistema
+    modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None

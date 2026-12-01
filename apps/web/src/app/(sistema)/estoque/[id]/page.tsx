@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { ListaEventos } from "@/components/Eventos";
 import { ParcelasDaVenda } from "@/components/cobranca/ParcelasDaVenda";
+import { LinhaDoVeiculo } from "@/components/linha/LinhaDoVeiculo";
 import { Semaforo } from "@/components/placa/Laudo";
 import { FormVeiculo } from "@/components/FormVeiculo";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -595,6 +596,14 @@ function Veiculo() {
             </div>
           </Secao>
         )}
+
+        <LinhaDoVeiculo
+          v={v}
+          aoMudarVeiculo={() => {
+            mutate();
+            recarregarHistorico();
+          }}
+        />
 
         <Fotos v={v} aoMudar={atualizar} />
 

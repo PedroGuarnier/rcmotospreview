@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app import audit
 from app.config import obter_config
 from app.db import SessionLocal
+from app.linha import instalar as instalar_linha
 from app.rotas import (
     aportes,
     assistente,
@@ -16,6 +17,7 @@ from app.rotas import (
     comissoes,
     configuracoes,
     historico,
+    linha,
     painel,
     procedencia,
     procura,
@@ -28,6 +30,7 @@ from app.rotas import (
 
 cfg = obter_config()
 audit.instalar(SessionLocal)
+instalar_linha(SessionLocal)  # entrada nas etapas e baixa do gravame
 
 app = FastAPI(
     title="RC Motos Digital — API",
@@ -47,6 +50,7 @@ for modulo in (
     painel,
     aportes,
     historico,
+    linha,
     procedencia,
     procura,
     configuracoes,

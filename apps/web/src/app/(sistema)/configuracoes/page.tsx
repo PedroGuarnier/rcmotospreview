@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { Exigir } from "@/components/Sessao";
 import { ConfigRegua } from "@/components/cobranca/ConfigRegua";
+import { ConfigLinha } from "@/components/linha/ConfigLinha";
 import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
@@ -21,6 +22,9 @@ function Conteudo() {
       <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />
       <div className="mt-4 max-w-3xl">
         <ConfigRegua />
+      </div>
+      <div className="mt-4 max-w-3xl">
+        <ConfigLinha />
       </div>
     </>
   );

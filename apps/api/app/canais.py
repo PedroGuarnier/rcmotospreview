@@ -19,7 +19,10 @@ class Mensagem:
     telefone: str  # só dígitos, com DDD
     texto: str
     venda_id: int
-    parcela_id: int
+    parcela_id: int | None = None  # None fora da cobrança (ex.: lembrete de transferência)
+    # Do que se trata ("cobranca" | "transferencia"): o canal do WhatsApp escolhe o template
+    # aprovado pela Meta por aqui.
+    assunto: str = "cobranca"
 
 
 @dataclass(frozen=True)

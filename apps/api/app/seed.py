@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app import audit, cobranca, procedencia, regua, schemas, servicos
+from app import audit, cobranca, linha, procedencia, regua, schemas, servicos
 from app.cobranca import somar_meses
 from app.config import obter_config
 from app.db import SessionLocal
@@ -22,17 +22,24 @@ from app.models import (
     Aporte,
     Cobranca,
     CustoVeiculo,
+    DebitoVeiculo,
+    EtapaVeiculo,
     FormaPagamento,
     Parcela,
     Perfil,
+    PosVenda,
     RegraComissao,
     Situacao,
+    SituacaoDebito,
+    SituacaoGravame,
     SituacaoParcela,
     StatusCobranca,
     TipoCusto,
+    TipoDebito,
     TipoVeiculo,
     Usuario,
     Veiculo,
+    Venda,
 )
 from app.security import gerar_hash
 from app.tempo import hoje
@@ -425,6 +432,7 @@ def criar_demo(db, dono: Usuario) -> None:
             dono,
         )
     carnes_ilustrativos(db, dia)
+    linha_ilustrativa(db, dono, dia, veiculos)
     # Laudos de procedência ilustrativos para o que está à venda (provedor de demonstração)
     if procedencia.provedor_ativo() == "demonstracao":
         for v in veiculos:
@@ -442,8 +450,163 @@ def criar_demo(db, dono: Usuario) -> None:
     print(f"Dados ilustrativos criados. Senha dos usuários de exemplo: {SENHA_DEMO}")
 
 
+def linha_ilustrativa(db, dono: Usuario, dia, veiculos: list[Veiculo]) -> None:
+    """Linha do veículo de exemplo: débito vencendo em 7 dias (e o veículo bloqueado por ele),
+    débito já pago ligado ao custo lançado, transferência no dia 22 e outra vencida, gravame
+    aguardando a baixa, RENAVE pendente. Tudo ilustrativo."""
+    meio_dia = datetime.now(UTC).replace(hour=15, minute=0, second=0, microsecond=0)
+
+    def em(data) -> datetime:
+        return meio_dia - timedelta(days=(dia - data).days)
+
+    bros, onix = veiculos[4], veiculos[6]
+    # Bros (documentação): IPVA pago (ligado ao custo já lançado, sem duplicar) e
+    # licenciamento vencendo em 7 dias, que a impede de ir à venda.
+    ipva_custo = next(c for c in bros.custos if c.tipo == TipoCusto.debito)
+    bros.debitos.append(
+        DebitoVeiculo(
+            tipo=TipoDebito.ipva,
+            descricao="IPVA 2026",
+            valor=ipva_custo.valor,
+            prazo=dia - timedelta(days=10),
+            situacao=SituacaoDebito.pago,
+            pago_em=ipva_custo.data,
+            custo=ipva_custo,
+            registrado_por_id=dono.id,
+        )
+    )
+    bros.debitos.append(
+        DebitoVeiculo(
+            tipo=TipoDebito.licenciamento,
+            descricao="Licenciamento 2026",
+            valor=Decimal("172.50"),
+            prazo=dia + timedelta(days=7),
+            registrado_por_id=dono.id,
+        )
+    )
+    onix.debitos.append(
+        DebitoVeiculo(
+            tipo=TipoDebito.multa,
+            descricao="Multa por excesso de velocidade",
+            valor=Decimal("195.23"),
+            prazo=dia + timedelta(days=12),
+            registrado_por_id=dono.id,
+        )
+    )
+
+    # Venda há 22 dias (transferência pendente, já recebeu os lembretes dos dias 10 e 20)
+    servicos.registrar_venda(
+        db,
+        schemas.VendaCriar(
+            veiculo_id=veiculos[10].id,
+            cliente_novo=schemas.ClienteCriar(
+                nome="Cliente 6 (exemplo)", telefone="86999000006", cpf_cnpj=cpf_ilustrativo(6)
+            ),
+            valor=Decimal("26500"),
+            forma=FormaPagamento.a_vista,
+            data_venda=dia - timedelta(days=22),
+        ),
+        dono,
+    )
+    # Venda parcelada na loja há 100 dias, carnê todo pago: gravame aguardando a baixa
+    quitada = servicos.registrar_venda(
+        db,
+        schemas.VendaCriar(
+            veiculo_id=veiculos[11].id,
+            cliente_novo=schemas.ClienteCriar(
+                nome="Cliente 7 (exemplo)",
+                telefone="86999000007",
+                cpf_cnpj=cpf_ilustrativo(7),
+                endereco="Endereço ilustrativo, Teresina (PI)",
+            ),
+            valor=Decimal("48000"),
+            forma=FormaPagamento.parcelado_loja,
+            data_venda=dia - timedelta(days=100),
+            entrada=Decimal("36000"),
+            numero_parcelas=3,
+            valor_parcela=Decimal("4000"),
+            primeiro_vencimento=dia - timedelta(days=90),
+        ),
+        dono,
+    )
+    db.flush()
+    carne = quitada.cobranca
+    carne.ilustrativa = True
+    carne.status = StatusCobranca.criada
+    hb20 = veiculos[11]
+    hb20.situacao = Situacao.pos_venda
+    hb20.situacao_desde = meio_dia - timedelta(days=60)
+    db.add(
+        PosVenda(
+            venda=quitada,
+            transferido_em=quitada.data_venda + timedelta(days=12),
+            gravame_situacao=SituacaoGravame.registrado,
+            gravame_plataforma="B3",
+            gravame_credor="RC Motos (exemplo)",
+            gravame_contrato="B3-EXEMPLO-0001",
+            gravame_registrado_em=quitada.data_venda + timedelta(days=1),
+            renave_saida_em=quitada.data_venda + timedelta(days=1),
+        )
+    )
+    db.flush()
+    for parcela in carne.parcelas:  # a última paga dispara o aviso "fazer a baixa"
+        parcela.situacao = SituacaoParcela.paga
+        parcela.asaas_status = "RECEIVED"
+        parcela.valor_pago = parcela.valor
+        parcela.pago_em = parcela.vencimento
+    db.flush()
+
+    # Pós-venda das outras vendas: transferidas as antigas; a de 38 dias está vencida.
+    for venda in db.scalars(select(Venda).where(Venda.id != quitada.id)).all():
+        idade = (dia - venda.data_venda).days
+        pos = PosVenda(venda=venda, gravame_situacao=SituacaoGravame.sem_gravame)
+        if idade >= 40:
+            pos.transferido_em = venda.data_venda + timedelta(days=18)
+        if idade >= 5:
+            pos.renave_saida_em = venda.data_venda + timedelta(days=1)  # a de 3 dias: pendente
+        if venda.forma == FormaPagamento.financiado_banco:
+            pos.gravame_situacao = SituacaoGravame.registrado
+            pos.gravame_plataforma = "B3"
+            pos.gravame_credor = venda.banco
+            pos.gravame_contrato = "BANCO-EXEMPLO-123"
+            pos.gravame_registrado_em = venda.data_venda + timedelta(days=2)
+        elif venda.forma == FormaPagamento.parcelado_loja:
+            pos.gravame_situacao = SituacaoGravame.registrado
+            pos.gravame_plataforma = "B3"
+            pos.gravame_credor = "RC Motos (exemplo)"
+            pos.gravame_contrato = f"B3-EXEMPLO-{venda.id:04d}"
+            pos.gravame_registrado_em = venda.data_venda + timedelta(days=1)
+        db.add(pos)
+    db.flush()
+    # Histórico de etapas coerente com as datas de exemplo: compra na data da compra, à venda
+    # antes da venda e "vendido" na data da venda (o seed registra as vendas hoje, com data
+    # antiga). RENAVE: entrada feita para quase todos (ficam pendentes o Onix e a Pop).
+    for v in veiculos:
+        venda = v.venda_ativa
+        if venda is not None and v.data_compra > venda.data_venda - timedelta(days=20):
+            v.data_compra = venda.data_venda - timedelta(days=20)
+        if v.situacao != Situacao.compra:
+            db.add(
+                EtapaVeiculo(veiculo_id=v.id, situacao=Situacao.compra, entrou_em=em(v.data_compra))
+            )
+        for etapa in db.scalars(select(EtapaVeiculo).where(EtapaVeiculo.veiculo_id == v.id)):
+            if venda is not None and etapa.situacao == Situacao.vendido:
+                etapa.entrou_em = em(venda.data_venda)
+            elif venda is not None and etapa.situacao == Situacao.a_venda:
+                etapa.entrou_em = min(etapa.entrou_em, em(venda.data_venda - timedelta(days=10)))
+        if venda is not None and v.situacao == Situacao.vendido:
+            v.situacao_desde = em(venda.data_venda)
+        if v.placa not in ("PIF7G89", "PIC4D56"):
+            v.renave_entrada_em = v.data_compra + timedelta(days=2)
+            v.renave_entrada_protocolo = f"EXEMPLO-{v.id:04d}"
+    db.commit()
+    # Histórico dos avisos: roda os últimos 25 dias como se tivessem passado.
+    linha.simular(db, dia - timedelta(days=25), dia, gravar=True)
+
+
 def main() -> None:
     audit.instalar(SessionLocal)
+    linha.instalar(SessionLocal)
     with SessionLocal() as db:
         dono = criar_dono(db)
         if "--demo" in sys.argv:

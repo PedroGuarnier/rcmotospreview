@@ -34,6 +34,13 @@ const ICONES = {
       <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
     </>
   ),
+  quadro: (
+    <>
+      <rect x="3" y="4" width="5" height="16" rx="1.5" />
+      <rect x="10" y="4" width="5" height="11" rx="1.5" />
+      <rect x="17" y="4" width="4" height="7" rx="1.5" />
+    </>
+  ),
   assistente: (
     <>
       <path d="M20 4.5H4A1.5 1.5 0 0 0 2.5 6v9A1.5 1.5 0 0 0 4 16.5h3.5V20l4.5-3.5h8a1.5 1.5 0 0 0 1.5-1.5V6A1.5 1.5 0 0 0 20 4.5Z" />
@@ -140,6 +147,8 @@ function temAlguma(eu: Eu, permissao?: Permissao | Permissao[]): boolean {
 const MENU: ItemMenu[] = [
   { href: "/painel", rotulo: "Painel", icone: "painel", permissao: "painel.ver", principal: true },
   { href: "/estoque", rotulo: "Estoque", icone: "estoque", permissao: "estoque.ver", principal: true },
+  // linha do veículo: etapas, débitos, transferência, gravame e RENAVE
+  { href: "/quadro", rotulo: "Quadro", icone: "quadro", permissao: "estoque.ver" },
   // por mensagem: cadastrar e alterar veículo (estoque.editar), registrar venda
   // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
   {
@@ -208,7 +217,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     <Contexto.Provider value={eu}>
       <div className="lg:flex">
         {/* Menu lateral (computador) */}
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-tinta text-white lg:flex">
+        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
           <Link href={paginaInicial(eu)} className="flex items-center gap-3 px-5 py-5">
             <Image src="/logo.png" alt="" width={44} height={44} priority />
             <span className="display text-xl">
@@ -243,7 +252,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
 
         <div className="min-w-0 flex-1">
           {/* Barra superior (celular) */}
-          <header className="sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2.5 text-white lg:hidden">
+          <header className="sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2.5 text-white lg:hidden print:hidden">
             <Link href={paginaInicial(eu)} className="flex items-center gap-2.5">
               <Image src="/logo.png" alt="" width={36} height={36} priority />
               <span className="display text-lg">
@@ -281,18 +290,18 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
           </header>
 
           {eu.dados_demo && (
-            <p className="bg-amarelo px-4 py-1.5 text-center text-xs font-semibold text-tinta">
+            <p className="bg-amarelo px-4 py-1.5 text-center text-xs font-semibold text-tinta print:hidden">
               Ambiente de demonstração — todos os números e nomes são ilustrativos.
             </p>
           )}
 
-          <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8">{children}</main>
+          <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8 print:max-w-none print:p-0">{children}</main>
         </div>
 
         {/* Barra inferior (celular) */}
         <nav
           aria-label="Menu principal"
-          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-borda bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-borda bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
         >
           {itens
             .filter((i) => i.principal)

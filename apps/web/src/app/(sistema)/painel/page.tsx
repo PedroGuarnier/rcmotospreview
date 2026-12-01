@@ -4,6 +4,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
+import { PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
@@ -133,6 +134,12 @@ function Conteudo() {
       {pode("cobranca.ver") && (
         <div className="mt-4">
           <AvisosDoDia />
+        </div>
+      )}
+
+      {pode("estoque.ver") && (
+        <div className="mt-4">
+          <PendenciasLinha />
         </div>
       )}
 

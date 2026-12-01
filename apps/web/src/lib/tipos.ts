@@ -33,7 +33,8 @@ export type Permissao =
   | "historico.veiculo_ver"
   | "configuracoes.editar"
   | "cobranca.ver"
-  | "cobranca.gerir";
+  | "cobranca.gerir"
+  | "linha.pos_venda";
 
 export interface Usuario {
   id: number;
@@ -745,4 +746,181 @@ export interface Reenvio {
   status: string;
   detalhe: string | null;
   texto: string;
+}
+
+// ---------- Linha do veículo ----------
+
+export type TipoDebito = "ipva" | "licenciamento" | "multa" | "outro";
+export type SituacaoDebito = "aberto" | "pago";
+export type SituacaoGravame = "sem_gravame" | "registrado" | "baixa_pendente" | "baixado";
+export type Gravidade = "vermelho" | "laranja" | "amarelo" | "cinza";
+export type TipoPendencia =
+  | "debito"
+  | "debito_a_venda"
+  | "sem_laudo"
+  | "transferencia"
+  | "gravame"
+  | "renave_entrada"
+  | "renave_saida";
+
+export interface Pendencia {
+  tipo: TipoPendencia;
+  gravidade: Gravidade;
+  titulo: string;
+  detalhe: string | null;
+  veiculo_id: number;
+  veiculo: string;
+  venda_id: number | null;
+  prazo: string | null;
+}
+
+export interface AvisoLinha {
+  id: number;
+  tipo: "debito" | "transferencia" | "gravame";
+  para: "equipe" | "comprador";
+  veiculo_id: number | null;
+  venda_id: number | null;
+  /** o dia do agendador (pode ser simulado) */
+  dia: string;
+  canal: string;
+  /** alerta | registrado | enviado | falhou | sem_telefone */
+  status: string;
+  texto: string;
+  detalhe: string | null;
+  criado_em: string;
+}
+
+export interface Pendencias {
+  hoje: string;
+  pendencias: Pendencia[];
+  avisos: AvisoLinha[];
+}
+
+export interface CartaoQuadro {
+  id: number;
+  tipo: TipoVeiculo;
+  descricao: string;
+  marca: string;
+  modelo: string;
+  ano_modelo: number | null;
+  placa: string | null;
+  foto_capa: string | null;
+  preco_venda: string | null;
+  situacao: Situacao;
+  situacao_desde: string;
+  dias_na_etapa: number;
+  parado: boolean;
+  /** por que não pode ir "à venda" agora; null = pode */
+  bloqueio_a_venda: string | null;
+  vendido: boolean;
+  pendencias: Pendencia[];
+}
+
+export interface Quadro {
+  hoje: string;
+  dias_parado_alerta: number;
+  colunas: { situacao: Situacao; total: number; cartoes: CartaoQuadro[] }[];
+}
+
+export interface EtapaDoVeiculo {
+  situacao: Situacao;
+  entrou_em: string;
+  usuario_nome: string | null;
+  dias: number;
+}
+
+export interface Debito {
+  id: number;
+  tipo: TipoDebito;
+  descricao: string;
+  /** só com custos.ver */
+  valor: string | null;
+  prazo: string;
+  situacao: SituacaoDebito;
+  pago_em: string | null;
+  custo_id: number | null;
+  custo_automatico: boolean;
+  /** negativo: venceu */
+  dias_para_o_prazo: number;
+}
+
+export interface Renave {
+  entrada_em: string | null;
+  entrada_protocolo: string | null;
+  saida_em: string | null;
+  saida_protocolo: string | null;
+  tem_venda: boolean;
+}
+
+export interface PosVenda {
+  venda_id: number;
+  data_venda: string;
+  forma: FormaPagamento;
+  comprador: PessoaRef;
+  comprador_telefone: string | null;
+  prazo_transferencia: string;
+  dias_para_o_prazo: number;
+  transferido_em: string | null;
+  transferencia_obs: string | null;
+  tem_gravame: boolean;
+  tem_carne: boolean;
+  carne_quitado: boolean;
+  gravame_situacao: SituacaoGravame;
+  gravame_plataforma: string | null;
+  gravame_credor: string | null;
+  gravame_contrato: string | null;
+  gravame_registrado_em: string | null;
+  gravame_baixado_em: string | null;
+  gravame_obs: string | null;
+  gravame_baixa_avisada_em: string | null;
+}
+
+export interface LinhaVeiculo {
+  veiculo_id: number;
+  hoje: string;
+  situacao: Situacao;
+  etapas: EtapaDoVeiculo[];
+  debitos: Debito[];
+  bloqueio_a_venda: string | null;
+  renave: Renave;
+  /** só com linha.pos_venda e venda ativa */
+  pos_venda: PosVenda | null;
+  pendencias: Pendencia[];
+  avisos: AvisoLinha[];
+  /** débito lançado com o veículo já à venda */
+  aviso: string | null;
+}
+
+export interface Notificacao {
+  venda_id: number;
+  veiculo_id: number;
+  modelo: string;
+  /** ainda é o modelo provisório (o do advogado não chegou) */
+  provisorio: boolean;
+  /** da venda; os da loja vêm de LOJA_* */
+  valores: Record<string, string | null>;
+  variaveis: Record<string, string>;
+  prazo: string;
+  vencido: boolean;
+  transferido_em: string | null;
+}
+
+export interface EtapaTransferencia {
+  id: number;
+  dias: number;
+  nome: string;
+  acao: AcaoEtapa;
+  texto: string;
+  ativa: boolean;
+  avisos: number;
+}
+
+export interface ConfigLinha {
+  etapas: EtapaTransferencia[];
+  variaveis_transferencia: Record<string, string>;
+  canal: string;
+  notificacao_modelo: string;
+  notificacao_provisoria: boolean;
+  notificacao_modelo_padrao: string;
+  variaveis_notificacao: Record<string, string>;
 }

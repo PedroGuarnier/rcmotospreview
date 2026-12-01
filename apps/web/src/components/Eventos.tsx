@@ -13,6 +13,11 @@ const ENTIDADE: Record<string, string> = {
   configuracao: "configuração",
   usuario: "usuário",
   sessao: "",
+  // linha do veículo: o resumo já diz o que é ("débito: IPVA 2026", "pós-venda da venda nº 3")
+  debito: "",
+  pos_venda: "",
+  etapa_transferencia: "",
+  configuracao_linha: "configuração",
 };
 
 const CAMPO: Record<string, string> = {
@@ -63,6 +68,28 @@ const CAMPO: Record<string, string> = {
   ordem: "ordem",
   semaforo: "sinal",
   ilustrativo: "ilustrativo",
+  prazo: "prazo",
+  pago_em: "pago em",
+  custo_automatico: "custo lançado junto",
+  renave_entrada_em: "entrada no RENAVE",
+  renave_entrada_protocolo: "protocolo da entrada no RENAVE",
+  renave_saida_em: "saída no RENAVE",
+  renave_saida_protocolo: "protocolo da saída no RENAVE",
+  transferido_em: "transferido em",
+  transferencia_obs: "observação da transferência",
+  gravame_situacao: "gravame",
+  gravame_plataforma: "gravame registrado na",
+  gravame_credor: "credor do gravame",
+  gravame_contrato: "contrato do gravame",
+  gravame_registrado_em: "gravame registrado em",
+  gravame_baixado_em: "baixa do gravame em",
+  gravame_obs: "observação do gravame",
+  gravame_baixa_avisada_em: "aviso de baixa do gravame",
+  notificacao_modelo: "modelo da notificação",
+  transferencia_etapas_criadas: "lembretes padrão criados",
+  dias: "dia",
+  texto: "texto",
+  ativa: "ativa",
 };
 
 const DINHEIRO = new Set([
@@ -70,7 +97,7 @@ const DINHEIRO = new Set([
 ]);
 const OCULTOS = new Set([
   "veiculo_id", "cliente_id", "vendedor_id", "venda_id", "registrada_por_id", "registrado_por_id",
-  "cancelada_por_id", "cancelada_em", "consultado_por_id", "provedor", "arquivo", "miniatura", "regra", "regra_valor", "ordem",
+  "cancelada_por_id", "cancelada_em", "consultado_por_id", "custo_id", "provedor", "arquivo", "miniatura", "regra", "regra_valor", "ordem",
 ]);
 
 const VALOR: Record<string, string> = {
@@ -90,6 +117,15 @@ const VALOR: Record<string, string> = {
   percentual_lucro: "% do lucro",
   percentual_venda: "% da venda",
   valor_fixo: "valor fixo",
+  ipva: "IPVA",
+  licenciamento: "licenciamento",
+  multa: "multa",
+  aberto: "em aberto",
+  pago: "pago",
+  sem_gravame: "sem gravame",
+  registrado: "registrado",
+  baixa_pendente: "baixa pendente",
+  baixado: "baixado",
 };
 
 function valorLegivel(campo: string, valor: unknown): string {

@@ -36,6 +36,8 @@ class P(enum.StrEnum):
     cobranca_ver = "cobranca.ver"
     # Promessa, pausa da régua, contestação, opt-out, reenvio, tentar de novo no Asaas
     cobranca_gerir = "cobranca.gerir"
+    # Pós-venda: transferência pelo comprador (e a notificação extrajudicial) e gravame
+    linha_pos_venda = "linha.pos_venda"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -55,6 +57,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.historico_veiculo_ver,
             P.cobranca_ver,
             P.cobranca_gerir,
+            P.linha_pos_venda,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -66,6 +69,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.comissoes_pagar,
             P.cobranca_ver,
             P.cobranca_gerir,
+            P.linha_pos_venda,
         }
     ),
     Perfil.vendedor: frozenset({P.estoque_ver, P.vendas_registrar, P.clientes_ver}),

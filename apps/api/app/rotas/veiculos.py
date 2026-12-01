@@ -4,13 +4,14 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from app import fotos, procedencia, schemas
+from app import fotos, linha, procedencia, schemas
 from app.db import obter_db
 from app.models import (
     SITUACOES_EM_ESTOQUE,
     SITUACOES_VENDIDO,
     AuditLog,
     CustoVeiculo,
+    DebitoVeiculo,
     FotoVeiculo,
     Situacao,
     TipoVeiculo,
@@ -155,6 +156,11 @@ def _conferir_situacao(
             422,
             "Informe o preço de venda antes de colocar o veículo à venda.",
         )
+    if nova == Situacao.a_venda and veiculo.situacao != Situacao.a_venda:
+        # Débito da compra em aberto (IPVA, licenciamento, multa) segura o veículo.
+        motivo = linha.motivo_bloqueio_a_venda(object_session(veiculo), veiculo)
+        if motivo:
+            raise HTTPException(status.HTTP_409_CONFLICT, motivo)
 
 
 @router.get("", response_model=list[schemas.VeiculoOut])
@@ -337,6 +343,13 @@ def remover_custo(
     custo = next((c for c in veiculo.custos if c.id == custo_id), None)
     if custo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Custo não encontrado.")
+    debito = db.scalar(select(DebitoVeiculo).where(DebitoVeiculo.custo_id == custo.id))
+    if debito is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Este custo é o pagamento do débito “{debito.descricao}”. Para tirar, reabra o "
+            "débito na linha do veículo.",
+        )
     veiculo.custos.remove(custo)
     recalcular_venda_do_veiculo(veiculo)
     db.commit()

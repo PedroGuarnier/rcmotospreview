@@ -21,11 +21,15 @@ from app.models import (
     Cobranca,
     Comissao,
     Configuracao,
+    ConfiguracaoLinha,
     CustoVeiculo,
+    DebitoVeiculo,
     EtapaRegua,
+    EtapaTransferencia,
     FotoVeiculo,
     LaudoProcedencia,
     Parcela,
+    PosVenda,
     Usuario,
     Veiculo,
     Venda,
@@ -49,6 +53,12 @@ ENTIDADES: dict[type, str] = {
     Cobranca: "cobranca",
     Parcela: "parcela",
     EtapaRegua: "etapa_regua",
+    # Linha do veículo. As entradas em cada etapa (`veiculo_etapas`) e os avisos já dados
+    # (`avisos_linha`) são registros só de inserção e não entram aqui.
+    DebitoVeiculo: "debito",
+    PosVenda: "pos_venda",
+    EtapaTransferencia: "etapa_transferencia",
+    ConfiguracaoLinha: "configuracao_linha",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -94,6 +104,14 @@ def _rotulo(obj: Any) -> str:
         return f"parcela {obj.numero} da venda nº {obj.venda_id}"
     if isinstance(obj, EtapaRegua):
         return f"etapa da régua: {obj.nome}"
+    if isinstance(obj, DebitoVeiculo):
+        return f"débito: {obj.descricao}"
+    if isinstance(obj, PosVenda):
+        return f"pós-venda da venda nº {obj.venda_id}"
+    if isinstance(obj, EtapaTransferencia):
+        return f"lembrete da transferência: {obj.nome}"
+    if isinstance(obj, ConfiguracaoLinha):
+        return "da linha do veículo"
     return f"nº {obj.id}"
 
 

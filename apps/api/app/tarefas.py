@@ -18,7 +18,7 @@ import sys
 import time
 from datetime import date
 
-from app import audit, cobranca, regua
+from app import audit, cobranca, linha, regua
 from app.config import obter_config
 from app.db import SessionLocal
 from app.tempo import agora, hoje
@@ -50,6 +50,8 @@ def ciclo(conciliar_agora: bool) -> dict:
             if conciliar_agora:
                 feito["conciliacao"] = cobranca.conciliar(db)
             feito["regua"] = regua.rodar_regua(db, hoje(), momento=agora())
+            # Linha do veículo: alertas de débito, lembretes e prazo da transferência.
+            feito["linha"] = linha.rodar_avisos(db, hoje(), momento=agora())
             return feito
 
 
@@ -86,6 +88,8 @@ def laco() -> None:
                     _log(f"Carnês tentados de novo no Asaas: {feito['carnes']}.")
                 if feito["regua"]:
                     _log(f"Régua: {len(feito['regua'])} disparos.")
+                if feito.get("linha"):
+                    _log(f"Linha do veículo: {len(feito['linha'])} avisos.")
         time.sleep(max(intervalo - (time.monotonic() - inicio), 5))
 
 
@@ -108,6 +112,25 @@ def imprimir_simulacao(disparos: list[regua.Disparo]) -> None:
                 print(f"    | {linha}")
 
 
+def imprimir_avisos_linha(avisos: list[linha.Aviso]) -> None:
+    print("\nLinha do veículo (débitos e transferência):")
+    if not avisos:
+        print("Nenhum aviso no período.")
+        return
+    dia_atual = None
+    for a in avisos:
+        if a.dia != dia_atual:
+            dia_atual = a.dia
+            print(f"\n=== {a.dia:%d/%m/%Y} ({DIAS[a.dia.weekday()]})")
+        destino = "comprador" if a.para == "comprador" else "equipe"
+        print(
+            f"- {a.veiculo} — {a.tipo} para {destino}: {ROTULO_STATUS.get(a.status, a.status)}"
+            + (f" [{a.detalhe}]" if a.detalhe else "")
+        )
+        for texto in a.texto.splitlines():
+            print(f"    | {texto}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="python -m app.tarefas", description=__doc__.split("\n")[0]
@@ -118,6 +141,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--gravar", action="store_true", help="na simulação, grava os disparos")
     args = parser.parse_args(argv)
     audit.instalar(SessionLocal)
+    linha.instalar(SessionLocal)
 
     if args.simular_ate:
         if obter_config().producao:
@@ -137,10 +161,15 @@ def main(argv: list[str] | None = None) -> None:
             )
         )
         imprimir_simulacao(disparos)
+        with SessionLocal() as db:
+            avisos = linha.simular(db, desde, args.simular_ate, gravar=args.gravar)
+        imprimir_avisos_linha(avisos)
         return
     if args.uma_vez:
         feito = ciclo(conciliar_agora=True)
-        print(feito if "pulado" in feito else {**feito, "regua": len(feito["regua"])})
+        if "pulado" not in feito:
+            feito = {**feito, "regua": len(feito["regua"]), "linha": len(feito["linha"])}
+        print(feito)
         return
     laco()
 
