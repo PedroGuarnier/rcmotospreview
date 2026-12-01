@@ -18,9 +18,10 @@
   bottom: max(var(--rodape), var(--teclado, 0px));
   z-index: 20;
   margin-top: auto;
-  padding-top: 1.5rem;
+  padding-top: 1rem;
   padding-bottom: 0.5rem;
-  background: linear-gradient(to top, var(--color-gelo) 70%, transparent);
+  /* fundo liso (sem degradê): a conversa passa por baixo do campo */
+  background: var(--color-gelo);
 }
 
 @media (min-width: 64rem) {
@@ -30,9 +31,10 @@
   }
 }
 
-/* O foco contorna a caixa inteira (texto + botão), não o retângulo do textarea. */
+/* O foco contorna a caixa inteira (texto + botão), não o retângulo do textarea. Azul, como o
+   foco do resto do sistema em fundo claro (o amarelo some no gelo). */
 .assistente__caixa:focus-within {
-  outline: 3px solid var(--color-amarelo);
+  outline: 3px solid var(--color-azul);
   outline-offset: 2px;
   border-color: var(--color-azul);
 }

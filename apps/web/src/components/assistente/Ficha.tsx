@@ -30,7 +30,7 @@ function Vazia({ cadastra }: { cadastra: boolean }) {
   return (
     <div className="text-sm text-suave">
       <p>O que eu entender das suas mensagens aparece aqui, campo por campo.</p>
-      <p className="mt-3 font-semibold text-tinta">
+      <p className="divisor mt-4 pt-4 font-semibold text-tinta">
         {cadastra ? "Para cadastrar eu preciso de:" : "Para registrar a venda eu preciso de:"}
       </p>
       <ul className="mt-1.5 space-y-1">
@@ -74,9 +74,12 @@ export function Ficha({
   const modo: Modo = resposta?.estado.modo ?? "cadastro";
 
   return (
-    <section aria-label={TITULO[modo]} className={`rounded-2xl border border-borda bg-white ${compacta ? "p-4" : "p-5"}`}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className={`display leading-none ${compacta ? "text-lg" : "text-xl"}`}>{TITULO[modo]}</h2>
+    <section
+      aria-label={TITULO[modo]}
+      className={compacta ? "rounded-bloco bg-white p-4" : "superficie px-6 py-7"}
+    >
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${compacta ? "mb-3" : "mb-4"}`}>
+        <h2 className={compacta ? "text-lg font-semibold leading-tight" : "titulo-display text-[26px]"}>{TITULO[modo]}</h2>
         {!vazia && <Situacao resposta={resposta} modo={modo} />}
       </div>
 
@@ -84,7 +87,7 @@ export function Ficha({
         <Vazia cadastra={cadastra} />
       ) : (
         <>
-          <dl className={compacta ? "grid grid-cols-2 gap-x-4 gap-y-2.5" : "divide-y divide-borda"}>
+          <dl className={compacta ? "grid grid-cols-2 gap-x-4 gap-y-3" : "lista-pontilhada"}>
             {dados.map((item) => {
               const larga = item.campo === "observacoes" || item.campo === "veiculo" || Boolean(item.antes);
               return (
@@ -95,11 +98,11 @@ export function Ficha({
                       ? larga
                         ? "col-span-2"
                         : ""
-                      : "flex items-baseline justify-between gap-4 py-2 first:pt-0"
+                      : "flex items-baseline justify-between gap-4 py-2.5 first:pt-0"
                   }
                 >
                   <dt className={`shrink-0 text-suave ${compacta ? "text-xs" : "text-sm"}`}>{item.rotulo}</dt>
-                  <dd className={`num min-w-0 break-words font-semibold ${compacta ? "text-sm" : "text-right text-[15px]"}`}>
+                  <dd className={`num min-w-0 break-words font-semibold ${compacta ? "text-sm" : "text-right text-base"}`}>
                     {item.antes ? (
                       <>
                         <span className="font-normal text-suave line-through decoration-suave/60">{item.antes}</span>
@@ -119,12 +122,12 @@ export function Ficha({
           </dl>
 
           {calculados.length > 0 && (
-            <dl className="mt-3 space-y-1 rounded-xl bg-gelo px-3 py-2.5 text-sm">
+            <dl className="mt-4 space-y-1.5 rounded-bloco bg-gelo px-4 py-3 text-sm">
               {calculados.map((item) => (
                 <div key={item.campo} className="flex items-baseline justify-between gap-4">
                   <dt className="text-suave">{item.rotulo}</dt>
                   <dd
-                    className={`num font-bold ${
+                    className={`num font-semibold ${
                       item.campo !== "lucro_previsto"
                         ? ""
                         : item.valor.includes("-")
@@ -143,15 +146,13 @@ export function Ficha({
           )}
 
           {resposta.faltando.length > 0 && (
-            <div className="mt-3">
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wider text-laranja">
-                {modo === "venda" ? "Falta para registrar" : "Falta para cadastrar"}
-              </p>
+            <div className="mt-4">
+              <p className="sobre mb-2 text-laranja">{modo === "venda" ? "Falta para registrar" : "Falta para cadastrar"}</p>
               <ul className="flex flex-wrap gap-1.5">
                 {resposta.faltando.map((campo) => (
                   <li
                     key={campo.campo}
-                    className="rounded-full border border-dashed border-laranja/60 bg-laranja/5 px-2.5 py-0.5 text-xs font-semibold text-laranja"
+                    className="rounded-full border-[1.5px] border-dotted border-laranja/60 bg-laranja/5 px-2.5 py-0.5 text-xs font-semibold text-laranja"
                   >
                     {campo.rotulo}
                   </li>
@@ -161,7 +162,7 @@ export function Ficha({
           )}
 
           {resposta.duplicado && (
-            <p className="mt-3 rounded-xl bg-vermelho/10 px-3 py-2 text-sm text-vermelho">
+            <p className="mt-4 rounded-bloco bg-vermelho/10 px-4 py-3 text-sm text-vermelho">
               {resposta.duplicado.campo === "placa" ? "Esta placa" : "Este chassi"} já está em{" "}
               <Link href={`/estoque/${resposta.duplicado.id}`} className="font-semibold underline underline-offset-2">
                 {resposta.duplicado.descricao}
@@ -179,7 +180,7 @@ export function Ficha({
           {resposta.avisos.length > 0 && (
             <ul className="mt-3 space-y-1.5">
               {resposta.avisos.map((aviso) => (
-                <li key={aviso} className="flex gap-2 rounded-xl bg-amarelo/25 px-3 py-2 text-xs leading-snug">
+                <li key={aviso} className="flex gap-2 rounded-bloco bg-amarelo/25 px-4 py-2.5 text-xs leading-snug">
                   <span aria-hidden className="font-bold">
                     !
                   </span>

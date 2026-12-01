@@ -14,7 +14,19 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { useEu, usePode } from "@/components/Sessao";
-import { Aviso, Botao, Campo, CampoValor, Carregando, Cartao, Etiqueta, Selecao, Titulo, useAcao } from "@/components/ui";
+import {
+  Aviso,
+  Botao,
+  Campo,
+  CampoValor,
+  Carregando,
+  Cartao,
+  Etiqueta,
+  Selecao,
+  Titulo,
+  classeBotao,
+  useAcao,
+} from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
 import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, somarDias, telefone } from "@/lib/formato";
 import type { Cliente, ConfigVenda, PessoaRef, TipoPagamento, VeiculoDetalhe, Venda } from "@/lib/tipos";
@@ -60,7 +72,7 @@ const ETAPAS: { chave: Etapa; rotulo: string }[] = [
 function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
   const indice = ETAPAS.findIndex((e) => e.chave === atual);
   return (
-    <ol className="mb-5 grid grid-cols-3 gap-2" aria-label="Etapas da venda">
+    <ol className="mb-6 grid grid-cols-3 gap-2" aria-label="Etapas da venda">
       {ETAPAS.map((e, i) => (
         <li key={e.chave}>
           <button
@@ -68,17 +80,17 @@ function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
             disabled={i > indice}
             onClick={() => aoIr(e.chave)}
             aria-current={i === indice ? "step" : undefined}
-            className={`flex w-full items-center justify-center gap-2 rounded-full border px-2 py-2 text-sm font-semibold transition-colors disabled:cursor-default sm:justify-start sm:px-3 ${
+            className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-[1.5px] px-2 text-sm font-medium transition-colors disabled:cursor-default sm:justify-start sm:px-2 sm:text-base ${
               i === indice
                 ? "border-azul bg-azul text-white"
                 : i < indice
-                  ? "border-azul/30 bg-white text-azul hover:border-azul"
-                  : "border-borda bg-white text-suave"
+                  ? "border-azul/40 bg-white text-azul hover:border-azul"
+                  : "border-borda bg-transparent text-suave"
             }`}
           >
             <span
-              className={`hidden size-6 shrink-0 place-items-center rounded-full text-xs sm:grid ${
-                i === indice ? "bg-amarelo text-tinta" : "bg-gelo"
+              className={`hidden size-7 shrink-0 place-items-center rounded-full text-xs font-semibold sm:grid ${
+                i === indice ? "bg-amarelo text-tinta" : i < indice ? "bg-azul/10" : "bg-white"
               }`}
             >
               {i < indice ? "✓" : i + 1}
@@ -93,22 +105,22 @@ function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
 
 function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
   return (
-    <Cartao className="mb-4 flex items-center gap-3 p-3 sm:p-4">
+    <Cartao className="mb-4 flex items-center gap-4 p-4 sm:p-5">
       {v.foto_capa ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={v.foto_capa} alt="" className="size-16 shrink-0 rounded-xl object-cover" />
+        <img src={v.foto_capa} alt="" className="size-16 shrink-0 rounded-bloco object-cover" />
       ) : (
-        <div className="grid size-16 shrink-0 place-items-center rounded-xl bg-gelo text-xs text-suave">sem foto</div>
+        <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">sem foto</div>
       )}
       <div className="min-w-0">
-        <p className="truncate font-bold">
+        <p className="truncate text-lg font-semibold leading-snug">
           {v.marca} {v.modelo} {v.ano_modelo ?? ""}
         </p>
         <p className="truncate text-sm text-suave">
           {placa(v.placa)}
           {v.cor ? ` · ${v.cor}` : ""}
         </p>
-        <p className="num text-sm font-semibold text-azul">
+        <p className="num text-sm text-azul">
           {v.preco_venda ? `Anunciado por ${moeda(v.preco_venda)}` : "Sem preço anunciado"}
         </p>
       </div>
@@ -123,15 +135,15 @@ function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
  */
 function Rodape({ children, erro, motivo }: { children: React.ReactNode; erro?: string | null; motivo?: string | null }) {
   return (
-    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-5 lg:bottom-4">
-      <div className="space-y-2 rounded-2xl border border-borda bg-white/95 p-2.5 shadow-lg backdrop-blur sm:p-3">
+    <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+0.5rem)] z-20 mt-6 lg:bottom-4">
+      <div className="space-y-3 rounded-cartao border-[1.5px] border-tinta/15 bg-white p-3 sm:p-4 sm:pl-6">
         <Aviso>{erro}</Aviso>
         {!erro && motivo && (
-          <p role="status" className="px-1 text-sm text-suave">
+          <p role="status" className="px-2 text-sm text-suave sm:px-0">
             {motivo}
           </p>
         )}
-        <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
+        <div className="flex flex-wrap items-center justify-end gap-2 [&>button]:flex-auto [&>button]:whitespace-nowrap max-sm:[&>button]:px-4 sm:[&>button]:flex-none">
           {children}
         </div>
       </div>
@@ -139,9 +151,14 @@ function Rodape({ children, erro, motivo }: { children: React.ReactNode; erro?: 
   );
 }
 
+/** Título de bloco (display; o da página é o <Titulo>). */
+function TituloBloco({ children, className = "mb-5" }: { children: React.ReactNode; className?: string }) {
+  return <h2 className={`titulo-display text-[26px] sm:text-[28px] ${className}`}>{children}</h2>;
+}
+
 function Linha({ rotulo, children, forte }: { rotulo: string; children: React.ReactNode; forte?: boolean }) {
   return (
-    <div className={`flex justify-between gap-4 py-1.5 ${forte ? "font-bold" : ""}`}>
+    <div className={`flex justify-between gap-4 py-2.5 ${forte ? "text-base font-semibold" : ""}`}>
       <dt className={forte ? "" : "text-suave"}>{rotulo}</dt>
       <dd className="num text-right">{children}</dd>
     </div>
@@ -364,7 +381,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
 
   return (
     <>
-      <Link href={`/estoque/${v.id}`} className="mb-4 inline-block text-sm font-semibold text-azul hover:underline">
+      <Link href={`/estoque/${v.id}`} className={`${classeBotao("fantasma", true)} -ml-4 mb-3`}>
         ‹ {v.marca} {v.modelo}
       </Link>
       <Titulo sobre="Venda">Nova venda</Titulo>
@@ -373,8 +390,8 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
 
       {etapa === "comprador" && (
         <>
-          <Cartao className="p-4 sm:p-6">
-            <h2 className="mb-4 text-lg font-bold">Quem comprou?</h2>
+          <Cartao className="pad-cartao">
+            <TituloBloco>Quem comprou?</TituloBloco>
             <EscolherComprador
               cliente={cliente}
               novo={novo}
@@ -390,10 +407,11 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
           </Cartao>
           <Rodape erro={erro} motivo={motivoComprador}>
             {rapido && (
-              <p className="w-full px-1 text-sm sm:mr-auto sm:w-auto">
-                <b>À vista</b> por <b className="num">{moeda(valorCentavos / 100)}</b>
+              <p className="w-full px-2 text-sm sm:mr-auto sm:w-auto sm:px-0">
+                <b className="font-semibold">À vista</b> por <b className="num font-semibold">{moeda(valorCentavos / 100)}</b>
                 {anunciado === valorCentavos && " (anunciado)"} · vendedor{" "}
-                <b>{vendedores?.find((x) => String(x.id) === vendedorId)?.nome ?? eu.nome}</b> · {data(dataVenda)}
+                <b className="font-semibold">{vendedores?.find((x) => String(x.id) === vendedorId)?.nome ?? eu.nome}</b> ·{" "}
+                {data(dataVenda)}
               </p>
             )}
             <Botao tom="neutro" disabled={!!motivoComprador} onClick={() => irPara("pagamento")}>
@@ -422,9 +440,9 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
 
       {etapa === "pagamento" && (
         <>
-          <Cartao className="p-4 sm:p-6">
-            <h2 className="mb-4 text-lg font-bold">Valor fechado</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
+          <Cartao className="pad-cartao">
+            <TituloBloco>Valor fechado</TituloBloco>
+            <div className="grid gap-4 sm:grid-cols-3">
               <CampoValor
                 rotulo="Valor da venda"
                 valor={valor}
@@ -461,8 +479,8 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
             </div>
           </Cartao>
 
-          <h2 className="mb-3 mt-6 text-lg font-bold">Como vai pagar</h2>
-          <div className="space-y-3">
+          <TituloBloco className="mb-4 mt-10">Como vai pagar</TituloBloco>
+          <div className="space-y-4">
             {partes.map((p) => (
               <EditorParte
                 key={p.chave}
@@ -477,7 +495,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
               />
             ))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             {tiposDisponiveis.map((t) =>
               t === "troca" && !pode("vendas.troca") ? (
                 <Botao key={t} tom="neutro" pequeno disabled title="Troca: só gerente ou dono">
@@ -492,7 +510,7 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
           </div>
           <Campo
             rotulo="Observações da venda (opcional)"
-            className="mt-5"
+            className="mt-8"
             value={observacoes}
             onChange={(e) => setObservacoes(e.target.value)}
           />
@@ -523,8 +541,12 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
           </Rodape>
         </>
       )}
-      <p className="mt-6 text-center text-xs text-suave">
-        <button type="button" className="underline" onClick={() => router.push(`/estoque/${v.id}`)}>
+      <p className="mt-6 text-center text-sm text-suave">
+        <button
+          type="button"
+          className="inline-flex min-h-11 items-center rounded-full px-4 underline underline-offset-4 hover:text-tinta"
+          onClick={() => router.push(`/estoque/${v.id}`)}
+        >
           Desistir e voltar ao veículo
         </button>
       </p>
@@ -544,18 +566,18 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-2">
-        <Cartao className="p-4 sm:p-6">
-          <h2 className="mb-2 text-lg font-bold">Comprador</h2>
-          <dl className="divide-y divide-borda text-sm">
+        <Cartao className="pad-cartao">
+          <TituloBloco className="mb-3">Comprador</TituloBloco>
+          <dl className="lista-pontilhada text-sm">
             <Linha rotulo="Nome">{previa.comprador}</Linha>
             <Linha rotulo="CPF/CNPJ">{cpf || <Etiqueta cor="amarelo">não informado</Etiqueta>}</Linha>
             <Linha rotulo="WhatsApp">{fone.length >= 10 ? telefone(fone.replace(/^55(?=\d{10,11}$)/, "")) : fone || "—"}</Linha>
             <Linha rotulo="Endereço">{endereco || <Etiqueta cor="amarelo">não informado</Etiqueta>}</Linha>
           </dl>
         </Cartao>
-        <Cartao className="p-4 sm:p-6">
-          <h2 className="mb-2 text-lg font-bold">Venda</h2>
-          <dl className="divide-y divide-borda text-sm">
+        <Cartao className="pad-cartao">
+          <TituloBloco className="mb-3">Venda</TituloBloco>
+          <dl className="lista-pontilhada text-sm">
             <Linha rotulo="Veículo">{previa.veiculo}</Linha>
             <Linha rotulo="Data">{data(previa.data_venda)}</Linha>
             <Linha rotulo="Vendedor">{previa.vendedor}</Linha>
@@ -570,11 +592,11 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
         </Cartao>
       </div>
 
-      <Cartao className="p-4 sm:p-6">
-        <h2 className="mb-2 text-lg font-bold">Pagamento</h2>
-        <ul className="divide-y divide-borda text-sm">
+      <Cartao className="pad-cartao">
+        <TituloBloco className="mb-3">Pagamento</TituloBloco>
+        <ul className="lista-pontilhada text-sm">
           {previa.pagamentos.map((p, i) => (
-            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
               <span className="min-w-0 break-words">{p.descricao}</span>
               {p.total_parcelado && (
                 <span className="num text-xs text-suave">
@@ -588,9 +610,9 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
       </Cartao>
 
       {(previa.lucro !== null || previa.comissao !== null) && (
-        <Cartao className="p-4 sm:p-6">
-          <h2 className="mb-2 text-lg font-bold">Números</h2>
-          <dl className="divide-y divide-borda text-sm">
+        <Cartao className="pad-cartao">
+          <TituloBloco className="mb-3">Números</TituloBloco>
+          <dl className="lista-pontilhada text-sm">
             {previa.lucro !== null && (
               <Linha rotulo="Lucro (venda − compra − custos)">
                 <span className={Number(previa.lucro) < 0 ? "text-vermelho" : "text-verde"}>{moeda(previa.lucro)}</span>
@@ -605,14 +627,14 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
             {previa.comissao !== null && <Linha rotulo={`Comissão prevista (${previa.vendedor})`}>{moeda(previa.comissao)}</Linha>}
           </dl>
           {previa.pagamentos.some((p) => p.tipo === "troca") && (
-            <p className="mt-2 text-xs text-suave">A troca é forma de receber: não muda o lucro nem a comissão desta venda.</p>
+            <p className="mt-3 text-xs text-suave">A troca é forma de receber: não muda o lucro nem a comissão desta venda.</p>
           )}
         </Cartao>
       )}
 
-      <Cartao className="border-azul/30 bg-azul/5 p-4 sm:p-6">
-        <h2 className="mb-2 text-lg font-bold">Ao confirmar</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm">
+      <Cartao className="pad-cartao border-azul/30 bg-azul/5">
+        <TituloBloco className="mb-3">Ao confirmar</TituloBloco>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-azul">
           {previa.acontece.map((a) => (
             <li key={a}>{a}</li>
           ))}
@@ -621,7 +643,7 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
       {previa.avisos.length > 0 && (
         <ul className="space-y-2">
           {previa.avisos.map((a) => (
-            <li key={a} className="rounded-xl bg-amarelo/30 px-4 py-2.5 text-sm">
+            <li key={a} className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
               {a}
             </li>
           ))}
@@ -636,19 +658,19 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
   return (
     <div className="space-y-4">
       <Titulo sobre={`Venda nº ${venda.id}`}>Venda registrada</Titulo>
-      <Cartao className="border-verde/30 bg-verde/5 p-4 sm:p-6">
-        <p className="text-[15px]">
-          <b>{venda.veiculo.descricao}</b> para <b>{venda.cliente.nome}</b> por{" "}
-          <b className="num">{moeda(venda.valor)}</b> em {data(venda.data_venda)}.
+      <Cartao className="pad-cartao border-verde/30 bg-verde/5">
+        <p className="text-base leading-relaxed">
+          <b className="font-semibold">{venda.veiculo.descricao}</b> para <b className="font-semibold">{venda.cliente.nome}</b>{" "}
+          por <b className="num font-semibold">{moeda(venda.valor)}</b> em {data(venda.data_venda)}.
         </p>
         {venda.pagamentos && venda.pagamentos.length > 0 && (
-          <div className="mt-3">
+          <div className="divisor mt-4 pt-4">
             <PartesDaVenda pagamentos={venda.pagamentos} />
           </div>
         )}
         {venda.comissao && (
           <p className="mt-3 text-sm">
-            Comissão de {venda.vendedor.nome}: <b className="num">{moeda(venda.comissao.valor)}</b> (pendente)
+            Comissão de {venda.vendedor.nome}: <b className="num font-semibold">{moeda(venda.comissao.valor)}</b> (pendente)
           </p>
         )}
       </Cartao>
@@ -664,30 +686,24 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
       {trocas.map((p) => (
         <Aviso key={p.id} tom="info">
           O veículo da troca entrou no estoque, na etapa Compra:{" "}
-          <Link href={`/estoque/${p.veiculo_troca_id}`} className="font-semibold underline">
+          <Link href={`/estoque/${p.veiculo_troca_id}`} className="font-semibold underline underline-offset-4">
             {p.troca?.marca} {p.troca?.modelo}
           </Link>
           .
         </Aviso>
       ))}
 
-      <Cartao className="p-4 sm:p-6">
-        <h2 className="mb-1 text-lg font-bold">Documentos para imprimir</h2>
-        <p className="mb-3 text-sm text-suave">Contrato, recibo e termo de garantia, prontos para imprimir ou salvar em PDF.</p>
+      <Cartao className="pad-cartao">
+        <TituloBloco className="mb-2">Documentos para imprimir</TituloBloco>
+        <p className="mb-4 text-sm text-suave">Contrato, recibo e termo de garantia, prontos para imprimir ou salvar em PDF.</p>
         <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
       </Cartao>
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Link
-          href={`/estoque/${venda.veiculo.id}`}
-          className="inline-flex min-h-11 items-center justify-center rounded-full bg-azul px-5 font-semibold text-white hover:bg-azul-escuro"
-        >
+      <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+        <Link href={`/estoque/${venda.veiculo.id}`} className={classeBotao("primario")}>
           Ver o veículo vendido
         </Link>
-        <Link
-          href="/vendas"
-          className="inline-flex min-h-11 items-center justify-center rounded-full border border-borda bg-white px-5 font-semibold hover:border-azul"
-        >
+        <Link href="/vendas" className={classeBotao("secundario")}>
           Ir para Vendas
         </Link>
       </div>

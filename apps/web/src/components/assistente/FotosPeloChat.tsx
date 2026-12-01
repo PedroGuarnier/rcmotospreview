@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { classeBotao } from "@/components/ui";
 import { api, mensagemDe } from "@/lib/api";
 import type { Foto, VeiculoDetalhe } from "@/lib/tipos";
 
@@ -73,7 +74,7 @@ export function FotosPeloChat({
 
   const enviando = progresso !== null;
   return (
-    <div ref={raiz} className="mt-3 scroll-mb-40 border-t border-borda pt-3">
+    <div ref={raiz} className="divisor mt-4 scroll-mb-40 pt-4">
       <input
         ref={entrada}
         type="file"
@@ -88,7 +89,7 @@ export function FotosPeloChat({
           type="button"
           disabled={enviando}
           onClick={() => entrada.current?.click()}
-          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-borda bg-white px-4 text-sm font-semibold transition-colors hover:border-azul disabled:cursor-not-allowed disabled:opacity-60"
+          className={classeBotao("neutro", true)}
         >
           <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5Z" />
@@ -120,7 +121,7 @@ export function FotosPeloChat({
       {fotos.length > 0 && (
         <ul className="mt-2.5 grid grid-cols-4 gap-1.5 sm:grid-cols-6" aria-label="Fotos enviadas">
           {fotos.map((foto) => (
-            <li key={foto.id} className="aspect-square overflow-hidden rounded-lg bg-gelo">
+            <li key={foto.id} className="aspect-square overflow-hidden rounded-xl bg-gelo">
               {/* eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API */}
               <img src={foto.miniatura_url} alt="" loading="lazy" className="size-full object-cover" />
             </li>
@@ -129,10 +130,10 @@ export function FotosPeloChat({
       )}
 
       {erros.length > 0 && (
-        <ul role="alert" className="mt-2.5 space-y-1 rounded-xl bg-vermelho/10 px-3 py-2 text-xs text-vermelho">
+        <ul role="alert" className="mt-2.5 space-y-1 rounded-bloco bg-vermelho/10 px-4 py-2.5 text-xs text-vermelho">
           {erros.map((erro, i) => (
             <li key={`${erro.nome}-${i}`} className="break-words">
-              <b>{erro.nome}</b>: {erro.motivo}
+              <b className="font-semibold">{erro.nome}</b>: {erro.motivo}
             </li>
           ))}
         </ul>

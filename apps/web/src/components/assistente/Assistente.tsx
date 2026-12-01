@@ -6,7 +6,7 @@ import { ErroApi, api, mensagemDe } from "@/lib/api";
 import { moeda } from "@/lib/formato";
 import type { EstadoAssistente, Foto, RespostaAssistente } from "@/lib/tipos";
 import { useEu, usePode } from "../Sessao";
-import { Barras, Botao, Titulo } from "../ui";
+import { Barras, Botao, Titulo, classeBotao } from "../ui";
 import { Ficha } from "./Ficha";
 import { FotosPeloChat } from "./FotosPeloChat";
 import { type Mensagem, useConversa } from "./conversa";
@@ -97,7 +97,7 @@ function Balao({ de, ia, children }: { de: Mensagem["de"]; ia?: boolean; childre
   if (de === "voce") {
     return (
       <div className="flex justify-end">
-        <p className="entrar max-w-[85%] whitespace-pre-line break-words rounded-2xl rounded-br-md bg-azul px-4 py-2.5 text-[15px] leading-relaxed text-white sm:max-w-xl">
+        <p className="entrar max-w-[85%] whitespace-pre-line break-words rounded-bloco rounded-br-md bg-azul px-4 py-3 text-base leading-relaxed text-white sm:max-w-xl">
           <span className="sr-only">Você: </span>
           {children}
         </p>
@@ -106,7 +106,7 @@ function Balao({ de, ia, children }: { de: Mensagem["de"]; ia?: boolean; childre
   }
   if (de === "sistema") {
     return (
-      <p role="alert" className="entrar mx-auto max-w-md rounded-xl bg-vermelho/10 px-4 py-2.5 text-center text-sm font-medium text-vermelho">
+      <p role="alert" className="entrar mx-auto max-w-md rounded-bloco bg-vermelho/10 px-5 py-3 text-center text-sm text-vermelho">
         {children}
       </p>
     );
@@ -114,10 +114,10 @@ function Balao({ de, ia, children }: { de: Mensagem["de"]; ia?: boolean; childre
   return (
     <div className="flex items-start gap-2.5">
       <Avatar />
-      <div className="entrar min-w-0 max-w-[85%] whitespace-pre-line break-words rounded-2xl rounded-tl-md border border-borda bg-white px-4 py-2.5 text-[15px] leading-relaxed sm:max-w-xl">
+      <div className="entrar min-w-0 max-w-[85%] whitespace-pre-line break-words rounded-bloco rounded-tl-md bg-white px-4 py-3 text-base leading-relaxed sm:max-w-xl">
         <span className="sr-only">Assistente: </span>
         {ia && (
-          <span className="mb-0.5 block text-[11px] font-bold uppercase tracking-wider text-suave">
+          <span className="sobre mb-1 block text-[11px] text-suave">
             Consulta ao sistema · IA
           </span>
         )}
@@ -127,12 +127,9 @@ function Balao({ de, ia, children }: { de: Mensagem["de"]; ia?: boolean; childre
   );
 }
 
-const ATALHO =
-  "inline-flex min-h-10 items-center justify-center rounded-full px-4 text-sm font-semibold transition-colors";
-
 function Sucesso({ titulo }: { titulo: string }) {
   return (
-    <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-verde">
+    <p className="sobre flex items-center gap-2 text-verde">
       <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="9" />
         <path d="m8 12.5 3 3 5-6.5" />
@@ -155,26 +152,23 @@ function Criado({
   const veiculo = mensagem.veiculo!;
   const atualizado = mensagem.acao === "atualizado";
   return (
-    <div className="entrar ml-[2.625rem] rounded-2xl border border-verde/30 bg-white p-4 sm:max-w-2xl">
+    <div className="entrar ml-[2.625rem] rounded-bloco border-[1.5px] border-verde/30 bg-white p-4 sm:max-w-2xl sm:p-5">
       <Sucesso titulo={atualizado ? "Veículo atualizado" : "Veículo cadastrado"} />
-      <p className="mt-1 text-lg font-bold leading-snug">{veiculo.descricao}</p>
+      <p className="mt-1.5 text-lg font-semibold leading-snug">{veiculo.descricao}</p>
       {pode("estoque.editar") && (
         <FotosPeloChat veiculoId={veiculo.id} fotos={mensagem.fotos ?? []} aoEnviar={aoEnviarFoto} />
       )}
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Link href={`/estoque/${veiculo.id}`} className={`${ATALHO} bg-azul text-white hover:bg-azul-escuro`}>
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Link href={`/estoque/${veiculo.id}`} className={classeBotao("primario", true)}>
           Abrir no estoque
         </Link>
         {!atualizado && veiculo.placa && pode("procedencia.consultar") && (
-          <Link
-            href={`/procedencia?placa=${veiculo.placa}`}
-            className={`${ATALHO} border border-borda bg-white hover:border-azul`}
-          >
+          <Link href={`/procedencia?placa=${veiculo.placa}`} className={classeBotao("neutro", true)}>
             Consultar procedência
           </Link>
         )}
         {!atualizado && (
-          <button type="button" onClick={aoCadastrarOutro} className={`${ATALHO} text-azul hover:bg-azul/10`}>
+          <button type="button" onClick={aoCadastrarOutro} className={classeBotao("fantasma", true)}>
             Cadastrar outro
           </button>
         )}
@@ -185,17 +179,17 @@ function Criado({
 
 function VendaRegistrada({ venda }: { venda: NonNullable<Mensagem["venda"]> }) {
   return (
-    <div className="entrar ml-[2.625rem] rounded-2xl border border-verde/30 bg-white p-4 sm:max-w-2xl">
+    <div className="entrar ml-[2.625rem] rounded-bloco border-[1.5px] border-verde/30 bg-white p-4 sm:max-w-2xl sm:p-5">
       <Sucesso titulo="Venda registrada" />
-      <p className="mt-1 text-lg font-bold leading-snug">{venda.descricao}</p>
+      <p className="mt-1.5 text-lg font-semibold leading-snug">{venda.descricao}</p>
       <p className="mt-0.5 text-sm text-suave">
-        Para {venda.comprador} · <b className="num text-tinta">{moeda(venda.valor)}</b>
+        Para {venda.comprador} · <b className="num font-semibold text-tinta">{moeda(venda.valor)}</b>
       </p>
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Link href="/vendas" className={`${ATALHO} bg-azul text-white hover:bg-azul-escuro`}>
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Link href="/vendas" className={classeBotao("primario", true)}>
           Ver vendas
         </Link>
-        <Link href={`/estoque/${venda.veiculo_id}`} className={`${ATALHO} border border-borda bg-white hover:border-azul`}>
+        <Link href={`/estoque/${venda.veiculo_id}`} className={classeBotao("neutro", true)}>
           Abrir o veículo
         </Link>
       </div>
@@ -418,16 +412,14 @@ export function Assistente() {
 
             {mensagens.length === 0 && eu.ia_ligada && (
               <div className="ml-[2.625rem]">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-suave">
-                  Perguntas — toque para enviar
-                </p>
+                <p className="sobre mb-2.5 text-suave">Perguntas — toque para enviar</p>
                 <ul className="flex flex-wrap gap-2">
                   {PERGUNTAS.map((pergunta) => (
                     <li key={pergunta}>
                       <button
                         type="button"
                         onClick={() => enviar(pergunta, true)}
-                        className="rounded-full border border-azul/40 bg-white/70 px-3.5 py-2 text-left text-sm font-medium leading-snug transition-colors hover:border-azul hover:bg-white"
+                        className="min-h-11 rounded-full border-[1.5px] border-azul/40 bg-white px-4 py-2 text-left text-sm leading-snug transition-colors hover:border-azul lg:min-h-9"
                       >
                         {pergunta}
                       </button>
@@ -439,9 +431,7 @@ export function Assistente() {
 
             {mensagens.length === 0 && exemplos.length > 0 && (
               <div className="ml-[2.625rem]">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-suave">
-                  Exemplos — toque para usar como modelo
-                </p>
+                <p className="sobre mb-2.5 text-suave">Exemplos — toque para usar como modelo</p>
                 <ul className="space-y-2">
                   {exemplos.map((exemplo) => (
                     <li key={exemplo}>
@@ -451,9 +441,9 @@ export function Assistente() {
                           setTexto(exemplo);
                           focar();
                         }}
-                        className="flex w-full items-start gap-2.5 rounded-2xl border border-dashed border-azul/40 bg-white/70 px-3.5 py-2.5 text-left text-sm leading-snug transition-colors hover:border-azul hover:bg-white sm:max-w-xl"
+                        className="flex w-full items-start gap-3 rounded-bloco border-[1.5px] border-dotted border-azul/40 bg-white px-4 py-3 text-left text-sm leading-snug transition-colors hover:border-solid hover:border-azul sm:max-w-xl"
                       >
-                        <span className="mt-px shrink-0 rounded-full bg-amarelo/40 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide">
+                        <span className="mt-px shrink-0 rounded-full bg-amarelo/40 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide">
                           Exemplo
                         </span>
                         <span>{exemplo}</span>
@@ -501,7 +491,7 @@ export function Assistente() {
                           <button
                             type="button"
                             onClick={() => enviar(opcao.mensagem, true)}
-                            className="min-h-10 w-full rounded-2xl border border-azul/40 bg-white px-4 py-2 text-left text-sm font-semibold text-azul transition-colors hover:border-azul hover:bg-azul/5 sm:w-auto"
+                            className="min-h-11 w-full rounded-full border-[1.5px] border-azul/40 bg-white px-5 py-2 text-left text-sm font-medium text-azul transition-colors hover:border-azul hover:bg-azul/5 sm:w-auto lg:min-h-10"
                           >
                             {opcao.rotulo}
                           </button>
@@ -529,7 +519,7 @@ export function Assistente() {
             {enviando && (
               <div className="flex items-start gap-2.5">
                 <Avatar />
-                <div className="rounded-2xl rounded-tl-md border border-borda bg-white px-4 py-2.5">
+                <div className="rounded-bloco rounded-tl-md bg-white px-4 py-3">
                   <span className="assistente__pontos" aria-hidden>
                     <i />
                     <i />
@@ -548,7 +538,7 @@ export function Assistente() {
               enviar(texto);
             }}
           >
-            <div className="assistente__caixa flex items-end gap-2 rounded-[1.75rem] border border-borda bg-white p-1.5 pl-2 shadow-[0_8px_24px_-12px_rgb(10_9_64/0.35)]">
+            <div className="assistente__caixa flex items-end gap-2 rounded-[1.75rem] border-[1.5px] border-borda bg-white p-1.5 pl-2">
               <textarea
                 ref={campo}
                 rows={1}
@@ -572,7 +562,7 @@ export function Assistente() {
                         : "Dados da venda…"
                       : "Sua pergunta…")
                 }
-                className="max-h-[10.5rem] min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-[15px] leading-relaxed placeholder:text-suave/60"
+                className="max-h-[10.5rem] min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-relaxed placeholder:text-suave/70"
               />
               <Botao type="submit" disabled={enviando || !texto.trim()} className="shrink-0">
                 Enviar

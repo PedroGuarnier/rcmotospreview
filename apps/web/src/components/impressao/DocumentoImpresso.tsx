@@ -82,7 +82,7 @@ export function DocumentoImpresso({
         {`@page { size: A4; margin: ${compacto ? "12mm 14mm" : "18mm"}; } @media print { html, body { height: auto !important; min-height: 0 !important; } }`}
       </style>
       <article
-        className={`mx-auto max-w-[210mm] rounded-2xl bg-white px-6 py-8 text-black shadow-sm sm:px-[18mm] sm:py-[16mm] print:max-w-none print:rounded-none print:p-0 print:shadow-none ${
+        className={`mx-auto max-w-[210mm] rounded-bloco bg-white px-5 py-8 text-black break-words sm:px-[18mm] sm:py-[16mm] print:max-w-none print:rounded-none print:p-0 ${
           compacto ? "text-[14px] leading-snug print:text-[11.5px]" : "text-[15px] leading-relaxed"
         }`}
       >

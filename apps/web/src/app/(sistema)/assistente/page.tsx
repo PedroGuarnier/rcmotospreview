@@ -10,7 +10,7 @@ export default function Pagina() {
   // qualquer perfil, com a IA ligada.
   if (!PERMISSOES_DO_ASSISTENTE.some((p) => pode(p)) && !eu.ia_ligada) {
     return (
-      <div className="rounded-2xl bg-white p-10 text-center text-suave">
+      <div className="superficie px-6 py-12 text-center text-suave">
         Seu perfil não tem acesso a esta página.
       </div>
     );
