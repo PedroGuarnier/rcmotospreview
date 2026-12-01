@@ -967,6 +967,141 @@ class AvisoLinha(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# ---------- Despesas da loja e metas por vendedor ----------
+
+
+class FormaDespesa(enum.StrEnum):
+    pix = "pix"
+    dinheiro = "dinheiro"
+    boleto = "boleto"
+    transferencia = "transferencia"
+    cartao_debito = "cartao_debito"
+    cartao_credito = "cartao_credito"
+    debito_automatico = "debito_automatico"
+    outra = "outra"
+
+
+class CategoriaDespesa(Base):
+    """Categoria das despesas da loja (aluguel, salários, energia…), editável pelo dono.
+
+    Categoria com despesa lançada não é apagada: é desativada (some da lista de lançamento,
+    continua nos relatórios)."""
+
+    __tablename__ = "categorias_despesa"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(60), unique=True)
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    ordem: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class DespesaRecorrente(Base):
+    """Despesa que se repete todo mês (aluguel dia 5, internet dia 10…). O agendador
+    (`app/tarefas.py`) gera a despesa de cada competência, uma vez só (`gerada_ate` e a chave
+    única de `Despesa`). Mudar a recorrente vale para as próximas competências."""
+
+    __tablename__ = "despesas_recorrentes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias_despesa.id"), index=True)
+    descricao: Mapped[str] = mapped_column(String(200))
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    dia: Mapped[int] = mapped_column(Integer)  # dia do vencimento (31 = último dia do mês)
+    forma: Mapped[FormaDespesa | None] = mapped_column(_enum(FormaDespesa))
+    observacao: Mapped[str | None] = mapped_column(Text)
+    inicio: Mapped[date] = mapped_column(Date)  # primeira competência (dia 1)
+    fim: Mapped[date | None] = mapped_column(Date)  # última competência (dia 1); vazia = sem fim
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Última competência já gerada (dia 1). Apagar a despesa gerada não a faz voltar.
+    gerada_ate: Mapped[date | None] = mapped_column(Date)
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    categoria: Mapped[CategoriaDespesa] = relationship()
+
+
+class Despesa(Base):
+    """Despesa da loja (não é custo de veículo nem aporte): entra no resultado do mês pela
+    competência. Sem `data_pagamento` = a pagar.
+
+    O comprovante fica fora da pasta pública de fotos (`COMPROVANTES_DIR`) e só sai por
+    `GET /despesas/{id}/comprovante`, com login e permissão."""
+
+    __tablename__ = "despesas"
+    __table_args__ = (
+        Index("ix_despesas_competencia", "competencia"),
+        # A mesma recorrente gera uma despesa só por competência.
+        Index(
+            "uq_despesas_recorrente_competencia",
+            "recorrente_id",
+            "competencia",
+            unique=True,
+            postgresql_where=text("recorrente_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    categoria_id: Mapped[int] = mapped_column(ForeignKey("categorias_despesa.id"), index=True)
+    descricao: Mapped[str] = mapped_column(String(200))
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    competencia: Mapped[date] = mapped_column(Date)  # mês a que a despesa se refere (dia 1)
+    vencimento: Mapped[date | None] = mapped_column(Date)
+    data_pagamento: Mapped[date | None] = mapped_column(Date)
+    forma: Mapped[FormaDespesa | None] = mapped_column(_enum(FormaDespesa))
+    observacao: Mapped[str | None] = mapped_column(Text)
+    # Comprovante: caminho relativo a COMPROVANTES_DIR (nunca em UPLOADS_DIR, que é público)
+    comprovante_arquivo: Mapped[str | None] = mapped_column(String(255))
+    comprovante_nome: Mapped[str | None] = mapped_column(String(200))
+    comprovante_tipo: Mapped[str | None] = mapped_column(String(60))
+    recorrente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("despesas_recorrentes.id", ondelete="SET NULL")
+    )
+    registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    categoria: Mapped[CategoriaDespesa] = relationship()
+    registrado_por: Mapped[Usuario | None] = relationship()
+
+    @property
+    def paga(self) -> bool:
+        return self.data_pagamento is not None
+
+
+class MetaVendedor(Base):
+    """Meta do mês de um vendedor, definida pelo dono: quantidade de veículos e/ou
+    faturamento, no total e (opcional) separada por moto e carro. Vazio = sem meta naquilo."""
+
+    __tablename__ = "metas_vendedor"
+    __table_args__ = (Index("uq_metas_vendedor_mes", "vendedor_id", "mes", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    vendedor_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    mes: Mapped[date] = mapped_column(Date)  # dia 1
+    quantidade: Mapped[int | None] = mapped_column(Integer)
+    faturamento: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    quantidade_moto: Mapped[int | None] = mapped_column(Integer)
+    quantidade_carro: Mapped[int | None] = mapped_column(Integer)
+    faturamento_moto: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    faturamento_carro: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    definida_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    vendedor: Mapped[Usuario] = relationship(foreign_keys=[vendedor_id])
+
+
 class AuditLog(Base):
     """Histórico de ações: quem, quando, o quê. Só inserção — nunca é alterado."""
 

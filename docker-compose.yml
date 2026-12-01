@@ -51,11 +51,14 @@ services:
       ASAAS_AVISOS_DO_ASAAS: ${ASAAS_AVISOS_DO_ASAAS:-false}
       COBRANCA_CANAL: ${COBRANCA_CANAL:-registro}
       UPLOADS_DIR: /dados/uploads
+      # Comprovantes das despesas: volume próprio, nunca servido em /arquivos (só com login).
+      COMPROVANTES_DIR: /dados/comprovantes
       DONO_NOME: ${DONO_NOME:-}
       DONO_EMAIL: ${DONO_EMAIL:-}
       DONO_SENHA: ${DONO_SENHA:-}
     volumes:
       - fotos:/dados/uploads
+      - comprovantes:/dados/comprovantes
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude')"]
       interval: 10s
@@ -105,3 +108,4 @@ services:
 volumes:
   dados_banco:
   fotos:
+  comprovantes:

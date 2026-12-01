@@ -16,10 +16,12 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 
 RUN useradd --system --uid 1001 app \
-    && mkdir -p /dados/uploads \
+    && mkdir -p /dados/uploads /dados/comprovantes \
     && chown -R app /dados
 USER app
 ENV UPLOADS_DIR=/dados/uploads
+# Comprovantes das despesas: pasta privada (fora de /arquivos), só sai com login.
+ENV COMPROVANTES_DIR=/dados/comprovantes
 
 EXPOSE 8000
 # Aplica as migrações pendentes e sobe a API.

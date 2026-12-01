@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { Exigir } from "@/components/Sessao";
+import { RelatorioContador } from "@/components/gestao/RelatorioContador";
+import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
+import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, SeletorMes, Titulo } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data, mesAtual, mesLongo, mesVizinho, moeda } from "@/lib/formato";
@@ -57,6 +59,7 @@ function Linhas({ linhas, vazio, recebido }: { linhas: LinhaFinanceiro[]; vazio:
 }
 
 function Conteudo() {
+  const pode = usePode();
   const [mes, setMes] = useState(mesAtual());
   const { data: f, error } = useSWR<Financeiro>(`/cobranca/financeiro?mes=${mes}`, buscar, {
     keepPreviousData: true,
@@ -109,6 +112,18 @@ function Conteudo() {
           <Linhas linhas={f.recebido} vazio={`Nada recebido em ${mesLongo(mes)}.`} recebido />
         </Cartao>
       </div>
+
+      {/* ---------- Resultado do mês (quem vê custos) e relatório do contador */}
+      {pode("custos.ver") && pode("despesas.ver") && (
+        <div className="mt-4">
+          <ResultadoDoMes comSeletor />
+        </div>
+      )}
+      {pode("relatorio.contador") && (
+        <div className="mt-4">
+          <RelatorioContador />
+        </div>
+      )}
     </>
   );
 }

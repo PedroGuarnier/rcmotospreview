@@ -104,6 +104,20 @@ const ICONES = {
       <path d="M4 20.5c1-4 4-6 8-6s7 2 8 6" />
     </>
   ),
+  // ---------- Despesas e metas
+  despesas: (
+    <>
+      <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z" />
+      <path d="M9 8.5h6M9 12.5h6" />
+    </>
+  ),
+  metas: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="0.8" />
+    </>
+  ),
 } as const;
 
 function Icone({ nome }: { nome: keyof typeof ICONES }) {
@@ -163,6 +177,9 @@ const MENU: ItemMenu[] = [
   { href: "/cobranca", rotulo: "Cobrança", icone: "cobranca", permissao: "cobranca.ver" },
   { href: "/financeiro", rotulo: "Financeiro", icone: "financeiro", permissao: "cobranca.ver" },
   { href: "/comissoes", rotulo: "Comissões", icone: "comissoes", principal: true },
+  // ---------- Despesas da loja e metas por vendedor (o vendedor vê a própria meta)
+  { href: "/despesas", rotulo: "Despesas", icone: "despesas", permissao: "despesas.ver" },
+  { href: "/metas", rotulo: "Metas", icone: "metas", permissao: ["metas.ver_todas", "vendas.registrar"] },
   { href: "/aportes", rotulo: "Aportes", icone: "aportes", permissao: "aportes.ver" },
   { href: "/usuarios", rotulo: "Equipe", icone: "equipe", permissao: "usuarios.gerir" },
   { href: "/historico", rotulo: "Histórico", icone: "historico", permissao: "historico.ver" },

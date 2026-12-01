@@ -483,6 +483,7 @@ def criar_demo(db, dono: Usuario) -> None:
         )
     )
     db.commit()
+    gestao_ilustrativa(db, dono, financeiro, [v1, v2], dia)
     print(f"Dados ilustrativos criados. Senha dos usuários de exemplo: {SENHA_DEMO}")
 
 
@@ -638,6 +639,97 @@ def linha_ilustrativa(db, dono: Usuario, dia, veiculos: list[Veiculo]) -> None:
     db.commit()
     # Histórico dos avisos: roda os últimos 25 dias como se tivessem passado.
     linha.simular(db, dia - timedelta(days=25), dia, gravar=True)
+
+
+# ---------- Despesas da loja e metas por vendedor (ilustrativas) ----------
+
+
+def gestao_ilustrativa(db, dono: Usuario, financeiro: Usuario, vendedores: list, dia) -> None:
+    """Despesas recorrentes desde 3 meses atrás (as dos meses passados pagas), despesas avulsas
+    e metas dos vendedores nos últimos 3 meses. Tudo marcado "(exemplo)"."""
+    from app import despesas as gestao
+    from app.models import CategoriaDespesa, Despesa, DespesaRecorrente, FormaDespesa, MetaVendedor
+
+    gestao.garantir_categorias(db)
+    categoria = {c.nome: c.id for c in db.scalars(select(CategoriaDespesa))}
+    mes = gestao.primeiro_dia(dia)
+    inicio = gestao.somar_meses(mes, -3)
+    for nome, descricao, valor, dia_venc, forma in (
+        ("Aluguel", "Aluguel do galpão (exemplo)", "2500.00", 5, FormaDespesa.boleto),
+        ("Salários", "Folha da equipe (exemplo)", "3200.00", 5, FormaDespesa.transferencia),
+        (
+            "Internet e telefone",
+            "Internet fibra (exemplo)",
+            "149.90",
+            10,
+            FormaDespesa.debito_automatico,
+        ),
+        ("Outras", "Honorários do contador (exemplo)", "650.00", 10, FormaDespesa.pix),
+    ):
+        db.add(
+            DespesaRecorrente(
+                categoria_id=categoria[nome],
+                descricao=descricao,
+                valor=Decimal(valor),
+                dia=dia_venc,
+                forma=forma,
+                inicio=inicio,
+                registrado_por_id=financeiro.id,
+            )
+        )
+    db.flush()
+    gestao.gerar_recorrentes(db, dia)
+    # As dos meses passados (e as que já venceram) foram pagas no vencimento.
+    for despesa in db.scalars(select(Despesa).where(Despesa.recorrente_id.is_not(None))):
+        if despesa.vencimento <= dia:
+            despesa.data_pagamento = despesa.vencimento
+
+    avulsas = [
+        # (meses atrás, categoria, descrição, valor, dia, paga)
+        (3, "Energia", "Conta de energia (exemplo)", "612.40", 12, True),
+        (2, "Energia", "Conta de energia (exemplo)", "655.18", 12, True),
+        (1, "Energia", "Conta de energia (exemplo)", "701.95", 12, True),
+        (0, "Energia", "Conta de energia (exemplo)", "689.30", 12, False),
+        (2, "Água", "Conta de água (exemplo)", "98.70", 15, True),
+        (1, "Água", "Conta de água (exemplo)", "104.25", 15, True),
+        (1, "Marketing", "Impulsionamento no Instagram (exemplo)", "400.00", 8, True),
+        (0, "Marketing", "Impulsionamento no Instagram (exemplo)", "450.00", 8, False),
+        (2, "Manutenção da loja", "Pintura da fachada (exemplo)", "1280.00", 20, True),
+        (1, "Impostos e taxas", "Taxa de licença de funcionamento (exemplo)", "312.66", 25, True),
+    ]
+    for atras, nome, descricao, valor, dia_venc, paga in avulsas:
+        competencia = gestao.somar_meses(mes, -atras)
+        vencimento = gestao.dia_no_mes(competencia, dia_venc)
+        db.add(
+            Despesa(
+                categoria_id=categoria[nome],
+                descricao=descricao,
+                valor=Decimal(valor),
+                competencia=competencia,
+                vencimento=vencimento,
+                data_pagamento=min(vencimento, dia) if paga else None,
+                forma=FormaDespesa.pix if paga else None,
+                registrado_por_id=financeiro.id,
+            )
+        )
+
+    # Metas: (quantidade, faturamento, motos, carros) por vendedor, nos últimos 3 meses
+    for vendedor, (qtd, faturamento, motos, carros) in zip(
+        vendedores, ((4, "70000", 3, 1), (3, "50000", None, None)), strict=True
+    ):
+        for atras in range(3):
+            db.add(
+                MetaVendedor(
+                    vendedor_id=vendedor.id,
+                    mes=gestao.somar_meses(mes, -atras),
+                    quantidade=qtd,
+                    faturamento=Decimal(faturamento),
+                    quantidade_moto=motos,
+                    quantidade_carro=carros,
+                    definida_por_id=dono.id,
+                )
+            )
+    db.commit()
 
 
 def main() -> None:

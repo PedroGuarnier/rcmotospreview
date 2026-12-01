@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Exigir, usePode } from "@/components/Sessao";
 import { VenderModal } from "@/components/VenderModal";
+import { MinhaMeta } from "@/components/gestao/Metas";
 import { Aviso, Botao, Carregando, Etiqueta, Titulo, Vazio } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, moeda, numero, placa } from "@/lib/formato";
@@ -149,6 +150,9 @@ function Estoque() {
       >
         Estoque
       </Titulo>
+
+      {/* Meta do mês em destaque para quem vende e não acompanha o painel (o vendedor) */}
+      {!pode("painel.ver") && pode("vendas.registrar") && <MinhaMeta />}
 
       <div className="mb-5 space-y-3">
         <input

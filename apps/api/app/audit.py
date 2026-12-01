@@ -18,6 +18,7 @@ from app.models import (
     Acordo,
     Aporte,
     AuditLog,
+    CategoriaDespesa,
     Cliente,
     Cobranca,
     Comissao,
@@ -25,10 +26,13 @@ from app.models import (
     ConfiguracaoLinha,
     CustoVeiculo,
     DebitoVeiculo,
+    Despesa,
+    DespesaRecorrente,
     EtapaRegua,
     EtapaTransferencia,
     FotoVeiculo,
     LaudoProcedencia,
+    MetaVendedor,
     Parcela,
     PosVenda,
     Usuario,
@@ -61,6 +65,11 @@ ENTIDADES: dict[type, str] = {
     EtapaTransferencia: "etapa_transferencia",
     ConfiguracaoLinha: "configuracao_linha",
     Acordo: "acordo",
+    # ---------- Despesas da loja e metas por vendedor ----------
+    CategoriaDespesa: "categoria_despesa",
+    Despesa: "despesa",
+    DespesaRecorrente: "despesa_recorrente",
+    MetaVendedor: "meta",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -77,6 +86,7 @@ IGNORAR = {
     "tentou_em",
     "calculo",  # cálculo do acordo (pagamentos e política): fica no próprio acordo
     "valor_encargos",  # juros e multa do Asaas: mudam todo dia na parcela vencida
+    "gerada_ate",  # controle da despesa recorrente (a despesa gerada já entra no histórico)
 }
 SECRETOS = {"senha_hash"}
 
@@ -118,6 +128,15 @@ def _rotulo(obj: Any) -> str:
         return "da linha do veículo"
     if isinstance(obj, Acordo):
         return f"acordo nº {obj.id} da venda nº {obj.venda_id}"
+    # ---------- Despesas da loja e metas por vendedor
+    if isinstance(obj, CategoriaDespesa):
+        return f"categoria de despesa: {obj.nome}"
+    if isinstance(obj, Despesa):
+        return f"despesa: {obj.descricao} ({obj.competencia:%m/%Y})"
+    if isinstance(obj, DespesaRecorrente):
+        return f"despesa recorrente: {obj.descricao}"
+    if isinstance(obj, MetaVendedor):
+        return f"meta de {obj.mes:%m/%Y} do vendedor nº {obj.vendedor_id}"
     return f"nº {obj.id}"
 
 

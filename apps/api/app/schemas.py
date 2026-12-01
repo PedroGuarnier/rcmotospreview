@@ -18,6 +18,7 @@ from pydantic import (
 from app import validacao
 from app.models import (
     AcaoEtapa,
+    FormaDespesa,
     FormaPagamento,
     Perfil,
     RegraComissao,
@@ -1514,6 +1515,230 @@ class ConfigLinhaOut(BaseModel):
 class NotificacaoModeloEditar(BaseModel):
     # vazio = volta ao modelo provisório do sistema
     modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
+
+
+# ---------- Despesas da loja, resultado do mês e metas por vendedor ----------
+
+Mes = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]  # AAAA-MM
+Quantidade = Annotated[int, Field(ge=0, le=9999)]
+Texto60 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+Texto200 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class CategoriaDespesaOut(BaseModel):
+    id: int
+    nome: str
+    ativa: bool
+    ordem: int
+    despesas: int  # quantas despesas usam (com despesa não pode apagar)
+
+
+class CategoriaDespesaCriar(BaseModel):
+    nome: Texto = Field(max_length=60)
+
+
+class CategoriaDespesaEditar(BaseModel):
+    nome: Texto60 | None = None
+    ativa: bool | None = None
+    ordem: Annotated[int, Field(ge=0, le=999)] | None = None
+
+
+class DespesaOut(BaseModel):
+    id: int
+    categoria: PessoaRef  # id e nome
+    descricao: str
+    valor: Decimal
+    competencia: str  # AAAA-MM
+    vencimento: date | None
+    data_pagamento: date | None
+    paga: bool
+    vencida: bool  # a pagar com vencimento antes de hoje
+    forma: FormaDespesa | None
+    observacao: str | None
+    comprovante: bool
+    comprovante_nome: str | None
+    recorrente_id: int | None
+    registrado_por: str | None
+    criado_em: datetime
+
+
+class DespesaCriar(BaseModel):
+    categoria_id: int
+    descricao: Texto = Field(max_length=200)
+    valor: ValorPositivo
+    competencia: Mes | None = None  # padrão: mês da data de pagamento (ou do vencimento, ou hoje)
+    vencimento: date | None = None
+    data_pagamento: date | None = None  # vazia = a pagar
+    forma: FormaDespesa | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class DespesaEditar(BaseModel):
+    """Só os campos enviados mudam (null em vencimento/data_pagamento/forma/observação limpa)."""
+
+    categoria_id: int | None = None
+    descricao: Texto200 | None = None
+    valor: ValorPositivo | None = None
+    competencia: Mes | None = None
+    vencimento: date | None = None
+    data_pagamento: date | None = None
+    forma: FormaDespesa | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class TotalCategoria(BaseModel):
+    categoria: PessoaRef
+    quantidade: int
+    total: Decimal
+
+
+class TotalMesDespesas(BaseModel):
+    mes: str  # AAAA-MM
+    total: Decimal
+    por_categoria: dict[int, Decimal]  # categoria_id → total (só as que têm valor)
+
+
+class DespesasOut(BaseModel):
+    mes: str
+    hoje: date
+    itens: list[DespesaOut]  # do mês (e da categoria, se filtrada)
+    total: Decimal
+    pago: Decimal
+    a_pagar: Decimal
+    vencido: Decimal  # a pagar com vencimento antes de hoje
+    por_categoria: list[TotalCategoria]  # do mês, todas as categorias (sem o filtro)
+    por_mes: list[TotalMesDespesas]  # os 6 meses até o escolhido, todas as categorias
+
+
+class RecorrenteOut(BaseModel):
+    id: int
+    categoria: PessoaRef
+    descricao: str
+    valor: Decimal
+    dia: int
+    forma: FormaDespesa | None
+    observacao: str | None
+    inicio: str  # AAAA-MM
+    fim: str | None
+    ativa: bool
+    gerada_ate: str | None
+    proxima: str | None  # próxima competência a gerar (None = encerrada ou pausada)
+
+
+class RecorrenteCriar(BaseModel):
+    categoria_id: int
+    descricao: Texto = Field(max_length=200)
+    valor: ValorPositivo
+    dia: Annotated[int, Field(ge=1, le=31)]
+    forma: FormaDespesa | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+    inicio: Mes | None = None  # padrão: mês atual
+    fim: Mes | None = None
+
+    @model_validator(mode="after")
+    def _conferir_periodo(self) -> Self:
+        if self.inicio and self.fim and self.fim < self.inicio:
+            raise ValueError("O último mês não pode ser antes do primeiro.")
+        return self
+
+
+class RecorrenteEditar(BaseModel):
+    categoria_id: int | None = None
+    descricao: Texto200 | None = None
+    valor: ValorPositivo | None = None
+    dia: Annotated[int, Field(ge=1, le=31)] | None = None
+    forma: FormaDespesa | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+    fim: Mes | None = None
+    ativa: bool | None = None
+
+
+class LinhaResultado(BaseModel):
+    nome: str
+    valor: Decimal
+
+
+class ResultadoMes(BaseModel):
+    mes: str  # AAAA-MM
+    vendas: int
+    faturamento: Decimal
+    lucro_bruto: Decimal  # venda − compra − custos do veículo
+    imposto: Decimal  # estimado sobre a margem
+    comissoes: Decimal
+    despesas: Decimal  # pela competência
+    resultado: Decimal  # lucro_bruto − imposto − comissoes − despesas
+
+
+class ResultadoOut(BaseModel):
+    hoje: date
+    atual: ResultadoMes
+    anterior: ResultadoMes
+    serie: list[ResultadoMes]  # os N meses até o escolhido (o último é o atual)
+    despesas_por_categoria: list[LinhaResultado]
+    despesas_a_pagar: Decimal  # do mês, ainda sem pagamento (já contadas em `despesas`)
+    comissoes_por_vendedor: list[LinhaResultado]
+
+
+class NumerosMeta(BaseModel):
+    quantidade: int
+    faturamento: Decimal
+
+
+class _MetaCampos(BaseModel):
+    quantidade: Quantidade | None = None
+    faturamento: Valor | None = None
+    quantidade_moto: Quantidade | None = None
+    quantidade_carro: Quantidade | None = None
+    faturamento_moto: Valor | None = None
+    faturamento_carro: Valor | None = None
+
+
+class MetaValores(_MetaCampos):
+    @model_validator(mode="after")
+    def _ao_menos_uma(self) -> Self:
+        if not any(v for v in self.model_dump().values()):
+            raise ValueError("Defina ao menos uma meta (quantidade ou faturamento).")
+        return self
+
+
+class MetaOut(_MetaCampos):
+    vendedor: PessoaRef
+    mes: str  # AAAA-MM
+    realizado: NumerosMeta
+    realizado_moto: NumerosMeta
+    realizado_carro: NumerosMeta
+    # % de cada meta definida (só as definidas aparecem): quantidade, faturamento, …_moto…
+    percentuais: dict[str, Decimal]
+    percentual: Decimal | None  # o menor entre as metas definidas (a mais atrasada)
+    batida: bool  # todas as metas definidas foram alcançadas
+
+
+class MetasDoMes(BaseModel):
+    mes: str
+    hoje: date
+    dias_no_mes: int
+    dias_passados: int  # dias do mês já transcorridos (inclui hoje); 0 = mês futuro
+    metas: list[MetaOut]
+    sem_meta: list[PessoaRef]  # vendedores ativos sem meta no mês
+    outros_sem_meta: list[PessoaRef]  # dono/gerente (também vendem) sem meta no mês
+    pode_copiar: bool  # há meta do mês anterior de vendedor ativo ainda sem meta neste mês
+
+
+class MinhaMeta(BaseModel):
+    mes: str
+    hoje: date
+    dias_no_mes: int
+    dias_passados: int
+    meta: MetaOut | None
+
+
+class HistoricoMetas(BaseModel):
+    vendedor: PessoaRef
+    meses: list[MetaOut]  # do mais recente para o mais antigo, só meses com meta
+
+
+class CopiarMetas(BaseModel):
+    mes: Mes  # para onde copiar (a origem é o mês anterior)
 
 
 CobrancaDetalhe.model_rebuild()
