@@ -46,6 +46,13 @@ class P(enum.StrEnum):
     # Receber veículo na troca: ele entra no estoque com valor de compra = avaliação
     # (estoque + custos). Dono e gerente; o vendedor pede a um deles.
     vendas_troca = "vendas.troca"
+    # ---------- Despesas, resultado do mês, relatório do contador e metas ----------
+    despesas_ver = "despesas.ver"  # despesas da loja (não inclui aportes nem custo de veículo)
+    despesas_editar = "despesas.editar"  # lançar, editar, pagar, comprovante e recorrentes
+    despesas_categorias = "despesas.categorias"  # criar, renomear e desativar categorias
+    relatorio_contador = "relatorio.contador"  # exportar o mês para o contador (.xlsx/.csv)
+    metas_ver_todas = "metas.ver_todas"  # o vendedor vê só a própria meta
+    metas_definir = "metas.definir"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -86,6 +93,15 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
     ),
     Perfil.vendedor: frozenset({P.estoque_ver, P.vendas_registrar, P.clientes_ver}),
 }
+
+
+# ---------- Despesas, resultado do mês, relatório do contador e metas ----------
+# O dono já tem tudo (frozenset(P)). Resultado do mês = custos.ver + despesas.ver.
+_GESTAO: dict[Perfil, set[P]] = {
+    Perfil.gerente: {P.despesas_ver, P.metas_ver_todas},
+    Perfil.financeiro: {P.despesas_ver, P.despesas_editar, P.relatorio_contador},
+}
+MATRIZ = {perfil: base | _GESTAO.get(perfil, set()) for perfil, base in MATRIZ.items()}
 
 
 def permissoes_de(usuario: Usuario) -> frozenset[P]:

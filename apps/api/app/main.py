@@ -67,6 +67,13 @@ for modulo in (
 from app.rotas import documentos_venda  # noqa: E402
 
 app.include_router(documentos_venda.router)
+# ---------- Despesas, resultado do mês, relatório do contador e metas ----------
+from app.despesas import conferir_pasta_privada  # noqa: E402
+from app.rotas import despesas, metas, relatorios, resultado  # noqa: E402
+
+conferir_pasta_privada()  # comprovantes nunca dentro da pasta pública de fotos
+for modulo in (despesas, resultado, relatorios, metas):
+    app.include_router(modulo.router)
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")

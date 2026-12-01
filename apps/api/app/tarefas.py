@@ -10,6 +10,9 @@ quitação) e roda a régua do dia (só no horário comercial configurado). Duas
 ao mesmo tempo não disparam nada em dobro: o ciclo pega uma trava no Postgres e, além
 disso, cada disparo tem chave única no banco.
 
+Também gera as despesas recorrentes da loja (aluguel, internet…) de cada competência que já
+começou, uma vez só (e, na simulação, mostra as que seriam geradas até a data simulada).
+
 --simular-ate roda a régua dia a dia com datas simuladas e mostra o que seria enviado, sem
 gravar nada (com --gravar, grava como se os dias tivessem passado). Recusado em produção.
 """
@@ -19,7 +22,7 @@ import sys
 import time
 from datetime import date
 
-from app import acordos, audit, cobranca, linha, regua
+from app import acordos, audit, cobranca, despesas, linha, regua
 from app.config import obter_config
 from app.db import SessionLocal
 from app.tempo import agora, hoje
@@ -47,7 +50,11 @@ def ciclo(conciliar_agora: bool) -> dict:
         if not obtida:
             return {"pulado": "outra execução em andamento"}
         with SessionLocal() as db:
-            feito: dict = {"carnes": cobranca.criar_carnes_pendentes(db)}
+            # ---------- Despesas recorrentes: gera a despesa de cada competência (uma vez só).
+            # Primeiro: só mexe no banco, e uma falha do Asaas ou da régua mais abaixo não pode
+            # deixar o aluguel do mês sem lançar.
+            feito: dict = {"despesas": len(despesas.gerar_recorrentes(db, hoje()))}
+            feito["carnes"] = cobranca.criar_carnes_pendentes(db)
             feito["acordos_efetivados"] = acordos.efetivar_pendentes(db)
             if conciliar_agora:
                 feito["conciliacao"] = cobranca.conciliar(db)
@@ -101,6 +108,8 @@ def laco() -> None:
                     _log(f"Régua: {len(feito['regua'])} disparos.")
                 if feito.get("linha"):
                     _log(f"Linha do veículo: {len(feito['linha'])} avisos.")
+                if feito.get("despesas"):
+                    _log(f"Despesas recorrentes geradas: {feito['despesas']}.")
         time.sleep(max(intervalo - (time.monotonic() - inicio), 5))
 
 
@@ -142,6 +151,18 @@ def imprimir_avisos_linha(avisos: list[linha.Aviso]) -> None:
             print(f"    | {texto}")
 
 
+def imprimir_despesas(geradas: list[despesas.Gerada]) -> None:
+    print("\nDespesas recorrentes:")
+    if not geradas:
+        print("Nenhuma despesa a gerar no período.")
+        return
+    for g in geradas:
+        valor = f"{g.valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+        print(
+            f"- {g.competencia:%m/%Y}: {g.descricao} — R$ {valor} (vence {g.vencimento:%d/%m/%Y})"
+        )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="python -m app.tarefas", description=__doc__.split("\n")[0]
@@ -175,6 +196,10 @@ def main(argv: list[str] | None = None) -> None:
         with SessionLocal() as db:
             avisos = linha.simular(db, desde, args.simular_ate, gravar=args.gravar)
         imprimir_avisos_linha(avisos)
+        # ---------- Despesas recorrentes que seriam geradas até a data simulada
+        with SessionLocal() as db:
+            geradas = despesas.simular(db, args.simular_ate, gravar=args.gravar)
+        imprimir_despesas(geradas)
         return
     if args.uma_vez:
         feito = ciclo(conciliar_agora=True)

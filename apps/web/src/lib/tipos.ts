@@ -38,7 +38,14 @@ export type Permissao =
   | "cobranca.negociar"
   | "cobranca.aprovar_acordo"
   // Venda nova: receber veículo na troca (entra no estoque com valor de compra)
-  | "vendas.troca";
+  | "vendas.troca"
+  // ---------- Despesas, resultado do mês, relatório do contador e metas
+  | "despesas.ver"
+  | "despesas.editar"
+  | "despesas.categorias"
+  | "relatorio.contador"
+  | "metas.ver_todas"
+  | "metas.definir";
 
 export interface Usuario {
   id: number;
@@ -1182,4 +1189,179 @@ export interface DocumentoVenda {
   /** da venda; os da loja a página preenche (LOJA_*) */
   valores: Record<string, string | null>;
   variaveis: Record<string, string>;
+// ---------- Despesas da loja, resultado do mês, relatório do contador e metas por vendedor
+
+export type FormaDespesa =
+  | "pix"
+  | "dinheiro"
+  | "boleto"
+  | "transferencia"
+  | "cartao_debito"
+  | "cartao_credito"
+  | "debito_automatico"
+  | "outra";
+
+export interface CategoriaDespesa {
+  id: number;
+  nome: string;
+  ativa: boolean;
+  ordem: number;
+  /** despesas e recorrentes que usam (com uso não pode apagar) */
+  despesas: number;
+}
+
+export interface Despesa {
+  id: number;
+  categoria: PessoaRef;
+  descricao: string;
+  valor: string;
+  /** AAAA-MM */
+  competencia: string;
+  vencimento: string | null;
+  data_pagamento: string | null;
+  paga: boolean;
+  vencida: boolean;
+  forma: FormaDespesa | null;
+  observacao: string | null;
+  comprovante: boolean;
+  comprovante_nome: string | null;
+  recorrente_id: number | null;
+  registrado_por: string | null;
+  criado_em: string;
+}
+
+export interface TotalCategoria {
+  categoria: PessoaRef;
+  quantidade: number;
+  total: string;
+}
+
+export interface TotalMesDespesas {
+  mes: string;
+  total: string;
+  /** categoria_id → total */
+  por_categoria: Record<string, string>;
+}
+
+export interface Despesas {
+  mes: string;
+  hoje: string;
+  itens: Despesa[];
+  total: string;
+  pago: string;
+  a_pagar: string;
+  vencido: string;
+  por_categoria: TotalCategoria[];
+  por_mes: TotalMesDespesas[];
+}
+
+export interface DespesaRecorrente {
+  id: number;
+  categoria: PessoaRef;
+  descricao: string;
+  valor: string;
+  dia: number;
+  forma: FormaDespesa | null;
+  observacao: string | null;
+  inicio: string;
+  fim: string | null;
+  ativa: boolean;
+  gerada_ate: string | null;
+  /** próxima competência a gerar (null = pausada ou encerrada) */
+  proxima: string | null;
+}
+
+export interface LinhaResultado {
+  nome: string;
+  valor: string;
+}
+
+export interface ResultadoMes {
+  mes: string;
+  vendas: number;
+  faturamento: string;
+  lucro_bruto: string;
+  imposto: string;
+  comissoes: string;
+  despesas: string;
+  resultado: string;
+}
+
+export interface Resultado {
+  hoje: string;
+  atual: ResultadoMes;
+  anterior: ResultadoMes;
+  serie: ResultadoMes[];
+  despesas_por_categoria: LinhaResultado[];
+  despesas_a_pagar: string;
+  comissoes_por_vendedor: LinhaResultado[];
+}
+
+export interface AbaRelatorio {
+  slug: string;
+  nome: string;
+  linhas: number;
+}
+
+export interface RelatorioContador {
+  mes: string;
+  arquivo: string;
+  abas: AbaRelatorio[];
+}
+
+export interface NumerosMeta {
+  quantidade: number;
+  faturamento: string;
+}
+
+export type CampoMeta =
+  | "quantidade"
+  | "faturamento"
+  | "quantidade_moto"
+  | "quantidade_carro"
+  | "faturamento_moto"
+  | "faturamento_carro";
+
+export interface Meta {
+  vendedor: PessoaRef;
+  mes: string;
+  quantidade: number | null;
+  faturamento: string | null;
+  quantidade_moto: number | null;
+  quantidade_carro: number | null;
+  faturamento_moto: string | null;
+  faturamento_carro: string | null;
+  realizado: NumerosMeta;
+  realizado_moto: NumerosMeta;
+  realizado_carro: NumerosMeta;
+  /** % de cada meta definida */
+  percentuais: Partial<Record<CampoMeta, string>>;
+  /** o menor entre as metas definidas */
+  percentual: string | null;
+  batida: boolean;
+}
+
+export interface MetasDoMes {
+  mes: string;
+  hoje: string;
+  dias_no_mes: number;
+  dias_passados: number;
+  metas: Meta[];
+  sem_meta: PessoaRef[];
+  outros_sem_meta: PessoaRef[];
+  /** há meta do mês anterior que dá para copiar (de vendedor ainda sem meta neste mês) */
+  pode_copiar: boolean;
+}
+
+export interface MinhaMeta {
+  mes: string;
+  hoje: string;
+  dias_no_mes: number;
+  dias_passados: number;
+  meta: Meta | null;
+}
+
+export interface HistoricoMetas {
+  vendedor: PessoaRef;
+  meses: Meta[];
 }

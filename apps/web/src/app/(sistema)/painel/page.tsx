@@ -6,6 +6,8 @@ import { GraficoMeses } from "@/components/GraficoMeses";
 import { PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { PendenciasLinha } from "@/components/linha/Pendencias";
+import { MetasDoPainel } from "@/components/gestao/Metas";
+import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
@@ -132,6 +134,18 @@ function Conteudo() {
         />
       </div>
 
+      {/* ---------- Resultado do mês (lucro real) e metas dos vendedores */}
+      {pode("custos.ver") && pode("despesas.ver") && (
+        <div className="mt-4">
+          <ResultadoDoMes />
+        </div>
+      )}
+      {pode("metas.ver_todas") && (
+        <div className="mt-4">
+          <MetasDoPainel />
+        </div>
+      )}
+
       {pode("cobranca.ver") && (
         <div className="mt-4 space-y-4">
           <PendentesDoDono />
@@ -176,7 +190,7 @@ function Conteudo() {
         </Cartao>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Cartao className="p-5 sm:p-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold">Comissões do mês</h2>

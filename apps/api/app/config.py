@@ -68,6 +68,12 @@ class Config(BaseSettings):
     tarefas_intervalo_minutos: int = 15
     conciliacao_intervalo_minutos: int = 60
 
+    # ---------- Despesas da loja ----------
+    # Comprovantes das despesas: pasta PRIVADA, fora de UPLOADS_DIR (que é servida sem login em
+    # /arquivos). Só saem por GET /despesas/{id}/comprovante, com login e permissão.
+    comprovantes_dir: Path = Path("comprovantes")
+    comprovante_tamanho_max_mb: int = 10
+
     @property
     def asaas_sandbox(self) -> bool:
         return "sandbox" in self.asaas_url
