@@ -314,7 +314,11 @@ export async function imagemVeiculo(
     .filter(Boolean)
     .join(" · ");
   const letras = veiculo.modelo.length;
-  const tamanhoModelo = letras <= 7 ? 132 : letras <= 10 ? 112 : letras <= 16 ? 92 : letras <= 24 ? 72 : 58;
+  // Até 10 letras cabe numa linha só (entrelinha justa). Daí em diante o nome pode quebrar: entrelinha
+  // 1.25, porque no next/og o agudo da Anton sobe mais que no navegador (com 1.1 o "Á" ainda tocava a
+  // letra de cima), e corpo menor para o bloco continuar acima das barras do preço (~165px de nome).
+  const tamanhoModelo = letras <= 7 ? 132 : letras <= 10 ? 112 : letras <= 16 ? 74 : letras <= 24 ? 56 : 44;
+  const entrelinhaModelo = letras <= 10 ? 0.92 : 1.25;
   // o fundo da figurinha é o mesmo do site, salvo quando seria o amarelo da própria imagem
   const fundo = [0, 1, 2]
     .map((passo) => fundoDaFigurinha(veiculo.id + passo, veiculo.cor))
@@ -399,7 +403,7 @@ export async function imagemVeiculo(
             marginTop: 6,
             fontFamily: "Anton",
             fontSize: tamanhoModelo,
-            lineHeight: 0.92,
+            lineHeight: entrelinhaModelo,
             textTransform: "uppercase",
           }}
         >

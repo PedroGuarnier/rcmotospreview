@@ -1257,10 +1257,11 @@
 }
 /* Nome de veículo (pode quebrar em mais de uma linha e vir com acento digitado pela equipe:
    "Econômico", "Sertão"): na Anton o acento sobe ~0.25em acima da maiúscula, então a entrelinha
-   fica em 1.1 — o acento da linha de baixo não toca a letra da linha de cima. */
+   fica em 1.2 — o acento agudo ("Á", "É") da linha de baixo não toca a letra da linha de cima
+   (em 1.1 ainda encostava; conferido com "Extraordinária" em 360px). */
 .site .destaque__nome {
   font-size: 1.75rem;
-  line-height: 1.1;
+  line-height: 1.2;
 }
 .site .destaque .ficha {
   font-size: 0.8rem;
@@ -2013,7 +2014,7 @@
 }
 .site .cartao__nome {
   font-size: clamp(1.75rem, 2.3vw, 2.1rem);
-  line-height: 1.1;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .site .cartao__marca {
@@ -2990,7 +2991,7 @@
 }
 .site .produto__nome {
   font-size: clamp(2.8rem, 4.6vw, 4.4rem);
-  line-height: 1.1;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 .site .produto__marca {
