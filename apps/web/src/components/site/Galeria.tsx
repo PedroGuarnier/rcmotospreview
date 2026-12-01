@@ -19,6 +19,7 @@ export function Galeria({
   const [i, setI] = useState(inicial);
   const total = veiculo.fotos.length;
   const caixa = useRef<HTMLDivElement>(null);
+  const inicio = useRef<{ x: number; y: number } | null>(null);
   useFocoPreso(caixa);
 
   // enquanto está aberta a página não rola por baixo
@@ -49,36 +50,51 @@ export function Galeria({
       aria-label={`Fotos: ${nomeVeiculo(veiculo)}`}
     >
       <div className="galeria__barra">
-        <p className="outdoor galeria__nome">{nomeVeiculo(veiculo)}</p>
-        <button type="button" className="botao-redondo" onClick={aoFechar} aria-label="Fechar fotos">
-          ✕
+        <p className="display galeria__nome">{nomeVeiculo(veiculo)}</p>
+        <button type="button" className="redondo" onClick={aoFechar} aria-label="Fechar fotos">
+          <span aria-hidden>✕</span>
         </button>
       </div>
-      <div className="galeria__foto">
+      <div
+        className="galeria__foto"
+        // arrastar para o lado passa a foto (o toque vertical continua livre)
+        onPointerDown={(e) => {
+          inicio.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerUp={(e) => {
+          const de = inicio.current;
+          inicio.current = null;
+          if (!de || total < 2) return;
+          const dx = e.clientX - de.x;
+          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(e.clientY - de.y)) {
+            setI((n) => (n + (dx < 0 ? 1 : -1) + total) % total);
+          }
+        }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element -- foto já redimensionada pela API */}
-        <img src={veiculo.fotos[i].url} alt={`${nomeVeiculo(veiculo)}, foto ${i + 1} de ${total}`} />
+        <img src={veiculo.fotos[i].url} draggable={false} alt={`${nomeVeiculo(veiculo)}, foto ${i + 1} de ${total}`} />
       </div>
       <div className="galeria__nav">
         <button
           type="button"
-          className="botao-redondo"
+          className="redondo"
           onClick={() => setI((n) => (n - 1 + total) % total)}
           aria-label="Foto anterior"
           disabled={total < 2}
         >
-          ←
+          <span aria-hidden>←</span>
         </button>
-        <span className="dado galeria__conta" aria-live="polite">
+        <span className="galeria__conta" aria-live="polite">
           {i + 1} / {total}
         </span>
         <button
           type="button"
-          className="botao-redondo"
+          className="redondo"
           onClick={() => setI((n) => (n + 1) % total)}
           aria-label="Próxima foto"
           disabled={total < 2}
         >
-          →
+          <span aria-hidden>→</span>
         </button>
       </div>
     </div>

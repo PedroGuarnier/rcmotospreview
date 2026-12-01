@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Moldura } from "@/components/site/Moldura";
-import { Barras } from "@/components/site/pecas";
+import { BarrasInfladas } from "@/components/site/pecas";
 import { linkWhats, obterLoja } from "@/lib/loja";
 import { ROBOTS_DEMONSTRACAO, carregarCatalogo, siteUrl } from "@/lib/vitrine";
 
@@ -37,13 +37,14 @@ export default function Privacidade() {
 
   return (
     <Moldura loja={loja}>
-      <article className="claro privacidade" aria-labelledby="titulo-privacidade">
-        <p className="sobretitulo">
-          <Barras /> Política de privacidade
-        </p>
-        <h1 id="titulo-privacidade" className="outdoor privacidade__titulo">
-          Seus dados <em>no site.</em>
+      <header className="faixa-secao faixa-secao--amarelo privacidade__topo">
+        <p className="pilula-rotulo">Política de privacidade</p>
+        <h1 id="titulo-privacidade" className="display privacidade__titulo">
+          <BarrasInfladas className="privacidade__barras" cor="branco" />
+          Seus dados <span>no site.</span>
         </h1>
+      </header>
+      <article className="faixa-secao faixa-secao--creme privacidade" aria-labelledby="titulo-privacidade">
         <p className="privacidade__abre">
           Este é o site da RC Motos{empresa && ` (${empresa})`}. Ele mostra os veículos à venda e leva você até o
           WhatsApp da loja. Aqui está, sem rodeio, o que ele faz com os seus dados.
@@ -149,12 +150,12 @@ export default function Privacidade() {
             dela, para a venda, a documentação e as obrigações legais.
           </p>
           <p>Para qualquer pedido ou dúvida sobre os seus dados, fale com a loja pelo WhatsApp.</p>
-          <a className="acao" href={linkLoja} target="_blank" rel="noopener">
+          <a className="botao" href={linkLoja} target="_blank" rel="noopener">
             Falar com a loja
           </a>
         </section>
 
-        <p className="dado privacidade__data">Atualizada em 01/12/2026</p>
+        <p className="privacidade__data">Atualizada em 01/12/2026</p>
       </article>
     </Moldura>
   );

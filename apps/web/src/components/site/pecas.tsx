@@ -1,9 +1,10 @@
-/** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou pôster. */
+/** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou ilustração. */
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
 import { ROTULO_LAUDO, nomeVeiculo, precoVeiculo } from "./anuncio";
+import { IlustracaoVeiculo, corDaPintura } from "./ilustracao";
 
-/** As três barras de velocidade do "R" da logo. */
+/** As três barras de velocidade do "R" da logo, no tamanho do texto. */
 export function Barras() {
   return (
     <span className="barras" aria-hidden>
@@ -11,6 +12,28 @@ export function Barras() {
       <i />
       <i />
     </span>
+  );
+}
+
+/**
+ * As mesmas barras, grandes e "infladas": cápsulas chapadas com contorno de tinta e uma costura
+ * por dentro (como um inflável). Decorativas; o tamanho vem do CSS de quem usa.
+ */
+export function BarrasInfladas({ className = "", cor = "branco" }: { className?: string; cor?: "branco" | "azul" | "amarelo" | "lavanda" }) {
+  const barras = [
+    [0, 0, 600],
+    [170, 92, 430],
+    [330, 184, 270],
+  ];
+  return (
+    <svg className={`infladas infladas--${cor} ${className}`} viewBox="-4 -4 608 264" aria-hidden focusable="false">
+      {barras.map(([x, y, w]) => (
+        <g key={y}>
+          <rect x={x} y={y} width={w} height={72} rx={36} className="infladas__corpo" />
+          <rect x={x + 14} y={y + 14} width={w - 28} height={44} rx={22} className="infladas__costura" />
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -41,11 +64,41 @@ export function SeloLaudo({ cor }: { cor: Cor }) {
   );
 }
 
+/** Fundos de figurinha (paleta de papel e figurinhas): a grade parece um álbum. */
+const FUNDOS = ["#ECD02F", "#E4E3FF", "#5BD6A0", "#FF6B4A", "#CFC8FF", "#FFF6CF", "#1610C4", "#F2F3FA"];
+
+function distancia(a: string, b: string): number {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
 /**
- * A imagem do anúncio: a primeira foto ou, enquanto não há foto, um pôster tipográfico
- * (as barras da logo no alto, marca pequena e modelo grande embaixo). O elemento pai define o tamanho.
+ * Fundo da figurinha de um veículo sem foto: escolhido pelo ID (sempre o mesmo para o mesmo
+ * veículo) e pulando os que se confundiriam com a cor da pintura.
  */
-export function Capa({ veiculo, urgente = false }: { veiculo: VeiculoPublico; urgente?: boolean }) {
+export function fundoDaFigurinha(id: number, cor: string | null | undefined): string {
+  const pintura = corDaPintura(cor).pintura;
+  for (let passo = 0; passo < FUNDOS.length; passo++) {
+    const fundo = FUNDOS[(id * 5 + passo) % FUNDOS.length];
+    if (/^#[0-9a-f]{6}$/i.test(pintura) ? distancia(fundo, pintura) > 90 : true) return fundo;
+  }
+  return FUNDOS[0];
+}
+
+/**
+ * A imagem do anúncio: a primeira foto ou, enquanto não há foto, a ilustração do tipo certo na
+ * cor do veículo sobre um fundo de figurinha. O elemento pai define o tamanho.
+ */
+export function Capa({
+  veiculo,
+  urgente = false,
+  tamanhos = "(min-width: 1100px) 30vw, (min-width: 640px) 46vw, 92vw",
+}: {
+  veiculo: VeiculoPublico;
+  urgente?: boolean;
+  tamanhos?: string;
+}) {
   const foto = veiculo.fotos[0];
   if (foto) {
     return (
@@ -54,25 +107,30 @@ export function Capa({ veiculo, urgente = false }: { veiculo: VeiculoPublico; ur
         className="capa"
         src={foto.url}
         srcSet={`${foto.miniatura_url} 480w, ${foto.url} 1920w`}
-        sizes="(min-width: 1100px) 34vw, (min-width: 640px) 48vw, 94vw"
+        sizes={tamanhos}
         alt={`Foto: ${nomeVeiculo(veiculo)}`}
         loading={urgente ? "eager" : "lazy"}
         decoding="async"
       />
     );
   }
-  // o tamanho da letra acompanha o comprimento do modelo: nome curto enche o pôster numa linha,
-  // nome longo vai para duas — e o teto de altura (em % da caixa) é menor quando são duas
-  const letras = Math.max(veiculo.modelo.length, 6);
-  const teto = letras <= 19 ? 34 : 18;
+  return <Figurinha veiculo={veiculo} />;
+}
+
+/** Ilustração-figurinha de um veículo sem foto, sobre o fundo dele. */
+export function Figurinha({ veiculo, titulo }: { veiculo: VeiculoPublico; titulo?: string }) {
+  const fundo = fundoDaFigurinha(veiculo.id, veiculo.cor);
   return (
-    <span className="poster" style={{ "--letras": letras, "--teto": teto } as React.CSSProperties} aria-hidden>
-      <Barras />
-      <span className="poster__base">
-        <span className="poster__marca">{veiculo.marca}</span>
-        <span className="poster__modelo">{veiculo.modelo}</span>
-        <span className="poster__aviso">Fotos em breve</span>
-      </span>
+    <span className="figurinha" style={{ "--fundo": fundo } as React.CSSProperties} data-escuro={fundo === "#1610C4" || undefined}>
+      <IlustracaoVeiculo
+        tipo={veiculo.tipo}
+        marca={veiculo.marca}
+        modelo={veiculo.modelo}
+        cor={veiculo.cor}
+        className="figurinha__arte"
+        titulo={titulo}
+      />
+      <span className="figurinha__aviso">Ilustração · fotos em breve</span>
     </span>
   );
 }

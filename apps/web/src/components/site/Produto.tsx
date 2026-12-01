@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LaudoVisual } from "@/components/placa/Laudo";
 import { numero } from "@/lib/formato";
 import type { Loja } from "@/lib/loja";
@@ -13,19 +13,100 @@ import {
   chegouEstaSemana,
   linkVeiculo,
   nomeComAno,
-  nomeVeiculo,
   queroEsse,
 } from "./anuncio";
 import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { contarClique, contarVisita } from "./contagem";
+import { Faixa } from "./Faixa";
 import { Galeria } from "./Galeria";
 import { Moldura } from "./Moldura";
-import { Barras, Capa, Preco, SeloLaudo } from "./pecas";
+import { JeitosDePagar } from "./Pagamento";
+import { Barras, BarrasInfladas, Figurinha, IconeZap, Preco, SeloLaudo } from "./pecas";
 
-const MINIATURAS = 6;
+const parado = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Página de um veículo da vitrine: fotos, preço, ficha, WhatsApp, laudo e outros anúncios. */
+/**
+ * Fotos do anúncio: uma fita que se arrasta com o dedo (rolagem nativa com encaixe, sem prender a
+ * rolagem da página), setas, contador e miniaturas. Tocar numa foto abre a galeria em tela cheia.
+ */
+function Fotos({ veiculo, aoAbrir }: { veiculo: VeiculoPublico; aoAbrir: (i: number) => void }) {
+  const fotos = veiculo.fotos;
+  const nome = `${veiculo.marca} ${veiculo.modelo}`;
+  const fita = useRef<HTMLDivElement>(null);
+  const [atual, setAtual] = useState(0);
+
+  function ir(i: number) {
+    const el = fita.current;
+    if (!el) return;
+    const alvo = (i + fotos.length) % fotos.length;
+    el.scrollTo({ left: alvo * el.clientWidth, behavior: parado() ? "auto" : "smooth" });
+  }
+
+  return (
+    <div className="fotos">
+      <div className="fotos__palco">
+        <div
+          ref={fita}
+          className="fotos__fita"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setAtual(Math.round(el.scrollLeft / Math.max(el.clientWidth, 1)));
+          }}
+        >
+          {fotos.map((foto, i) => (
+            <button
+              key={foto.id}
+              type="button"
+              className="fotos__quadro"
+              onClick={() => aoAbrir(i)}
+              aria-label={`Ampliar a foto ${i + 1} de ${fotos.length}`}
+              tabIndex={i === atual ? 0 : -1}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- fotos já redimensionadas pela API */}
+              <img
+                src={foto.url}
+                srcSet={`${foto.miniatura_url} 480w, ${foto.url} 1920w`}
+                sizes="(min-width: 1000px) 56vw, 94vw"
+                alt={`${nome}, foto ${i + 1} de ${fotos.length}`}
+                loading={i === 0 ? "eager" : "lazy"}
+                decoding="async"
+              />
+            </button>
+          ))}
+        </div>
+        {fotos.length > 1 && (
+          <>
+            <button type="button" className="redondo fotos__seta fotos__seta--antes" onClick={() => ir(atual - 1)} aria-label="Foto anterior">
+              <span aria-hidden>←</span>
+            </button>
+            <button type="button" className="redondo fotos__seta fotos__seta--depois" onClick={() => ir(atual + 1)} aria-label="Próxima foto">
+              <span aria-hidden>→</span>
+            </button>
+          </>
+        )}
+        <span className="fotos__conta" aria-hidden>
+          {atual + 1}/{fotos.length} · ampliar
+        </span>
+      </div>
+
+      {fotos.length > 1 && (
+        <ul className="fotos__miniaturas" aria-label="Fotos do veículo">
+          {fotos.map((foto, i) => (
+            <li key={foto.id}>
+              <button type="button" aria-pressed={i === atual} aria-label={`Mostrar a foto ${i + 1}`} onClick={() => ir(i)}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- miniatura da API */}
+                <img src={foto.miniatura_url} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Página de um veículo da vitrine: fotos (ou a ilustração), preço, ficha, WhatsApp, como pagar, laudo e outros. */
 export function Produto({
   veiculo,
   laudo,
@@ -43,7 +124,6 @@ export function Produto({
   /** endereço completo desta página (só com SITE_URL), para ir junto na mensagem */
   pagina?: string;
 }) {
-  const [atual, setAtual] = useState(0);
   const [aberta, setAberta] = useState<number | null>(null);
   const fechar = useCallback(() => setAberta(null), []);
   const contarZap = useCallback(() => contarClique(veiculo.id, "pagina"), [veiculo.id]);
@@ -51,11 +131,9 @@ export function Produto({
   // conta a visita ao anúncio (uma vez por aba; robô que não roda JavaScript não conta)
   useEffect(() => contarVisita(veiculo.id), [veiculo.id]);
 
-  const nome = nomeVeiculo(veiculo);
-  const fotos = veiculo.fotos;
   const linkQuero = linkVeiculo(loja.whatsapp, veiculo, pagina);
   const ano = anoVeiculo(veiculo);
-  const sobram = fotos.length - MINIATURAS;
+  const artigo = veiculo.tipo === "moto" ? "a" : "o";
 
   const ficha: [string, React.ReactNode][] = [["Tipo", ROTULO_TIPO[veiculo.tipo]]];
   if (ano) ficha.push(["Ano", ano]); // "2021/2022" = fabricação/modelo
@@ -70,83 +148,42 @@ export function Produto({
     ]);
   }
 
+  const descricaoArte = `Ilustração de ${veiculo.tipo === "moto" ? "uma moto" : "um carro"}${
+    veiculo.cor ? ` ${veiculo.cor.toLowerCase()}` : ""
+  }: as fotos deste veículo ainda não estão no site`;
+
   return (
     <Moldura loja={loja} linkZap={linkQuero} aoClicarZap={contarZap}>
-      <article className="claro produto" aria-labelledby="titulo-veiculo">
+      <article className="faixa-secao faixa-secao--amarelo produto" aria-labelledby="titulo-veiculo">
+        <BarrasInfladas className="produto__barras" cor="branco" />
         <nav className="trilha" aria-label="Você está em">
           <Link href={caminhoVitrine()}>Vitrine</Link>
-          <span aria-hidden>/</span>
+          <span aria-hidden>→</span>
           <Link href={caminhoVitrine(veiculo.tipo)}>{veiculo.tipo === "moto" ? "Motos" : "Carros"}</Link>
-          <span aria-hidden>/</span>
-          <span aria-current="page">{nome}</span>
+          <span aria-hidden>→</span>
+          <span aria-current="page">
+            {veiculo.marca} {veiculo.modelo}
+          </span>
         </nav>
 
         <div className="produto__grade">
-          <div className="produto__fotos">
-            {fotos.length > 0 ? (
-              <button
-                type="button"
-                className="produto__principal"
-                onClick={() => setAberta(atual)}
-                aria-label={`Ampliar a foto ${atual + 1} de ${fotos.length}`}
-              >
-                {/* eslint-disable @next/next/no-img-element -- fotos já redimensionadas pela API */}
-                <img className="produto__fundo" src={fotos[atual].miniatura_url} alt="" aria-hidden />
-                <img
-                  key={fotos[atual].id}
-                  className="produto__foto"
-                  src={fotos[atual].url}
-                  alt={`${nome}, foto ${atual + 1} de ${fotos.length}`}
-                />
-                {/* eslint-enable @next/next/no-img-element */}
-                <span className="dado produto__ampliar" aria-hidden>
-                  Ampliar · {atual + 1}/{fotos.length}
-                </span>
-              </button>
+          <div className="produto__midia">
+            {veiculo.fotos.length > 0 ? (
+              <Fotos veiculo={veiculo} aoAbrir={setAberta} />
             ) : (
-              <div className="produto__principal">
-                <Capa veiculo={veiculo} />
+              <div className="produto__arte">
+                <Figurinha veiculo={veiculo} titulo={descricaoArte} />
               </div>
-            )}
-
-            {fotos.length > 1 && (
-              <ul className="produto__miniaturas" aria-label="Fotos do veículo">
-                {fotos.slice(0, sobram > 0 ? MINIATURAS - 1 : MINIATURAS).map((foto, i) => (
-                  <li key={foto.id}>
-                    <button
-                      type="button"
-                      aria-pressed={i === atual}
-                      aria-label={`Mostrar a foto ${i + 1}`}
-                      onClick={() => setAtual(i)}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- miniatura da API */}
-                      <img src={foto.miniatura_url} alt="" loading="lazy" />
-                    </button>
-                  </li>
-                ))}
-                {sobram > 0 && (
-                  <li>
-                    <button
-                      type="button"
-                      className="dado produto__mais"
-                      aria-label={`Ver as outras ${sobram + 1} fotos`}
-                      onClick={() => setAberta(MINIATURAS - 1)}
-                    >
-                      +{sobram + 1}
-                    </button>
-                  </li>
-                )}
-              </ul>
             )}
           </div>
 
           <div className="produto__painel">
             <p className="produto__selos">
-              <span className="etiqueta etiqueta--linha">{ROTULO_TIPO[veiculo.tipo]}</span>
+              <span className="chip chip--estatico">{ROTULO_TIPO[veiculo.tipo]}</span>
               {chegouEstaSemana(veiculo) && <span className="etiqueta">Chegou esta semana</span>}
             </p>
-            <h1 id="titulo-veiculo" className="outdoor produto__nome">
-              {nome}
+            <h1 id="titulo-veiculo" className="display produto__nome">
+              <span className="produto__marca">{veiculo.marca}</span> {veiculo.modelo}
             </h1>
             <Preco valor={veiculo.preco} className="produto__preco" />
 
@@ -159,11 +196,11 @@ export function Produto({
               ))}
             </dl>
 
-            <div className="produto__acoes" data-sem-zap>
-              <a className="acao" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
-                {queroEsse(veiculo.tipo)}
+            <div className="produto__acoes">
+              <a className="botao botao--grande" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+                <IconeZap /> {queroEsse(veiculo.tipo)}
               </a>
-              <Link className="acao acao--linha acao--sem-seta" href={`/?veiculo=${veiculo.id}#pagamento`}>
+              <Link className="botao botao--linha botao--grande" href={`/?veiculo=${veiculo.id}#pagamento`}>
                 Montar proposta
               </Link>
             </div>
@@ -176,28 +213,37 @@ export function Produto({
                 </span>
               </a>
             )}
-            {laudo && !laudo.semaforo && (
-              // sem laudo, o anúncio não promete: diz que ainda não foi feito
-              <p className="produto__sem-laudo">
-                A consulta de procedência deste veículo ainda não foi feita. Quer saber mais? Pergunte à loja.
-              </p>
-            )}
             {ilustrativo && (
-              <p className="dado vitrine__nota">Ambiente de demonstração: veículo, preço e laudo ilustrativos.</p>
+              <p className="nota-demo">Ambiente de demonstração: veículo, preço e laudo ilustrativos.</p>
             )}
           </div>
         </div>
       </article>
 
+      <Faixa
+        cor="azul"
+        frases={["À vista", "Financiado pelo banco", "Parcelado na loja", "Sua usada na troca", `${queroEsse(veiculo.tipo)}? Chama no WhatsApp`]}
+      />
+
+      <section className="faixa-secao faixa-secao--lavanda pagar pagar--curto" aria-labelledby="titulo-como-pagar">
+        <div className="cabeca cabeca--linha">
+          <h2 id="titulo-como-pagar" className="display cabeca__titulo">
+            <BarrasInfladas className="cabeca__barras" cor="branco" />
+            Como <span>pagar.</span>
+          </h2>
+          <Link className="botao botao--linha" href={`/?veiculo=${veiculo.id}#pagamento`}>
+            Montar proposta com {artigo} {veiculo.modelo}
+          </Link>
+        </div>
+        <JeitosDePagar />
+      </section>
+
       {laudo?.semaforo && (
-        <section id="laudo" className="laudo-anuncio" aria-labelledby="titulo-laudo">
-          <div className="laudo-anuncio__grade">
+        <section id="laudo" className="faixa-secao faixa-secao--branco laudo-anuncio" aria-labelledby="titulo-laudo">
+          <div className="laudo-anuncio__cartao">
             <div>
-              <p className="sobretitulo">
-                <Barras /> Consulta pela placa
-              </p>
-              <h2 id="titulo-laudo" className="outdoor laudo-anuncio__titulo">
-                Laudo de <em>procedência.</em>
+              <h2 id="titulo-laudo" className="display laudo-anuncio__titulo">
+                Laudo de <span>procedência.</span>
               </h2>
               <p className="laudo-anuncio__texto">
                 A consulta pela placa confere roubo e furto, leilão, restrição judicial e dados cadastrais.
@@ -214,24 +260,36 @@ export function Produto({
           </div>
         </section>
       )}
+      {laudo && !laudo.semaforo && (
+        // sem laudo, o anúncio não promete: diz que ainda não foi feito
+        <section className="faixa-secao faixa-secao--branco procedencia-curta" aria-labelledby="titulo-sem-laudo">
+          <div className="procedencia-curta__cartao">
+            <h2 id="titulo-sem-laudo" className="display procedencia-curta__titulo">
+              <Barras /> Procedência
+            </h2>
+            <p>A consulta de procedência deste veículo ainda não foi feita. Quer saber mais? Pergunte à loja.</p>
+            <a className="botao botao--linha" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+              <IconeZap /> Perguntar à loja
+            </a>
+          </div>
+        </section>
+      )}
 
       {/* Não é bem este? A pessoa deixa o WhatsApp e a loja avisa quando chegar um parecido. */}
-      <section className="claro avise-secao" aria-labelledby="titulo-avise">
+      <section className="faixa-secao faixa-secao--creme avise-secao" aria-labelledby="titulo-avise">
         <div className="avise-secao__grade">
-          <div>
-            <p className="sobretitulo">
-              <Barras /> Não é bem este?
-            </p>
-            <h2 id="titulo-avise" className="outdoor avise-secao__titulo">
-              Quer algo <em>parecido?</em>
+          <div className="cabeca">
+            <h2 id="titulo-avise" className="display cabeca__titulo">
+              <BarrasInfladas className="cabeca__barras" cor="amarelo" />
+              Quer algo <span>parecido?</span>
             </h2>
-            <p className="avise-secao__texto">
+            <p className="cabeca__apoio">
               Conte o que você procura. Quando chegar {veiculo.tipo === "moto" ? "uma moto parecida" : "um carro parecido"},
               a loja chama você no WhatsApp.
             </p>
           </div>
           <AviseMe
-            procuraInicial={`Algo parecido com ${veiculo.tipo === "moto" ? "a" : "o"} ${nomeComAno(veiculo)}`}
+            procuraInicial={`Algo parecido com ${artigo} ${nomeComAno(veiculo)}`}
             tipo={veiculo.tipo}
             veiculoId={veiculo.id}
           />
@@ -239,12 +297,13 @@ export function Produto({
       </section>
 
       {outros.length > 0 && (
-        <section className="claro outros" aria-labelledby="titulo-outros">
-          <div className="outros__cabeca">
-            <h2 id="titulo-outros" className="outdoor outros__titulo">
-              Outros na <em>vitrine.</em>
+        <section className="faixa-secao faixa-secao--gelo outros" aria-labelledby="titulo-outros">
+          <div className="cabeca cabeca--linha">
+            <h2 id="titulo-outros" className="display cabeca__titulo">
+              <BarrasInfladas className="cabeca__barras" cor="amarelo" />
+              Outros na <span>vitrine.</span>
             </h2>
-            <Link className="acao acao--linha" href={caminhoVitrine()}>
+            <Link className="botao botao--linha" href={caminhoVitrine()}>
               Ver a vitrine toda
             </Link>
           </div>

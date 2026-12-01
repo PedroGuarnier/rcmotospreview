@@ -6,7 +6,7 @@ import { linkWhats } from "@/lib/loja";
 import type { VeiculoPublico } from "@/lib/tipos";
 import { nomeComAno } from "./anuncio";
 import { contarClique } from "./contagem";
-import { Barras } from "./pecas";
+import { BarrasInfladas, IconeZap } from "./pecas";
 
 const FORMAS = [
   { valor: "avista", rotulo: "À vista", parcela: false },
@@ -15,6 +15,76 @@ const FORMAS = [
 ] as const;
 type Forma = (typeof FORMAS)[number]["valor"];
 const PRAZOS = [6, 10, 12, 18, 24, 36, 48];
+
+/** Os quatro jeitos de pagar, como figurinhas: o mesmo texto da loja, cada um com o seu desenho. */
+const JEITOS = [
+  {
+    titulo: "À vista",
+    texto: "Fechou o valor, é só levar.",
+    icone: (
+      <>
+        <rect x="6" y="14" width="36" height="22" rx="5" />
+        <circle cx="24" cy="25" r="5" />
+        <path d="M12 20v10M36 20v10" />
+      </>
+    ),
+  },
+  {
+    titulo: "Financiado pelo banco",
+    texto: "A loja monta a proposta com o banco e avisa você da resposta.",
+    icone: (
+      <>
+        <path d="M6 18 24 8l18 10Z" />
+        <path d="M11 22v12M19 22v12M29 22v12M37 22v12M7 38h34" />
+      </>
+    ),
+  },
+  {
+    titulo: "Parcelado na loja",
+    texto: "Entrada e parcelas combinadas direto com a RC.",
+    icone: (
+      <>
+        <rect x="7" y="11" width="34" height="29" rx="5" />
+        <path d="M7 19h34M15 7v8M33 7v8" />
+        <path d="M14 26h4M22 26h4M30 26h4M14 33h4M22 33h4" />
+      </>
+    ),
+  },
+  {
+    titulo: "Sua usada na troca",
+    texto: "A gente avalia sua moto ou carro como parte do pagamento.",
+    icone: (
+      <>
+        <path d="M8 18h28l-7-7M40 30H12l7 7" />
+      </>
+    ),
+  },
+];
+
+export function JeitosDePagar() {
+  return (
+    <ol className="jeitos">
+      {JEITOS.map((j, i) => (
+        <li key={j.titulo} className="jeito" data-n={i}>
+          <svg
+            className="jeito__icone"
+            viewBox="0 0 48 48"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            {j.icone}
+          </svg>
+          <strong className="display jeito__titulo">{j.titulo}</strong>
+          <span>{j.texto}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function Pagamento({
   veiculos,
@@ -54,39 +124,19 @@ export function Pagamento({
   const mensagem = linhas.join("\n");
 
   return (
-    <section id="pagamento" className="pagar" aria-labelledby="titulo-pagamento">
+    <section id="pagamento" className="faixa-secao faixa-secao--lavanda pagar" aria-labelledby="titulo-pagamento">
+      <div className="cabeca">
+        <h2 id="titulo-pagamento" className="display cabeca__titulo">
+          <BarrasInfladas className="cabeca__barras" cor="branco" />
+          Do jeito <span>que cabe.</span>
+        </h2>
+        <p className="cabeca__apoio">Quatro jeitos de levar. Escolha o seu e monte a proposta: a loja responde no WhatsApp.</p>
+      </div>
       <div className="pagar__grade">
-        <div>
-          <p className="sobretitulo" data-revelar>
-            <Barras /> Como pagar
-          </p>
-          <h2 id="titulo-pagamento" className="outdoor pagar__titulo" data-revelar>
-            Do jeito que cabe.
-          </h2>
-          <ol className="jeitos">
-            <li data-revelar>
-              <strong>À vista</strong>
-              <span>Fechou o valor, é só levar.</span>
-            </li>
-            <li data-revelar>
-              <strong>Financiado pelo banco</strong>
-              <span>A loja monta a proposta com o banco e avisa você da resposta.</span>
-            </li>
-            <li data-revelar>
-              <strong>Parcelado na loja</strong>
-              <span>Entrada e parcelas combinadas direto com a RC.</span>
-            </li>
-            <li data-revelar>
-              <strong>Sua usada na troca</strong>
-              <span>A gente avalia sua moto ou carro como parte do pagamento.</span>
-            </li>
-          </ol>
-        </div>
+        <JeitosDePagar />
 
         <form
           className="proposta"
-          data-revelar
-          data-sem-zap
           onSubmit={(e) => {
             e.preventDefault();
             if (veiculo) contarClique(veiculo.id, "proposta"); // só conta proposta de um veículo
@@ -94,7 +144,7 @@ export function Pagamento({
           }}
         >
           <div>
-            <p className="outdoor proposta__titulo">Monte sua proposta</p>
+            <p className="display proposta__titulo">Monte sua proposta</p>
             <p className="proposta__apoio">Você diz como quer pagar; a loja responde com os valores no WhatsApp.</p>
           </div>
 
@@ -175,14 +225,14 @@ export function Pagamento({
           </div>
 
           <div>
-            <p className="dado proposta__rotulo">A mensagem que vai para a loja</p>
+            <p className="proposta__rotulo">A mensagem que vai para a loja</p>
             <p className="balao" aria-live="polite">
               {mensagem}
             </p>
           </div>
 
-          <button type="submit" className="acao">
-            Enviar no WhatsApp
+          <button type="submit" className="botao botao--grande">
+            <IconeZap /> Enviar no WhatsApp
           </button>
         </form>
       </div>

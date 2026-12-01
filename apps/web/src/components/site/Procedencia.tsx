@@ -8,7 +8,7 @@ import { type FormatoPlaca, PlacaMercosul, placaCompleta } from "@/components/pl
 import type { ProcedenciaPublica } from "@/lib/tipos";
 import { caminhoVeiculo, fichaVeiculo, linkVeiculo, nomeVeiculo, queroEsse } from "./anuncio";
 import { contarClique } from "./contagem";
-import { Barras, Preco } from "./pecas";
+import { BarrasInfladas, Preco } from "./pecas";
 
 type Estado =
   | { fase: "espera" }
@@ -78,28 +78,28 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
   const pronta = placaCompleta(placa);
 
   return (
-    <section id="procedencia" className="garantia" aria-labelledby="titulo-procedencia">
+    <section id="procedencia" className="faixa-secao faixa-secao--branco garantia" aria-labelledby="titulo-procedencia">
       <div className="garantia__grade">
-        <div>
-          <p className="sobretitulo" data-revelar>
-            <Barras /> Procedência
-          </p>
-          <h2 id="titulo-procedencia" className="outdoor garantia__titulo" data-revelar>
-            Consulte o laudo <em>pela placa.</em>
+        <div className="garantia__texto">
+          <h2 id="titulo-procedencia" className="display cabeca__titulo">
+            <BarrasInfladas className="cabeca__barras" cor="lavanda" />
+            Consulte o laudo <span>pela placa.</span>
           </h2>
-          <p className="garantia__texto" data-revelar>
+          <p className="cabeca__apoio">
             A consulta de procedência confere a placa nas bases abaixo. Cada anúncio mostra o laudo quando ele já foi
             feito; se tiver a placa de um veículo da loja, confira aqui.
           </p>
-          <ul className="garantia__itens" data-revelar>
+          <ul className="garantia__itens">
             {CONFERIDOS.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item} className="chip chip--estatico">
+                {item}
+              </li>
             ))}
           </ul>
         </div>
 
-        <div className="garantia__consulta" data-revelar>
-          <p className="dado garantia__rotulo">Confira o laudo pela placa</p>
+        <div className="garantia__consulta">
+          <p className="garantia__rotulo">Confira o laudo pela placa</p>
           <div className="formato" role="group" aria-label="Formato da placa">
             <button type="button" aria-pressed={formato === "moto"} onClick={() => trocarFormato("moto")}>
               Moto
@@ -119,7 +119,7 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
               transicao
             />
           </div>
-          <button type="button" className="acao" disabled={!pronta || consultando} onClick={conferir}>
+          <button type="button" className="botao botao--amarelo botao--grande" disabled={!pronta || consultando} onClick={conferir}>
             {consultando ? "Lendo a placa" : "Conferir o laudo"}
           </button>
         </div>
@@ -131,10 +131,10 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
           <div key={`${estado.laudo.veiculo.id}-${estado.laudo.placa}`} className="garantia__laudo">
             <div className="achado">
               <div>
-                <p className="dado achado__rotulo">Na vitrine da RC</p>
-                <p className="outdoor achado__nome">{nomeVeiculo(estado.laudo.veiculo)}</p>
+                <p className="achado__rotulo">Na vitrine da RC</p>
+                <p className="display achado__nome">{nomeVeiculo(estado.laudo.veiculo)}</p>
                 {fichaVeiculo(estado.laudo.veiculo).length > 0 && (
-                  <p className="dado ficha">
+                  <p className="ficha">
                     {fichaVeiculo(estado.laudo.veiculo).map((item) => (
                       <span key={item}>{item}</span>
                     ))}
@@ -152,11 +152,11 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
               semLaudo="A loja ainda não fez a consulta de procedência deste veículo. Pergunte no WhatsApp."
             />
             <div className="garantia__fecho">
-              <Link className="acao" href={caminhoVeiculo(estado.laudo.veiculo)} prefetch={false}>
+              <Link className="botao botao--amarelo" href={caminhoVeiculo(estado.laudo.veiculo)} prefetch={false}>
                 Ver o veículo
               </Link>
               <a
-                className="acao acao--linha acao--sem-seta"
+                className="botao botao--claro"
                 href={linkVeiculo(whatsapp, estado.laudo.veiculo)}
                 target="_blank"
                 rel="noopener"
@@ -176,10 +176,10 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
               está na loja — confira a placa ou escolha um veículo da vitrine.
             </p>
             <div className="garantia__fecho">
-              <a className="acao" href="#vitrine">
+              <a className="botao botao--amarelo" href="#vitrine">
                 Ver a vitrine
               </a>
-              <a className="acao acao--linha acao--sem-seta" href={linkLoja} target="_blank" rel="noopener">
+              <a className="botao botao--claro" href={linkLoja} target="_blank" rel="noopener">
                 Falar com a loja
               </a>
             </div>
@@ -191,7 +191,7 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
             <p>Não deu para ler.</p>
             <p>{estado.mensagem}</p>
             <div className="garantia__fecho">
-              <button type="button" className="acao" onClick={conferir} disabled={!pronta}>
+              <button type="button" className="botao botao--amarelo" onClick={conferir} disabled={!pronta}>
                 Tentar de novo
               </button>
             </div>

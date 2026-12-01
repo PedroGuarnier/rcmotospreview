@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Loja, linkWhats } from "@/lib/loja";
 import { useFocoPreso } from "./foco";
-import { Barras, IconeZap } from "./pecas";
+import { Barras, BarrasInfladas, IconeZap } from "./pecas";
 import "./site.css";
 
 const SECOES = [
@@ -33,8 +33,38 @@ function Secao({
   );
 }
 
+function Marca({ inicio }: { inicio: boolean }) {
+  const conteudo = (
+    <>
+      <Image src="/logo.png" alt="" width={44} height={44} loading="eager" />
+      <span className="nav__nome">
+        RC <span>Motos</span>
+      </span>
+    </>
+  );
+  return inicio ? (
+    <a href="#topo" className="nav__marca" aria-label="RC Motos — início">
+      {conteudo}
+    </a>
+  ) : (
+    <Link href="/" className="nav__marca" aria-label="RC Motos — início">
+      {conteudo}
+    </Link>
+  );
+}
+
 /** Menu do celular, em tela cheia: Esc fecha, o Tab não sai dele e a página não rola por baixo. */
-function Gaveta({ inicio, linkLoja, aoFechar }: { inicio: boolean; linkLoja: string; aoFechar: () => void }) {
+function Gaveta({
+  inicio,
+  linkZap,
+  aoClicarZap,
+  aoFechar,
+}: {
+  inicio: boolean;
+  linkZap: string;
+  aoClicarZap?: () => void;
+  aoFechar: () => void;
+}) {
   const caixa = useRef<HTMLDivElement>(null);
   useFocoPreso(caixa);
 
@@ -51,29 +81,35 @@ function Gaveta({ inicio, linkLoja, aoFechar }: { inicio: boolean; linkLoja: str
   return (
     <div ref={caixa} id="gaveta" className="gaveta" role="dialog" aria-modal="true" aria-label="Menu">
       <div className="gaveta__topo">
-        <span className="topo__marca">RC Motos</span>
-        <button type="button" className="botao-redondo" onClick={aoFechar} aria-label="Fechar menu">
-          ✕
+        <span className="nav__marca" aria-hidden>
+          <Image src="/logo.png" alt="" width={44} height={44} />
+          <span className="nav__nome">
+            RC <span>Motos</span>
+          </span>
+        </span>
+        <button type="button" className="redondo" onClick={aoFechar} aria-label="Fechar menu">
+          <span aria-hidden>✕</span>
         </button>
       </div>
       <nav className="gaveta__links" aria-label="Seções do site">
         {SECOES.map((s, i) => (
           <Secao key={s.id} id={s.id} inicio={inicio} onClick={aoFechar} style={{ "--i": i } as React.CSSProperties}>
-            <span>0{i + 1}</span>
+            <span aria-hidden>0{i + 1}</span>
             {s.rotulo}
           </Secao>
         ))}
       </nav>
-      <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener">
-        Chamar no WhatsApp
+      <a className="botao botao--grande" href={linkZap} target="_blank" rel="noopener" onClick={aoClicarZap}>
+        <IconeZap /> Chamar no WhatsApp
       </a>
+      <BarrasInfladas className="gaveta__barras" cor="branco" />
     </div>
   );
 }
 
 /**
- * O que toda página do site tem em volta: cabeçalho fixo, menu do celular, rodapé e o botão
- * flutuante do WhatsApp.
+ * O que toda página do site tem em volta: a nav em pílula (sempre à vista, com o WhatsApp), o
+ * menu do celular e o rodapé.
  */
 export function Moldura({
   loja,
@@ -83,60 +119,28 @@ export function Moldura({
   children,
 }: {
   loja: Loja;
-  /** página inicial: cabeçalho transparente no topo e links de seção como âncoras */
+  /** página inicial: links de seção como âncoras */
   inicio?: boolean;
-  /** conversa do botão flutuante (na página de um veículo, já fala dele) */
+  /** conversa do botão de WhatsApp da nav (na página de um veículo, já fala dele) */
   linkZap?: string;
-  /** clique no botão flutuante (na página de um veículo, entra na contagem de cliques) */
+  /** clique no WhatsApp da nav (na página de um veículo, entra na contagem de cliques) */
   aoClicarZap?: () => void;
   children: React.ReactNode;
 }) {
   const raiz = useRef<HTMLDivElement>(null);
   const [rolou, setRolou] = useState(false);
   const [gaveta, setGaveta] = useState(false);
-  const [zapOculto, setZapOculto] = useState(true);
   const fecharGaveta = useCallback(() => setGaveta(false), []);
 
   const linkLoja = linkWhats(loja.whatsapp, "Olá! Vim pelo site da RC Motos.");
   const local = loja.cidade ? `${loja.cidade}, Piauí` : "Piauí";
 
-  // revelação ao rolar + cabeçalho sólido depois do topo
   useEffect(() => {
     const el = raiz.current;
     if (!el) return;
-    el.dataset.js = "";
-    const observador = new IntersectionObserver(
-      (entradas) => {
-        for (const entrada of entradas) {
-          if (entrada.isIntersecting) {
-            (entrada.target as HTMLElement).dataset.visivel = "";
-            observador.unobserve(entrada.target);
-          }
-        }
-      },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
-    );
-    el.querySelectorAll("[data-revelar]").forEach((alvo) => observador.observe(alvo));
     const rolar = () => setRolou(window.scrollY > 24);
     rolar();
     window.addEventListener("scroll", rolar, { passive: true });
-
-    // O botão flutuante some onde já existe uma ação de WhatsApp na tela (e no rodapé). E só
-    // aparece depois que a pessoa passou pela primeira delas: antes, ele só cobriria conteúdo.
-    const comZap = new Set<Element>();
-    const alvosZap = el.querySelectorAll("[data-sem-zap]");
-    let antesDaPrimeira = false;
-    const vigia = new IntersectionObserver((entradas) => {
-      for (const entrada of entradas) {
-        if (entrada.isIntersecting) comZap.add(entrada.target);
-        else comZap.delete(entrada.target);
-        if (entrada.target === alvosZap[0]) {
-          antesDaPrimeira = !entrada.isIntersecting && entrada.boundingClientRect.top > 0;
-        }
-      }
-      setZapOculto(comZap.size > 0 || antesDaPrimeira);
-    });
-    alvosZap.forEach((alvo) => vigia.observe(alvo));
 
     // Âncoras da própria página deslizam até a seção. Fica aqui, e não em `scroll-behavior` no
     // <html>, para a troca de página e o "voltar" do navegador continuarem instantâneos.
@@ -164,22 +168,11 @@ export function Moldura({
       }
     }, 300);
     return () => {
-      observador.disconnect();
-      vigia.disconnect();
       window.removeEventListener("scroll", rolar);
       el.removeEventListener("click", ancorar);
       window.clearTimeout(semAncora);
     };
   }, []);
-
-  const marca = (
-    <>
-      <Image src="/logo.png" alt="" width={44} height={44} loading="eager" />
-      <span>
-        RC <em>Motos</em>
-      </span>
-    </>
-  );
 
   return (
     <div ref={raiz} className="site">
@@ -187,53 +180,52 @@ export function Moldura({
         Pular para o conteúdo
       </a>
 
-      <header className="topo" data-solido={!inicio || rolou}>
-        {inicio ? (
-          <a href="#topo" className="topo__marca" aria-label="RC Motos — início">
-            {marca}
-          </a>
-        ) : (
-          <Link href="/" className="topo__marca" aria-label="RC Motos — início">
-            {marca}
-          </Link>
-        )}
-        <nav className="topo__nav" aria-label="Seções do site">
-          {SECOES.map((s) => (
-            <Secao key={s.id} id={s.id} inicio={inicio}>
-              {s.rotulo}
-            </Secao>
-          ))}
-          <a className="acao acao--sem-seta" href={linkLoja} target="_blank" rel="noopener">
+      <header className="nav" data-rolou={rolou || undefined}>
+        <div className="nav__pilula">
+          <Marca inicio={inicio} />
+          <nav className="nav__links" aria-label="Seções do site">
+            {SECOES.map((s) => (
+              <Secao key={s.id} id={s.id} inicio={inicio} className="nav__link">
+                {s.rotulo}
+              </Secao>
+            ))}
+          </nav>
+          <a className="botao nav__zap" href={linkZap ?? linkLoja} target="_blank" rel="noopener" onClick={aoClicarZap}>
+            <IconeZap />
             WhatsApp
           </a>
-        </nav>
-        <button
-          type="button"
-          className="topo__menu"
-          aria-expanded={gaveta}
-          aria-controls="gaveta"
-          onClick={() => setGaveta(true)}
-        >
-          Menu <Barras />
-        </button>
+          <button
+            type="button"
+            className="redondo nav__mais"
+            aria-expanded={gaveta}
+            aria-controls="gaveta"
+            aria-label="Abrir menu"
+            onClick={() => setGaveta(true)}
+          >
+            <span aria-hidden>+</span>
+          </button>
+        </div>
       </header>
 
-      {gaveta && <Gaveta inicio={inicio} linkLoja={linkLoja} aoFechar={fecharGaveta} />}
+      {gaveta && <Gaveta inicio={inicio} linkZap={linkZap ?? linkLoja} aoClicarZap={aoClicarZap} aoFechar={fecharGaveta} />}
 
       <main id="conteudo" tabIndex={-1}>
         {children}
       </main>
 
-      <footer className="rodape" data-sem-zap>
+      <footer className="rodape">
         <div className="rodape__lema">
-          <Barras />
-          <p className="outdoor">Deus é fiel.</p>
+          <Image className="rodape__logo" src="/logo.png" alt="" width={132} height={132} />
+          <p className="display rodape__frase">
+            Deus <span>é fiel.</span>
+          </p>
         </div>
         <div className="rodape__base">
           <div className="rodape__empresa">
-            <p>
-              © {new Date().getFullYear()} RC Motos · {local}
+            <p className="rodape__onde">
+              <Barras /> RC Motos · motos e carros seminovos em {local}
             </p>
+            <p>© {new Date().getFullYear()} RC Motos</p>
             {/* só o que a loja configurou (LOJA_RAZAO_SOCIAL, LOJA_CNPJ): nada é inventado */}
             {(loja.razaoSocial || loja.cnpj) && (
               <p>
@@ -243,7 +235,7 @@ export function Moldura({
               </p>
             )}
           </div>
-          <nav aria-label="Rodapé">
+          <nav className="rodape__nav" aria-label="Rodapé">
             {SECOES.map((s) => (
               <Secao key={s.id} id={s.id} inicio={inicio}>
                 {s.rotulo}
@@ -256,17 +248,6 @@ export function Moldura({
         </div>
       </footer>
 
-      <a
-        className="zap"
-        href={linkZap ?? linkLoja}
-        target="_blank"
-        rel="noopener"
-        onClick={aoClicarZap}
-        data-oculto={zapOculto || gaveta}
-      >
-        <IconeZap />
-        <span className="so-leitor">Chamar a loja no WhatsApp</span>
-      </a>
     </div>
   );
 }

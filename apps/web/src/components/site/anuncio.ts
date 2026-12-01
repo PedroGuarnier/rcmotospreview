@@ -87,3 +87,17 @@ export const ORDENS: { valor: Ordem; rotulo: string }[] = [
 ];
 
 export const caminhoVitrine = (tipo?: TipoVeiculo) => (tipo ? `/?tipo=${tipo}#vitrine` : "/#vitrine");
+
+/** Faixas de preço da vitrine (/?preco=ate20): o limite de cima entra na faixa. */
+export type FaixaPreco = "ate20" | "20a50" | "acima50";
+export const FAIXAS_PRECO: { valor: FaixaPreco; rotulo: string; de: number; ate: number }[] = [
+  { valor: "ate20", rotulo: "Até R$ 20 mil", de: 0, ate: 20_000 },
+  { valor: "20a50", rotulo: "R$ 20 a 50 mil", de: 20_000, ate: 50_000 },
+  { valor: "acima50", rotulo: "Acima de R$ 50 mil", de: 50_000, ate: Infinity },
+];
+
+export function naFaixa(v: VeiculoPublico, faixa: FaixaPreco): boolean {
+  const f = FAIXAS_PRECO.find((x) => x.valor === faixa);
+  const preco = Number(v.preco);
+  return !!f && (f.de === 0 ? preco <= f.ate : preco > f.de && preco <= f.ate);
+}

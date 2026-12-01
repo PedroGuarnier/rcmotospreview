@@ -96,7 +96,7 @@ export function AviseMe({
   if (recebido) {
     return (
       <div className="proposta avise" role="status">
-        <p className="outdoor proposta__titulo">Pronto!</p>
+        <p className="display proposta__titulo">Pronto!</p>
         <p className="proposta__apoio avise__ok">
           Assim que chegar {procura.trim() ? "algo assim" : "um veículo como o que você procura"}, a loja chama você no
           WhatsApp. Se mudar de ideia, é só pedir pelo WhatsApp da loja para apagar seus dados.
@@ -108,7 +108,7 @@ export function AviseMe({
   return (
     <form className="proposta avise" onSubmit={enviar} aria-labelledby={`${id}-titulo`}>
       <div>
-        <p id={`${id}-titulo`} className="outdoor proposta__titulo">
+        <p id={`${id}-titulo`} className="display proposta__titulo">
           {titulo}
         </p>
         <p className="proposta__apoio">
@@ -189,7 +189,7 @@ export function AviseMe({
         </p>
       )}
 
-      <button type="submit" className="acao" disabled={enviando}>
+      <button type="submit" className="botao botao--grande" disabled={enviando}>
         {enviando ? "Enviando…" : "Me avise"}
       </button>
     </form>
