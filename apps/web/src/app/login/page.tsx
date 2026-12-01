@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { paginaInicial } from "@/components/Sessao";
-import { Aviso, Barras, Botao, Campo, useAcao } from "@/components/ui";
+import { Aviso, Barras, Botao, Campo, classeBotao, useAcao } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { Eu, SegundaEtapa } from "@/lib/tipos";
 
@@ -55,25 +55,21 @@ export default function Login() {
   }
 
   return (
-    <div className="relative grid min-h-dvh place-items-center overflow-hidden bg-tinta px-4 py-10">
-      <div
-        aria-hidden
-        className="absolute -right-40 -top-40 size-[520px] rounded-full bg-azul/50 blur-3xl"
-      />
-      <div className="relative w-full max-w-sm">
+    <div className="fundo-escuro grid min-h-dvh place-items-center bg-tinta px-4 py-10">
+      <div className="w-full max-w-md">
         <div className="mb-8 text-center text-white">
           <Image src="/logo.png" alt="RC Motos — Deus é fiel" width={112} height={112} priority className="mx-auto" />
-          <p className="mt-6 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[0.25em] text-amarelo">
+          <p className="sobre mt-7 flex items-center justify-center gap-2 text-amarelo">
             <Barras /> Sistema da loja
           </p>
-          <h1 className="display mt-2 text-4xl">
+          <h1 className="titulo-display mt-3 text-[44px] sm:text-5xl">
             RC Motos <span className="text-amarelo">Digital</span>
           </h1>
         </div>
         {segundaEtapa ? (
-          <form onSubmit={confirmarCodigo} className="space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+          <form onSubmit={confirmarCodigo} className="superficie space-y-5 px-5 py-7 text-tinta sm:p-10">
             <div>
-              <h2 className="text-lg font-bold">Verificação em duas etapas</h2>
+              <h2 className="text-xl font-semibold">Verificação em duas etapas</h2>
               <p className="mt-1 text-sm text-suave">
                 {recuperacao
                   ? "Digite um dos códigos de recuperação que você guardou. Cada um vale uma vez."
@@ -114,8 +110,8 @@ export default function Login() {
             <Botao type="submit" ocupado={ocupado} className="w-full">
               Confirmar
             </Botao>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <button type="button" onClick={voltar} className="font-semibold text-azul hover:underline">
+            <div className="-mx-3 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onClick={voltar} className={classeBotao("fantasma", true)}>
                 ← Voltar
               </button>
               <button
@@ -125,7 +121,7 @@ export default function Login() {
                   setCodigo("");
                   setRecuperacao((r) => !r);
                 }}
-                className="font-semibold text-azul hover:underline"
+                className={classeBotao("fantasma", true)}
               >
                 {recuperacao ? "Usar o código do aplicativo" : "Perdi o celular"}
               </button>
@@ -136,7 +132,7 @@ export default function Login() {
             </p>
           </form>
         ) : (
-          <form onSubmit={entrar} className="space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+          <form onSubmit={entrar} className="superficie space-y-5 px-5 py-7 text-tinta sm:p-10">
             <Campo
               rotulo="E-mail"
               type="email"

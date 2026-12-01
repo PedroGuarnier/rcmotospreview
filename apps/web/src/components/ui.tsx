@@ -1,17 +1,55 @@
 "use client";
 
+/*
+ * Sistema visual (cores da RC Motos; plano, sem sombra; três raios; display condensado).
+ * Use sempre estes componentes/classes, em vez de montar o estilo à mão em cada tela:
+ *
+ * - Página: <Titulo sobre="Seção" acoes={…}>Nome</Titulo> no alto (Anton, maiúsculas).
+ *   Título de seção dentro da página: <h2 className="titulo-display text-[28px]"> (display só
+ *   a partir de ~26px); abaixo disso, <h2 className="text-lg font-semibold"> (DM Sans).
+ *   Sobretítulo pequeno em maiúsculas: className="sobre text-azul" (ou text-suave).
+ * - Cartão: <Cartao className="pad-cartao"> (branco, 40px/28px no celular, sem borda nem sombra;
+ *   pad-cartao = 20/28/40px). Estatística ou bloco de destaque: <Cartao destaque className="pad-cartao">
+ *   (navy, texto branco; número em titulo-display). Para um <div>/<section> próprio: "superficie"
+ *   ou "superficie-destaque" (+ pad-cartao). Bloco interno / item de lista: rounded-bloco (20px).
+ * - Separar itens ou seções: "lista-pontilhada" no pai (no lugar de divide-y) ou "divisor" /
+ *   "divisor-baixo" (pontilhado 1.5px, navy com opacidade baixa). Detalhe discreto: não em todo lugar.
+ * - Botões: <Botao> (primário: amarelo pílula, texto navy) para a ação principal (uma por bloco);
+ *   tom="secundario" (contorno navy) para a alternativa; tom="neutro" (branco, borda fina) para ações
+ *   comuns; tom="fantasma" (só texto) para ação leve/em linha; tom="perigo" para excluir/cancelar.
+ *   pequeno = versão compacta (continua com 44px de alvo no celular). Link com cara de botão:
+ *   className={classeBotao("secundario")}.
+ * - Formulário: <Campo>, <CampoValor> (R$), <Selecao>, <AreaTexto>, todos com <Rotulo>.
+ *   Controle próprio com a mesma aparência: CLASSE_CAMPO (pílula) ou CLASSE_AREA (textarea, 20px).
+ * - Situação/categoria: <Etiqueta cor="…"> (pílula). Mensagem: <Aviso tom="erro"|"info">.
+ *   Lista vazia: <Vazio>. Carregando: <Carregando>. Janela: <Modal> (40px; folha de baixo no celular).
+ * - Largura da página: max-w-pagina (1280px). Raios: rounded-cartao, rounded-bloco, rounded-full.
+ * - Sem shadow-* (o tema não tem mais sombras): menu suspenso usa "border border-borda".
+ * - Negrito (600/700) só onde carrega significado: valor principal, cabeçalho de tabela, nome do
+ *   veículo. O corpo já é DM Sans 500. Números de dinheiro em coluna: className="num".
+ * - Sobre fundo navy (menu, destaque, login), o foco fica amarelo: classe "fundo-escuro" no bloco.
+ */
+
 import { useEffect, useId, useRef, useState } from "react";
 import { normalizarValor, valorParaCampo } from "@/lib/formato";
 
-type Tom = "primario" | "amarelo" | "neutro" | "perigo" | "fantasma";
+type Tom = "primario" | "amarelo" | "secundario" | "neutro" | "perigo" | "fantasma";
 
 const TONS: Record<Tom, string> = {
-  primario: "bg-azul text-white hover:bg-azul-escuro",
+  primario: "bg-amarelo text-tinta hover:bg-amarelo-escuro",
   amarelo: "bg-amarelo text-tinta hover:bg-amarelo-escuro",
-  neutro: "bg-white text-tinta border border-borda hover:border-azul",
-  perigo: "bg-white text-vermelho border border-vermelho/40 hover:bg-vermelho hover:text-white",
+  secundario: "border-[1.5px] border-tinta text-tinta hover:bg-tinta hover:text-white",
+  neutro: "bg-white text-tinta border-[1.5px] border-borda hover:border-tinta",
+  perigo: "bg-white text-vermelho border-[1.5px] border-vermelho/50 hover:bg-vermelho hover:text-white",
   fantasma: "text-azul hover:bg-azul/10",
 };
+
+/** As classes do <Botao>, para um <Link> ou <a> com cara de botão. */
+export function classeBotao(tom: Tom = "primario", pequeno?: boolean): string {
+  return `inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+    pequeno ? "min-h-11 px-4 text-sm lg:min-h-9" : "min-h-11 px-6 text-base"
+  } ${TONS[tom]}`;
+}
 
 export function Botao({
   tom = "primario",
@@ -26,9 +64,7 @@ export function Botao({
       type="button"
       {...props}
       disabled={props.disabled || ocupado}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        pequeno ? "min-h-9 px-3.5 text-sm" : "min-h-11 px-5 text-[15px]"
-      } ${TONS[tom]} ${className}`}
+      className={`${classeBotao(tom, pequeno)} ${className}`}
     >
       {ocupado ? "Aguarde…" : children}
     </button>
@@ -56,14 +92,14 @@ export function Titulo({
   acoes?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 lg:mb-10">
+      <div className="min-w-0">
         {sobre && (
-          <p className="mb-1 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-azul">
+          <p className="sobre mb-2 flex items-center gap-2 text-azul">
             <Barras className="bg-azul" /> {sobre}
           </p>
         )}
-        <h1 className="display text-3xl leading-tight sm:text-4xl">{children}</h1>
+        <h1 className="titulo-display text-[32px] sm:text-[40px] lg:text-5xl">{children}</h1>
       </div>
       {acoes && <div className="flex flex-wrap gap-2">{acoes}</div>}
     </div>
@@ -72,18 +108,23 @@ export function Titulo({
 
 export function Cartao({
   className = "",
+  destaque,
   children,
 }: {
   className?: string;
+  /** navy com texto branco: estatística ou bloco que precisa se destacar */
+  destaque?: boolean;
   children: React.ReactNode;
 }) {
-  return <div className={`rounded-2xl border border-borda bg-white ${className}`}>{children}</div>;
+  return (
+    <div className={`${destaque ? "superficie-destaque fundo-escuro" : "superficie"} ${className}`}>{children}</div>
+  );
 }
 
 const ETIQUETAS = {
   azul: "bg-azul/10 text-azul",
   verde: "bg-verde/10 text-verde",
-  amarelo: "bg-amarelo/30 text-tinta",
+  amarelo: "bg-amarelo/40 text-tinta",
   cinza: "bg-gelo text-suave",
   vermelho: "bg-vermelho/10 text-vermelho",
   laranja: "bg-laranja/10 text-laranja",
@@ -106,7 +147,7 @@ export function Etiqueta({
       {children}
     </span>
   );
-  return sobreFoto ? <span className="inline-flex rounded-full bg-white shadow-sm">{etiqueta}</span> : etiqueta;
+  return sobreFoto ? <span className="inline-flex rounded-full bg-white">{etiqueta}</span> : etiqueta;
 }
 
 export function Aviso({ children, tom = "erro" }: { children: React.ReactNode; tom?: "erro" | "info" }) {
@@ -114,7 +155,7 @@ export function Aviso({ children, tom = "erro" }: { children: React.ReactNode; t
   return (
     <p
       role={tom === "erro" ? "alert" : "status"}
-      className={`rounded-xl px-4 py-3 text-sm font-medium ${
+      className={`rounded-bloco px-5 py-3.5 text-sm ${
         tom === "erro" ? "bg-vermelho/10 text-vermelho" : "bg-azul/10 text-azul"
       }`}
     >
@@ -124,22 +165,25 @@ export function Aviso({ children, tom = "erro" }: { children: React.ReactNode; t
 }
 
 export function Carregando({ texto = "Carregando…" }: { texto?: string }) {
-  return <p className="py-10 text-center text-sm text-suave">{texto}</p>;
+  return <p className="py-12 text-center text-sm text-suave">{texto}</p>;
 }
 
 export function Vazio({ children }: { children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-dashed border-borda bg-white/60 px-6 py-12 text-center text-sm text-suave">
+    <div className="rounded-cartao border-[1.5px] border-dotted border-divisor bg-white/60 px-6 py-12 text-center text-sm text-suave">
       {children}
     </div>
   );
 }
 
 const CAMPO =
-  "w-full min-h-11 rounded-xl border border-borda bg-white px-3.5 text-[15px] text-tinta placeholder:text-suave/60 focus:border-azul focus:outline-none focus:ring-2 focus:ring-azul/20 disabled:bg-gelo";
+  "w-full min-h-12 rounded-full border-[1.5px] border-borda bg-white px-5 text-base text-tinta placeholder:text-suave/70 focus:border-azul focus:outline-none focus:ring-3 focus:ring-azul/20 disabled:bg-gelo disabled:text-suave";
 
 /** A mesma aparência dos campos, para controles próprios (ex.: lista com busca da FIPE). */
 export const CLASSE_CAMPO = CAMPO;
+
+/** Campo de várias linhas (textarea): mesmo traço, raio de bloco (20px). */
+export const CLASSE_AREA = CAMPO.replace("rounded-full", "rounded-bloco") + " py-3 leading-relaxed";
 
 export function Rotulo({
   rotulo,
@@ -154,9 +198,9 @@ export function Rotulo({
 }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1.5 block text-sm font-semibold">{rotulo}</span>
+      <span className="mb-2 block pl-1 text-sm font-semibold">{rotulo}</span>
       {children}
-      {dica && <span className="mt-1 block text-xs text-suave">{dica}</span>}
+      {dica && <span className="mt-1.5 block pl-1 text-xs text-suave">{dica}</span>}
     </label>
   );
 }
@@ -181,7 +225,7 @@ export function AreaTexto({
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { rotulo: string }) {
   return (
     <Rotulo rotulo={rotulo} className={className}>
-      <textarea rows={3} {...props} className={`${CAMPO} py-2.5`} />
+      <textarea rows={3} {...props} className={CLASSE_AREA} />
     </Rotulo>
   );
 }
@@ -207,7 +251,7 @@ export function Selecao<T extends string>({
         value={valor}
         disabled={disabled}
         onChange={(e) => aoMudar(e.target.value as T)}
-        className={CAMPO}
+        className={`${CAMPO} seta-selecao pr-11`}
       >
         {opcoes.map((o) => (
           <option key={o.valor} value={o.valor}>
@@ -240,7 +284,7 @@ export function CampoValor({
   return (
     <Rotulo rotulo={rotulo} dica={dica} className={className}>
       <div className="relative">
-        <span aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-suave">
+        <span aria-hidden className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-sm text-suave">
           R$
         </span>
         <input
@@ -255,7 +299,7 @@ export function CampoValor({
             const limpo = normalizarValor(valor);
             if (limpo && Number.isFinite(Number(limpo))) aoMudar(valorParaCampo(limpo));
           }}
-          className={`${CAMPO} num pl-10`}
+          className={`${CAMPO} num pl-12`}
         />
       </div>
     </Rotulo>
@@ -294,7 +338,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/60 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/60 sm:items-center sm:p-6"
       onMouseDown={(e) => e.target === e.currentTarget && !fixo && aoFechar()}
     >
       <div
@@ -303,12 +347,12 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className={`entrar max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 outline-none sm:rounded-3xl sm:p-7 ${
+        className={`entrar max-h-[92dvh] w-full overflow-y-auto rounded-t-cartao bg-white px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6 outline-none sm:rounded-cartao sm:p-10 ${
           largo ? "sm:max-w-2xl" : "sm:max-w-lg"
         }`}
       >
-        <div className="mb-5 flex items-start justify-between gap-4">
-          <h2 id={id} className="display text-2xl">
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <h2 id={id} className="titulo-display pt-1 text-[28px] sm:text-[32px]">
             {titulo}
           </h2>
           {!fixo && (
@@ -316,7 +360,7 @@ export function Modal({
               type="button"
               onClick={aoFechar}
               aria-label="Fechar"
-              className="-mr-1 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-xl text-suave hover:bg-gelo"
+              className="-mr-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-full text-2xl text-suave hover:bg-gelo hover:text-tinta"
             >
               ×
             </button>
@@ -340,7 +384,8 @@ export function SeletorMes({
   aoProximo: () => void;
   podeAvancar: boolean;
 }) {
-  const seta = "grid size-10 place-items-center rounded-full border border-borda bg-white text-lg hover:border-azul disabled:opacity-40";
+  const seta =
+    "grid size-11 place-items-center rounded-full border-[1.5px] border-borda bg-white text-lg hover:border-tinta disabled:opacity-40 disabled:hover:border-borda";
   return (
     <div className="flex items-center gap-2">
       <button type="button" onClick={aoAnterior} aria-label="Mês anterior" className={seta}>

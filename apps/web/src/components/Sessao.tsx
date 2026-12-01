@@ -261,20 +261,20 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     <Contexto.Provider value={eu}>
       <div className="lg:flex">
         {/* Menu lateral (computador) */}
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
-          <Link href={paginaInicial(eu)} className="flex items-center gap-3 px-5 py-5">
+        <aside className="fundo-escuro sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
+          <Link href={paginaInicial(eu)} className="mx-3 mb-3 mt-4 flex items-center gap-3 rounded-full px-2 py-1.5">
             <Image src="/logo.png" alt="" width={44} height={44} priority />
-            <span className="display text-xl">
+            <span className="display text-[26px] leading-none">
               RC <span className="text-amarelo">Motos</span>
             </span>
           </Link>
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu principal">
+          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3" aria-label="Menu principal">
             {itens.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={ativo(item.href) ? "page" : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition-colors ${
+                className={`flex min-h-10 items-center gap-3 rounded-full px-4 text-[15px] transition-colors ${
                   ativo(item.href)
                     ? "bg-amarelo font-semibold text-tinta"
                     : "text-nevoa hover:bg-white/10 hover:text-white"
@@ -285,10 +285,15 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
               </Link>
             ))}
           </nav>
-          <div className="border-t border-white/10 p-4">
-            <p className="truncate text-sm font-semibold">{eu.nome}</p>
-            <p className="text-xs text-nevoa">{PERFIL[eu.perfil]}</p>
-            <button onClick={sair} className="mt-2 text-sm font-semibold text-amarelo hover:underline">
+          <div className="mx-3 flex items-center justify-between gap-3 border-t-[1.5px] border-dotted border-white/25 px-2 pb-4 pt-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{eu.nome}</p>
+              <p className="text-xs text-nevoa">{PERFIL[eu.perfil]}</p>
+            </div>
+            <button
+              onClick={sair}
+              className="min-h-10 shrink-0 rounded-full border-[1.5px] border-white/30 px-4 text-sm text-white transition-colors hover:border-amarelo hover:text-amarelo"
+            >
               Sair
             </button>
           </div>
@@ -296,20 +301,20 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
 
         <div className="min-w-0 flex-1">
           {/* Barra superior (celular) */}
-          <header className="sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2.5 text-white lg:hidden print:hidden">
-            <Link href={paginaInicial(eu)} className="flex items-center gap-2.5">
+          <header className="fundo-escuro sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2 text-white lg:hidden print:hidden">
+            <Link href={paginaInicial(eu)} className="-ml-1 flex min-h-11 items-center gap-2.5 rounded-full px-1">
               <Image src="/logo.png" alt="" width={36} height={36} priority />
-              <span className="display text-lg">
+              <span className="display text-[22px] leading-none">
                 RC <span className="text-amarelo">Motos</span>
               </span>
             </Link>
             <details className="relative">
-              <summary className="cursor-pointer list-none rounded-full bg-white/10 px-3.5 py-1.5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
                 Menu
               </summary>
-              <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white p-2 text-tinta shadow-xl">
-                <p className="border-b border-borda px-3 pb-2 pt-1 text-sm">
-                  <b className="block truncate">{eu.nome}</b>
+              <div className="absolute right-0 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto rounded-bloco border border-borda bg-white p-2 text-tinta">
+                <p className="divisor-baixo mb-1 px-3 pb-3 pt-2 text-sm">
+                  <b className="block truncate font-semibold">{eu.nome}</b>
                   <span className="text-xs text-suave">{PERFIL[eu.perfil]}</span>
                 </p>
                 {itens
@@ -318,14 +323,17 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="block rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-gelo"
+                      aria-current={ativo(item.href) ? "page" : undefined}
+                      className={`flex min-h-11 items-center rounded-full px-4 text-[15px] ${
+                        ativo(item.href) ? "bg-amarelo font-semibold" : "hover:bg-gelo"
+                      }`}
                     >
                       {item.rotulo}
                     </Link>
                   ))}
                 <button
                   onClick={sair}
-                  className="block w-full rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-vermelho hover:bg-gelo"
+                  className="flex min-h-11 w-full items-center rounded-full px-4 text-left text-[15px] text-vermelho hover:bg-vermelho/10"
                 >
                   Sair
                 </button>
@@ -339,7 +347,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
             </p>
           )}
 
-          <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8 print:max-w-none print:p-0">
+          <main className="mx-auto max-w-pagina px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10 print:max-w-none print:p-0">
             {foraDaConta ? <Carregando /> : children}
           </main>
         </div>
@@ -347,7 +355,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
         {/* Barra inferior (celular) */}
         <nav
           aria-label="Menu principal"
-          className="fixed inset-x-0 bottom-0 z-30 flex border-t border-borda bg-white pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-borda bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
         >
           {itens
             .filter((i) => i.principal)
@@ -356,18 +364,18 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={ativo(item.href) ? "page" : undefined}
-                className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-semibold ${
-                  ativo(item.href) ? "text-azul" : "text-suave"
+                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-[11px] ${
+                  ativo(item.href) ? "font-semibold text-tinta" : "text-suave"
                 }`}
               >
                 <span
-                  className={`grid h-7 w-12 place-items-center rounded-full ${
-                    ativo(item.href) ? "bg-azul/10" : ""
+                  className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${
+                    ativo(item.href) ? "bg-amarelo" : ""
                   }`}
                 >
                   <Icone nome={item.icone} />
                 </span>
-                {item.rotulo}
+                <span className="max-w-full truncate">{item.rotulo}</span>
               </Link>
             ))}
         </nav>
@@ -388,7 +396,7 @@ export function Exigir({
   const eu = useEu();
   if (!temAlguma(eu, permissao)) {
     return (
-      <div className="rounded-2xl bg-white p-10 text-center text-suave">
+      <div className="superficie px-6 py-12 text-center text-suave">
         Seu perfil não tem acesso a esta página.
       </div>
     );
