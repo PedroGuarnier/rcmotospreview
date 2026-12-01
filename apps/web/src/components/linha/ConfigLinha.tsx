@@ -34,7 +34,7 @@ function Variaveis({ variaveis, aoEscolher }: { variaveis: Record<string, string
           type="button"
           title={descricao}
           onClick={() => aoEscolher(`{${nome}}`)}
-          className="rounded-full bg-white px-2.5 py-1 font-mono text-xs text-azul ring-1 ring-borda hover:ring-azul"
+          className="min-h-9 rounded-full border-[1.5px] border-borda bg-white px-3 font-mono text-xs text-azul hover:border-azul lg:min-h-7 lg:px-2.5"
         >
           {`{${nome}}`}
         </button>
@@ -74,8 +74,8 @@ function EditorLembrete({
   }
 
   return (
-    <form onSubmit={salvar} className="space-y-3 rounded-xl border border-azul/40 bg-azul/5 p-4">
-      <div className="grid gap-3 sm:grid-cols-[9rem_1fr]">
+    <form onSubmit={salvar} className="space-y-4 rounded-bloco border-[1.5px] border-azul/40 bg-azul/5 p-4 sm:p-5">
+      <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
         <Campo
           rotulo="Dia da venda"
           inputMode="numeric"
@@ -96,12 +96,12 @@ function EditorLembrete({
       />
       <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
       {texto && (
-        <div className="rounded-xl bg-white p-3 text-sm">
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-suave">Prévia (exemplo ilustrativo)</p>
+        <div className="rounded-bloco bg-white px-4 py-3 text-sm">
+          <p className="sobre mb-1.5 text-suave">Prévia (exemplo ilustrativo)</p>
           <p className="whitespace-pre-line break-words">{previa(texto)}</p>
         </div>
       )}
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex min-h-11 items-center gap-2.5 text-sm">
         <input type="checkbox" className="size-4 accent-azul" checked={ativa} onChange={(e) => setAtiva(e.target.checked)} />
         Lembrete ativo
       </label>
@@ -134,9 +134,9 @@ function ModeloNotificacao({ c, aoSalvar }: { c: ConfigLinha; aoSalvar: (c: Conf
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {c.notificacao_provisoria && (
-        <p className="rounded-xl bg-amarelo/30 px-4 py-3 text-sm font-semibold">
+        <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
           {MARCA_PROVISORIO}. O advogado da loja ainda não mandou o modelo oficial: troque o texto abaixo pelo dele (as
           variáveis entre chaves são preenchidas com a venda) e tire a linha do “modelo provisório”.
         </p>
@@ -187,18 +187,18 @@ export function ConfigLinha() {
   const atualizar = (nova: ConfigLinha) => mutate(nova, { revalidate: false });
 
   return (
-    <Cartao className="p-5 sm:p-6">
-      <h2 className="text-lg font-bold">Transferência pelo comprador</h2>
-      <p className="mt-1 text-sm text-suave">
+    <Cartao className="pad-cartao">
+      <h2 className="titulo-display text-[26px] sm:text-[28px]">Transferência pelo comprador</h2>
+      <p className="mt-2 text-sm text-suave">
         Prazo de 30 dias a partir da venda. Lembretes ao comprador e alerta para a equipe quando o prazo vence. Cada
         lembrete sai uma vez só por venda, e nada mais sai depois que a transferência é marcada como feita.
       </p>
       {c.canal === "registro" && (
-        <p className="mt-3 rounded-xl bg-azul/10 px-4 py-3 text-sm text-azul">
+        <p className="mt-4 rounded-bloco bg-azul/10 px-5 py-3.5 text-sm text-azul">
           O WhatsApp oficial ainda não está ligado: as mensagens ficam só registradas na linha do veículo.
         </p>
       )}
-      <ul className="mt-4 space-y-3">
+      <ul className="mt-5 space-y-3">
         {c.etapas.map((e) =>
           editando === e.id ? (
             <li key={e.id}>
@@ -210,7 +210,7 @@ export function ConfigLinha() {
               />
             </li>
           ) : (
-            <li key={e.id} className="rounded-xl border border-borda p-4">
+            <li key={e.id} className="rounded-bloco border-[1.5px] border-borda p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold">
                   Dia {e.dias} · {e.nome}
@@ -236,8 +236,8 @@ export function ConfigLinha() {
         )}
       </ul>
 
-      <h2 className="mt-8 text-lg font-bold">Notificação extrajudicial</h2>
-      <p className="mb-3 mt-1 text-sm text-suave">
+      <h2 className="titulo-display text-[26px] sm:text-[28px] divisor mt-10 pt-8">Notificação extrajudicial</h2>
+      <p className="mb-4 mt-2 text-sm text-suave">
         Gerada na venda com a transferência atrasada (botão “Notificação extrajudicial” no veículo), preenchida com os dados
         da venda e pronta para imprimir ou salvar em PDF. O texto precisa da revisão do advogado da loja.
       </p>

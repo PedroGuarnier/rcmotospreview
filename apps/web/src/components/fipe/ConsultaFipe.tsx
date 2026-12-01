@@ -151,12 +151,12 @@ export function ListaBusca({
             id={`${id}-lista`}
             role="listbox"
             aria-label={rotulo}
-            className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-borda bg-white py-1 text-sm shadow-lg"
+            className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-64 overflow-y-auto rounded-bloco border-[1.5px] border-borda bg-white p-1.5 text-sm"
           >
             {carregando ? (
-              <li className="px-3.5 py-2.5 text-suave">Carregando…</li>
+              <li className="px-4 py-2.5 text-suave">Carregando…</li>
             ) : filtrados.length === 0 ? (
-              <li className="px-3.5 py-2.5 text-suave">Nada encontrado com “{texto}”.</li>
+              <li className="px-4 py-2.5 text-suave">Nada encontrado com “{texto}”.</li>
             ) : (
               filtrados.map((item, i) => (
                 <li
@@ -170,7 +170,7 @@ export function ListaBusca({
                     escolher(item);
                   }}
                   onMouseEnter={() => setMarcado(i)}
-                  className={`cursor-pointer px-3.5 py-2.5 ${i === marcado ? "bg-azul/10 text-azul" : ""}`}
+                  className={`cursor-pointer rounded-full px-4 py-2.5 ${i === marcado ? "bg-azul/10 text-azul" : ""}`}
                 >
                   {item.nome}
                 </li>
@@ -209,11 +209,11 @@ function ValorEscolhido({
     .map((c) => ({ ...c, dif: diferencaFipe(c.valor, valor) }))
     .filter((c) => c.dif !== null);
   return (
-    <div className="rounded-xl bg-gelo px-4 py-3" role="status">
-      <p className="text-xs font-semibold uppercase tracking-wide text-suave">
+    <div className="rounded-bloco bg-gelo px-5 py-4" role="status">
+      <p className="sobre text-suave">
         Valor FIPE{referencia ? ` · ${mesReferencia(referencia)}` : ""}
       </p>
-      <p className="num mt-0.5 text-2xl font-bold">{moeda(valor)}</p>
+      <p className="num mt-1 text-2xl font-semibold">{moeda(valor)}</p>
       {descricao && (
         <p className="mt-0.5 text-sm text-suave">
           {descricao}
@@ -226,11 +226,11 @@ function ValorEscolhido({
         </p>
       )}
       {diferencas.length > 0 && (
-        <ul className="num mt-2 space-y-0.5 border-t border-borda pt-2 text-sm">
+        <ul className="num divisor mt-3 space-y-1 pt-3 text-sm">
           {diferencas.map((c) => (
             <li key={c.rotulo} className="flex flex-wrap justify-between gap-x-3">
               <span className="text-suave">{c.rotulo}</span>
-              <b>{c.dif!.texto}</b>
+              <b className="font-semibold">{c.dif!.texto}</b>
             </li>
           ))}
         </ul>
@@ -381,8 +381,8 @@ export function ConsultaFipe({
               type="button"
               aria-pressed={tipo === t}
               onClick={() => trocarTipo(t)}
-              className={`min-h-9 rounded-full border px-4 text-sm font-semibold ${
-                tipo === t ? "border-azul bg-azul text-white" : "border-borda bg-white hover:border-azul"
+              className={`min-h-11 rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+                tipo === t ? "border-tinta bg-tinta text-white" : "border-borda bg-white hover:border-tinta"
               }`}
             >
               {TIPO[t]}
@@ -390,7 +390,7 @@ export function ConsultaFipe({
           ))}
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         <ListaBusca
           key={`marca-${tipo}`}
           rotulo="Marca"
