@@ -48,7 +48,7 @@ export function Cartao({
           <Preco valor={veiculo.preco} />
           <div className="cartao__acoes">
             <a
-              className="acao acao--tinta"
+              className="acao"
               href={linkVeiculo(whatsapp, veiculo)}
               target="_blank"
               rel="noopener"

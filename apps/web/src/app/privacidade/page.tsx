@@ -149,7 +149,7 @@ export default function Privacidade() {
             dela, para a venda, a documentação e as obrigações legais.
           </p>
           <p>Para qualquer pedido ou dúvida sobre os seus dados, fale com a loja pelo WhatsApp.</p>
-          <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener">
+          <a className="acao" href={linkLoja} target="_blank" rel="noopener">
             Falar com a loja
           </a>
         </section>
