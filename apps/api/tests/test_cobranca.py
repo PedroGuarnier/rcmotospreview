@@ -19,6 +19,7 @@ from app.models import (
     Perfil,
     SituacaoParcela,
     StatusCobranca,
+    Venda,
 )
 from app.tempo import hoje
 from tests.asaas_falso import AsaasFalso, gerar_cpf
@@ -56,6 +57,19 @@ def venda_parcelada(api, placa="ABC1D23", cpf=gerar_cpf(123456789), parcelas=3, 
     r = api.post("/vendas", json=corpo)
     assert r.status_code == 201, r.text
     return r.json()
+
+
+def venda_antiga_sem_cpf(api, db, monkeypatch, placa="ABC1D23") -> dict:
+    """Venda parcelada sem CPF, como as registradas antes de o CPF passar a ser obrigatório
+    no parcelado (venda nova): o carnê fica esperando os dados."""
+    with monkeypatch.context() as m:
+        m.setattr(cobranca, "criar_carne", lambda *a, **k: None)
+        venda = venda_parcelada(api, placa=placa, cpf=gerar_cpf(424242))
+    registro = db.get(Venda, venda["id"])
+    registro.cliente.cpf_cnpj = None
+    registro.cobranca.status = StatusCobranca.pendente_dados
+    db.commit()
+    return api.get(f"/vendas/{venda['id']}").json()
 
 
 def eventos(db, venda_id) -> list[str]:
@@ -116,8 +130,27 @@ def test_parcelado_em_uma_vez_vira_cobranca_avulsa(dono, asaas_falso):
     assert len(asaas_falso.cobrancas) == 1
 
 
-def test_sem_cpf_a_venda_fica_e_o_carne_espera_os_dados(dono, asaas_falso, db):
-    venda = venda_parcelada(dono, cpf=None)
+def test_parcelado_sem_cpf_nao_grava(dono, asaas_falso, db):
+    v = novo_veiculo(dono)
+    r = dono.post(
+        "/vendas",
+        json={
+            "veiculo_id": v["id"],
+            "cliente_novo": {"nome": "Sem Documento"},
+            "valor": "14500.00",
+            "forma": "parcelado_loja",
+            "entrada": "5500.00",
+            "numero_parcelas": 3,
+            "valor_parcela": "3000.00",
+            "primeiro_vencimento": (hoje() + timedelta(days=10)).isoformat(),
+        },
+    )
+    assert r.status_code == 422 and "CPF/CNPJ" in r.json()["detail"]
+    assert db.scalar(select(Venda)) is None and asaas_falso.chamadas == []
+
+
+def test_sem_cpf_a_venda_fica_e_o_carne_espera_os_dados(dono, asaas_falso, db, monkeypatch):
+    venda = venda_antiga_sem_cpf(dono, db, monkeypatch)
     assert venda["cobranca"]["status"] == "pendente_dados"
     assert asaas_falso.chamadas == []  # nem tentou
     detalhe = dono.get(f"/cobranca/vendas/{venda['id']}").json()
@@ -481,8 +514,8 @@ def test_permissoes_da_cobranca(dono, financeiro, gerente, vendedor, asaas_falso
     assert "cobranca.ver" in financeiro.get("/auth/eu").json()["permissoes"]
 
 
-def test_financeiro_completa_os_dados_e_cria(financeiro, dono, asaas_falso):
-    venda = venda_parcelada(dono, cpf=None)
+def test_financeiro_completa_os_dados_e_cria(financeiro, dono, asaas_falso, db, monkeypatch):
+    venda = venda_antiga_sem_cpf(dono, db, monkeypatch)
     r = financeiro.post(
         f"/cobranca/vendas/{venda['id']}/completar", json={"cpf_cnpj": gerar_cpf(111222333)}
     )
@@ -490,9 +523,9 @@ def test_financeiro_completa_os_dados_e_cria(financeiro, dono, asaas_falso):
     assert r.json()["status"] == "criada"
 
 
-def test_cpf_de_outro_cliente_e_recusado(dono, asaas_falso):
+def test_cpf_de_outro_cliente_e_recusado(dono, asaas_falso, db, monkeypatch):
     venda_parcelada(dono, placa="AAA1A11", cpf=gerar_cpf(555))
-    venda = venda_parcelada(dono, placa="BBB2B22", cpf=None)
+    venda = venda_antiga_sem_cpf(dono, db, monkeypatch, placa="BBB2B22")
     r = dono.post(f"/cobranca/vendas/{venda['id']}/completar", json={"cpf_cnpj": gerar_cpf(555)})
     assert r.status_code == 409
 

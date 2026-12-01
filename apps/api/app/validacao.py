@@ -72,3 +72,24 @@ def normalizar_cpf_cnpj(valor: str) -> str:
     if len(doc) == 14 and _cnpj_valido(doc):
         return doc
     raise ValueError("CPF/CNPJ inválido. Confira os números.")
+
+
+# ---------- Venda nova: endereço do comprador
+
+UFS = frozenset(
+    "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split()
+)
+
+
+def normalizar_cep(valor: str) -> str:
+    cep = so_digitos(valor)
+    if len(cep) != 8:
+        raise ValueError("CEP inválido: informe os 8 números.")
+    return cep
+
+
+def normalizar_uf(valor: str) -> str:
+    uf = valor.strip().upper()
+    if uf not in UFS:
+        raise ValueError("UF inválida: use a sigla do estado (ex.: PI).")
+    return uf

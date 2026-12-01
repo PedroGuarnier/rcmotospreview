@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from app import fotos, linha, procedencia, schemas
+from app import fotos, linha, procedencia, schemas, venda_pagamentos
 from app.db import obter_db
 from app.models import (
     SITUACOES_EM_ESTOQUE,
@@ -99,6 +99,10 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
                 veiculo.valor_compra,
                 aliquota_imposto(object_session(veiculo)),
             )
+    # Venda nova: entrou no estoque na troca de uma venda
+    dados["troca_da_venda"] = venda_pagamentos.veiculos_da_troca(
+        object_session(veiculo), [veiculo.id]
+    ).get(veiculo.id)
     venda = veiculo.venda_ativa
     # O vendedor só enxerga os dados da venda se ela for dele.
     if venda is not None and (pode(usuario, P.vendas_ver_todas) or venda.vendedor_id == usuario.id):
@@ -198,9 +202,12 @@ def listar(
     return [_resumo(v, com_custos) for v in db.scalars(consulta)]
 
 
-def criar_veiculo(db: Session, dados: schemas.VeiculoCriar, usuario: Usuario) -> Veiculo:
-    """Cadastra o veículo. É o único caminho de criação: formulário e assistente passam por aqui,
-    com as mesmas regras (placa e chassi sem repetição, situação, laudos de procedência)."""
+def criar_veiculo(
+    db: Session, dados: schemas.VeiculoCriar, usuario: Usuario, *, commit: bool = True
+) -> Veiculo:
+    """Cadastra o veículo. É o único caminho de criação: formulário, assistente e troca na venda
+    passam por aqui, com as mesmas regras (placa e chassi sem repetição, situação, laudos de
+    procedência). `commit=False`: fica na transação de quem chamou (a troca, na venda)."""
     db.info["usuario"] = usuario  # quem aparece no audit log
     _conferir_duplicados(db, dados.placa, dados.chassi)
     veiculo = Veiculo(**dados.model_dump(exclude={"situacao"}), situacao=Situacao.compra)
@@ -209,6 +216,8 @@ def criar_veiculo(db: Session, dados: schemas.VeiculoCriar, usuario: Usuario) ->
     db.add(veiculo)
     db.flush()
     procedencia.ligar_laudos_ao_veiculo(db, veiculo)
+    if not commit:
+        return veiculo
     db.commit()
     return _obter(db, veiculo.id)
 

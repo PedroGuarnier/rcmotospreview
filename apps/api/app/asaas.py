@@ -128,6 +128,7 @@ class ClienteAsaas:
         celular: str | None,
         referencia: str,
         avisos_do_asaas: bool,
+        endereco: dict[str, str] | None = None,
     ) -> dict:
         corpo: dict[str, Any] = {
             "name": nome,
@@ -139,6 +140,9 @@ class ClienteAsaas:
             corpo["email"] = email
         if celular:
             corpo["mobilePhone"] = celular
+        # Venda nova: endereço do comprador (o Asaas acha a cidade pelo CEP)
+        if endereco:
+            corpo.update(endereco)
         return self._chamar("POST", "/customers", json=corpo)
 
     # ----- cobranças e parcelamentos

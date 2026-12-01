@@ -87,7 +87,7 @@ def test_validacoes_da_forma_de_pagamento(dono):
             "entrada": "1000",
             "numero_parcelas": 3,
             "valor_parcela": "1000",
-            "primeiro_vencimento": "2026-12-10",
+            "primeiro_vencimento": (hoje() + timedelta(days=10)).isoformat(),
         },
         {"forma": "a_vista", "numero_parcelas": 3},
         {"forma": "a_vista", "entrada": "100"},
@@ -102,9 +102,13 @@ def test_validacoes_da_forma_de_pagamento(dono):
         "entrada": "1000",
         "numero_parcelas": 3,
         "valor_parcela": "3000",
-        "primeiro_vencimento": "2026-12-10",
+        "primeiro_vencimento": (hoje() + timedelta(days=10)).isoformat(),
     }
-    assert dono.post("/vendas", json={**base, **ok}).status_code == 201
+    # venda nova: parcelado na loja exige o CPF/CNPJ do comprador (carnê no Asaas)
+    r = dono.post("/vendas", json={**base, **ok})
+    assert r.status_code == 422 and "CPF/CNPJ" in r.json()["detail"]
+    com_cpf = {**base, "cliente_novo": {"nome": "Comprador", "cpf_cnpj": "529.982.247-25"}}
+    assert dono.post("/vendas", json={**com_cpf, **ok}).status_code == 201
 
 
 def test_reaproveita_cliente_pelo_cpf(dono):

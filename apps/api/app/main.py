@@ -63,6 +63,11 @@ for modulo in (
 ):
     app.include_router(modulo.router)
 
+# ---------- Venda nova: configuração da venda e contrato, recibo e termo de garantia
+from app.rotas import documentos_venda  # noqa: E402
+
+app.include_router(documentos_venda.router)
+
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")
 

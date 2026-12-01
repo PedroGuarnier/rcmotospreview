@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
+import { DocumentosDaVenda, PartesDaVenda } from "@/components/venda/Documentos";
 import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, SeletorMes, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
@@ -60,15 +61,29 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
         {venda.cliente.cpf_cnpj && <Linha rotulo="CPF/CNPJ">{cpfCnpj(venda.cliente.cpf_cnpj)}</Linha>}
         <Linha rotulo="Vendedor">{venda.vendedor.nome}</Linha>
         <Linha rotulo="Valor">{moeda(venda.valor)}</Linha>
+        {venda.preco_anunciado && Number(venda.preco_anunciado) !== Number(venda.valor) && (
+          <Linha rotulo="Anunciado por">{moeda(venda.preco_anunciado)}</Linha>
+        )}
         <Linha rotulo="Forma">
           {FORMA[venda.forma]}
           {venda.banco && ` · ${venda.banco}`}
         </Linha>
-        {venda.entrada && <Linha rotulo="Entrada">{moeda(venda.entrada)}</Linha>}
-        {venda.numero_parcelas && (
-          <Linha rotulo="Parcelas">
-            {venda.numero_parcelas}× {moeda(venda.valor_parcela)} · 1º venc. {data(venda.primeiro_vencimento)}
-          </Linha>
+        {venda.pagamentos && venda.pagamentos.length > 0 ? (
+          <div className="py-2">
+            <dt className="mb-1 text-suave">Pagamento</dt>
+            <dd>
+              <PartesDaVenda pagamentos={venda.pagamentos} />
+            </dd>
+          </div>
+        ) : (
+          <>
+            {venda.entrada && <Linha rotulo="Entrada">{moeda(venda.entrada)}</Linha>}
+            {venda.numero_parcelas && (
+              <Linha rotulo="Parcelas">
+                {venda.numero_parcelas}× {moeda(venda.valor_parcela)} · 1º venc. {data(venda.primeiro_vencimento)}
+              </Linha>
+            )}
+          </>
         )}
         {venda.cobranca && (
           <Linha rotulo="Carnê">
@@ -115,6 +130,11 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
         )}
       </dl>
 
+      <div className="mt-5 border-t border-borda pt-4">
+        <p className="mb-2 text-sm font-semibold">Documentos</p>
+        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
+      </div>
+
       {venda.status === "ativa" && pode("vendas.cancelar") && (
         <div className="mt-5 border-t border-borda pt-4">
           {cancelando ? (
@@ -126,7 +146,11 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
                 maxLength={300}
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
-                dica="O veículo volta para “à venda” e a comissão é cancelada."
+                dica={
+                  venda.pagamentos?.some((p) => p.tipo === "troca" && p.veiculo_troca_id)
+                    ? "O veículo volta para “à venda”, a comissão é cancelada e o veículo da troca sai do estoque (se ninguém mexeu nele)."
+                    : "O veículo volta para “à venda” e a comissão é cancelada."
+                }
               />
               <Aviso>{erro}</Aviso>
               <div className="flex justify-end gap-2">

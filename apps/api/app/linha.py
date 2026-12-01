@@ -814,7 +814,7 @@ def valores_notificacao(venda: Venda, dia: date) -> dict[str, str | None]:
         "data_hoje": _data(dia),
         "comprador": cliente.nome,
         "cpf": _documento(cliente.cpf_cnpj),
-        "endereco_comprador": cliente.endereco,
+        "endereco_comprador": cliente.endereco_completo,
         "veiculo": " ".join(filter(None, [veiculo.marca, veiculo.modelo, ano])),
         "cor": veiculo.cor,
         "placa": f"{veiculo.placa[:3]}-{veiculo.placa[3:]}" if veiculo.placa else None,

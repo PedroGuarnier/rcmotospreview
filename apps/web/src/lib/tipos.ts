@@ -36,7 +36,9 @@ export type Permissao =
   | "cobranca.gerir"
   | "linha.pos_venda"
   | "cobranca.negociar"
-  | "cobranca.aprovar_acordo";
+  | "cobranca.aprovar_acordo"
+  // Venda nova: receber veículo na troca (entra no estoque com valor de compra)
+  | "vendas.troca";
 
 export interface Usuario {
   id: number;
@@ -108,6 +110,8 @@ export interface VeiculoDetalhe extends Veiculo {
   imposto_previsto: string | null;
   fotos: Foto[];
   custos: Custo[] | null;
+  /** venda nova: entrou no estoque na troca desta venda */
+  troca_da_venda?: number | null;
   venda: {
     id: number;
     data_venda: string;
@@ -128,6 +132,15 @@ export interface Cliente {
   telefone: string | null;
   email: string | null;
   endereco: string | null;
+  // Venda nova: endereço em campos e o texto pronto
+  cep?: string | null;
+  logradouro?: string | null;
+  numero?: string | null;
+  complemento?: string | null;
+  bairro?: string | null;
+  cidade?: string | null;
+  uf?: string | null;
+  endereco_completo?: string | null;
   /** pediu para não receber cobrança automática */
   cobranca_optout: boolean;
 }
@@ -144,6 +157,10 @@ export interface Venda {
   id: number;
   data_venda: string;
   valor: string;
+  /** venda nova: preço anunciado no dia da venda */
+  preco_anunciado?: string | null;
+  /** venda nova: as partes que somam o valor */
+  pagamentos?: PagamentoVenda[];
   forma: FormaPagamento;
   status: "ativa" | "cancelada";
   veiculo: { id: number; descricao: string; tipo: TipoVeiculo; placa: string | null };
@@ -1081,4 +1098,88 @@ export interface Acordo {
   /** pagamentos do acordo já pagos */
   pagos: number;
   em_aberto: string;
+}
+
+// ---------- Venda nova: partes do pagamento, configuração da venda e documentos
+
+export type TipoPagamento = "entrada" | "troca" | "financiamento" | "parcelado_loja";
+export type MeioPagamento = "pix" | "dinheiro" | "debito" | "credito" | "transferencia";
+
+export interface TrocaVeiculo {
+  tipo: TipoVeiculo;
+  marca: string;
+  modelo: string;
+  ano_fabricacao: number | null;
+  ano_modelo: number | null;
+  cor: string | null;
+  km: number | null;
+  placa: string | null;
+  chassi: string | null;
+  renavam: string | null;
+  /** "Honda Biz 125 2019/2019, prata, placa ABC-1D23, 25.000 km" */
+  descricao: string;
+}
+
+export interface PagamentoVenda {
+  id: number;
+  tipo: TipoPagamento;
+  /** quanto esta parte cobre do valor da venda (no parcelado: o principal) */
+  valor: string;
+  meio: MeioPagamento | null;
+  recebido_em: string | null;
+  troca: TrocaVeiculo | null;
+  /** veículo que entrou no estoque (null se já saiu) */
+  veiculo_troca_id: number | null;
+  banco: string | null;
+  contrato: string | null;
+  numero_parcelas: number | null;
+  valor_parcela: string | null;
+  primeiro_vencimento: string | null;
+  taxa_mes: string | null;
+  /** nº de parcelas × valor da parcela */
+  total_parcelado: string | null;
+  observacao: string | null;
+  descricao: string;
+}
+
+export interface ConfigVenda {
+  /** % ao mês do crediário (Tabela Price); "0.00" = sem juros */
+  crediario_taxa_mes: string;
+  garantia_dias: number | null;
+  garantia_km: number | null;
+  garantia_cobertura: string | null;
+  /** "90 dias ou 3.000 km, o que vier primeiro" */
+  garantia_texto: string | null;
+}
+
+export type TipoDocumentoVenda = "contrato" | "recibo" | "garantia";
+
+export interface ModeloDocumento {
+  tipo: TipoDocumentoVenda;
+  titulo: string;
+  modelo: string;
+  provisorio: boolean;
+  /** o provisório do sistema (para restaurar) */
+  padrao: string;
+}
+
+export interface ModelosVenda {
+  configuracao: ConfigVenda;
+  modelos: ModeloDocumento[];
+  variaveis: Record<string, string>;
+}
+
+export interface DocumentoVenda {
+  tipo: TipoDocumentoVenda;
+  titulo: string;
+  venda_id: number;
+  veiculo_id: number;
+  /** recibo de uma entrada */
+  parte_id: number | null;
+  cancelada: boolean;
+  modelo: string;
+  provisorio: boolean;
+  /** da venda; os da loja a página preenche (LOJA_*) */
+  valores: Record<string, string | null>;
+  variaveis: Record<string, string>;
 }

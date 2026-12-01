@@ -98,6 +98,7 @@ def test_venda_parcelada_pergunta_um_dado_por_vez(dono, db):
         "valor_parcela",
         "primeiro_vencimento",
         "vendedor",
+        "cpf_cnpj",  # venda nova: o carnê precisa do CPF do comprador
     ]
     r = conversa.dizer("10x de 990 com 2 mil de entrada")
     assert ficha(r)["parcelas"] == "10x de R$ 990,00" and ficha(r)["entrada"] == "R$ 2.000,00"
@@ -110,7 +111,12 @@ def test_venda_parcelada_pergunta_um_dado_por_vez(dono, db):
     assert "Dono" in [o["rotulo"] for o in r["opcoes"]]
 
     r = conversa.dizer("eu mesmo")
-    assert ficha(r)["vendedor"] == "Dono" and r["acao"] == "confirmar"
+    assert ficha(r)["vendedor"] == "Dono"
+    # Parcelado na loja: o carnê no Asaas precisa do CPF (venda nova: pede por último)
+    assert r["estado"]["aguardando"] == "cpf_cnpj" and r["acao"] == "nenhuma"
+    assert "CPF" in r["resposta"]
+    r = conversa.dizer("529.982.247-25")
+    assert ficha(r)["cpf_cnpj"] == "52998224725" and r["acao"] == "confirmar"
     r = conversa.dizer("confirmo")
     assert r["acao"] == "registrado"
     venda = db.scalar(select(Venda))
@@ -130,7 +136,8 @@ def test_parcelas_que_nao_cobrem_a_venda_nao_deixam_confirmar(dono, db):
         f"primeira parcela {vencimento}, vendedor eu"
     )
     assert r["acao"] == "nenhuma" and r["pronto"] is False
-    assert "Entrada + parcelas não cobrem o valor da venda" in r["resposta"]
+    assert "O carnê não cobre o valor parcelado" in r["resposta"]
+    assert "pelo menos R$ 1.490,00" in r["resposta"]
 
 
 def test_mais_de_um_veiculo_lista_e_pergunta(dono, db):

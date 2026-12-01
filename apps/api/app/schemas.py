@@ -19,6 +19,7 @@ from app import validacao
 from app.models import (
     AcaoEtapa,
     FormaPagamento,
+    MeioPagamento,
     Perfil,
     RegraComissao,
     Semaforo,
@@ -32,6 +33,7 @@ from app.models import (
     StatusVenda,
     TipoCusto,
     TipoDebito,
+    TipoPagamento,
     TipoVeiculo,
 )
 
@@ -53,6 +55,8 @@ Chassi = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normali
 Renavam = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normalizar_renavam))]
 Telefone = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normalizar_telefone))]
 CpfCnpj = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normalizar_cpf_cnpj))]
+Cep = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normalizar_cep))]
+Uf = Annotated[str | None, AfterValidator(_vazio_para_none(validacao.normalizar_uf))]
 TextoOpcional = Annotated[str | None, AfterValidator(_vazio_para_none(str.strip))]
 Senha = Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
@@ -248,25 +252,39 @@ class VeiculoDetalhe(VeiculoOut):
     fotos: list[FotoOut]
     custos: list[CustoOut] | None = None
     venda: VendaDoVeiculo | None = None
+    # Venda nova: o veículo entrou no estoque na troca desta venda
+    troca_da_venda: int | None = None
 
 
 # ---------- Clientes ----------
 
 
-class ClienteCriar(BaseModel):
+class _EnderecoCliente(BaseModel):
+    """Venda nova: endereço do comprador em campos (contrato, Asaas, notificação)."""
+
+    cep: Cep = None
+    logradouro: TextoOpcional = Field(None, max_length=160)
+    numero: TextoOpcional = Field(None, max_length=20)
+    complemento: TextoOpcional = Field(None, max_length=80)
+    bairro: TextoOpcional = Field(None, max_length=80)
+    cidade: TextoOpcional = Field(None, max_length=80)
+    uf: Uf = None
+
+
+class ClienteCriar(_EnderecoCliente):
     nome: Texto = Field(max_length=160)
     cpf_cnpj: CpfCnpj = None
     telefone: Telefone = None
     email: EmailStr | None = None
-    endereco: TextoOpcional = None
+    endereco: TextoOpcional = Field(None, max_length=255)
 
 
-class ClienteAtualizar(BaseModel):
+class ClienteAtualizar(_EnderecoCliente):
     nome: Texto | None = Field(None, max_length=160)
     cpf_cnpj: CpfCnpj = None
     telefone: Telefone = None
     email: EmailStr | None = None
-    endereco: TextoOpcional = None
+    endereco: TextoOpcional = Field(None, max_length=255)
 
 
 class ClienteOut(Modelo):
@@ -276,31 +294,120 @@ class ClienteOut(Modelo):
     telefone: str | None
     email: str | None
     endereco: str | None
+    # Venda nova: endereço em campos e o texto pronto ("Rua X, 120 — Centro, Teresina/PI")
+    cep: str | None = None
+    logradouro: str | None = None
+    numero: str | None = None
+    complemento: str | None = None
+    bairro: str | None = None
+    cidade: str | None = None
+    uf: str | None = None
+    endereco_completo: str | None = None
     cobranca_optout: bool  # pediu para não receber cobrança automática
 
 
 # ---------- Vendas / comissões ----------
 
 
+# ---------- Venda nova: partes do pagamento (regras em app/venda_pagamentos.py)
+
+
+class TrocaCriar(BaseModel):
+    """Veículo que o cliente deu na troca. Vira veículo no estoque (etapa Compra)."""
+
+    tipo: TipoVeiculo
+    marca: Texto = Field(max_length=60)
+    modelo: Texto = Field(max_length=120)
+    ano_fabricacao: int | None = Field(None, ge=1950, le=2100)
+    ano_modelo: int | None = Field(None, ge=1950, le=2100)
+    cor: TextoOpcional = Field(None, max_length=40)
+    km: int | None = Field(None, ge=0, le=9_999_999)
+    placa: Placa = None
+    chassi: Chassi = None
+    renavam: Renavam = None
+
+
+class PagamentoCriar(BaseModel):
+    """Uma parte do pagamento. `valor` é quanto ela cobre do valor da venda."""
+
+    tipo: TipoPagamento
+    valor: ValorPositivo
+    # entrada
+    meio: MeioPagamento | None = None
+    recebido_em: date | None = None  # padrão: a data da venda
+    # troca
+    troca: TrocaCriar | None = None
+    # financiamento (banco) e parcelado na loja
+    banco: TextoOpcional = Field(None, max_length=80)
+    contrato: TextoOpcional = Field(None, max_length=60)
+    numero_parcelas: int | None = Field(None, ge=1, le=120)
+    valor_parcela: ValorPositivo | None = None  # parcelado: vazio = calculado (Tabela Price)
+    primeiro_vencimento: date | None = None  # parcelado: vazio = data da venda + 30 dias
+    observacao: TextoOpcional = Field(None, max_length=300)
+
+    @model_validator(mode="after")
+    def _conferir(self) -> Self:
+        t = self.tipo
+        if t != TipoPagamento.entrada and (self.meio or self.recebido_em):
+            raise ValueError("Meio de pagamento e data de recebimento são só da entrada.")
+        if (t == TipoPagamento.troca) != (self.troca is not None):
+            raise ValueError("Na troca, informe o veículo recebido (e só na troca).")
+        if t in (TipoPagamento.entrada, TipoPagamento.troca) and (
+            self.banco or self.contrato or self.numero_parcelas or self.valor_parcela
+        ):
+            raise ValueError("Banco, contrato e parcelas são do financiamento ou do parcelado.")
+        if t == TipoPagamento.financiamento and not self.banco:
+            raise ValueError("No financiamento, informe o banco ou a financeira.")
+        if t == TipoPagamento.parcelado_loja:
+            if not self.numero_parcelas:
+                raise ValueError("No parcelado na loja, informe o número de parcelas.")
+            if self.banco or self.contrato:
+                raise ValueError("Banco e contrato são do financiamento pelo banco.")
+        elif self.primeiro_vencimento and t != TipoPagamento.financiamento:
+            raise ValueError("Vencimento é só do parcelado ou do financiamento.")
+        return self
+
+
 class VendaCriar(BaseModel):
     veiculo_id: int
     cliente_id: int | None = None
     cliente_novo: ClienteCriar | None = None
+    # Cliente escolhido: completa o que faltava no cadastro (CPF, endereço…), sem trocar o resto
+    cliente_completar: ClienteAtualizar | None = None
     vendedor_id: int | None = None  # padrão: quem está registrando
     valor: ValorPositivo
-    forma: FormaPagamento
     data_venda: date | None = None  # padrão: hoje
+    observacoes: TextoOpcional = None
+    # Venda nova: as partes que somam o valor. Sem elas (assistente e chamadas antigas), as
+    # partes saem da forma abaixo (`venda_pagamentos.partes_da_forma`).
+    pagamentos: list[PagamentoCriar] | None = Field(None, min_length=1, max_length=12)
+    # Forma antiga (um campo por forma); com `pagamentos`, fica vazia (a forma é calculada).
+    forma: FormaPagamento | None = None
     banco: TextoOpcional = None
     entrada: Valor | None = None
     numero_parcelas: int | None = Field(None, ge=1, le=120)
     valor_parcela: ValorPositivo | None = None
     primeiro_vencimento: date | None = None
-    observacoes: TextoOpcional = None
 
     @model_validator(mode="after")
     def _conferir(self) -> Self:
         if (self.cliente_id is None) == (self.cliente_novo is None):
             raise ValueError("Informe o comprador: escolha um cliente ou cadastre um novo.")
+        legados = (
+            self.banco,
+            self.entrada,
+            self.numero_parcelas,
+            self.valor_parcela,
+            self.primeiro_vencimento,
+        )
+        if self.pagamentos is not None:
+            if self.forma is not None or any(c is not None for c in legados):
+                raise ValueError(
+                    "Informe as partes do pagamento ou a forma de pagamento, não os dois."
+                )
+            return self
+        if self.forma is None:
+            raise ValueError("Informe a forma de pagamento.")
         if self.entrada is not None and self.entrada > self.valor:
             raise ValueError("A entrada não pode ser maior que o valor da venda.")
         if self.forma == FormaPagamento.parcelado_loja:
@@ -309,16 +416,46 @@ class VendaCriar(BaseModel):
                     "No parcelado na loja, informe número de parcelas, valor da parcela "
                     "e primeiro vencimento."
                 )
-            total = (self.entrada or Decimal(0)) + self.numero_parcelas * self.valor_parcela
-            tolerancia = Decimal("0.01") * self.numero_parcelas
-            if total < self.valor - tolerancia:
-                raise ValueError("Entrada + parcelas não cobrem o valor da venda.")
         else:
             if self.numero_parcelas or self.valor_parcela or self.primeiro_vencimento:
                 raise ValueError("Parcelas só se aplicam ao parcelado na loja.")
         if self.forma == FormaPagamento.a_vista and self.entrada:
             raise ValueError("Venda à vista não tem entrada.")
+        if self.forma == FormaPagamento.financiado_banco and self.entrada == self.valor:
+            raise ValueError("No financiamento, a entrada precisa ser menor que o valor.")
         return self
+
+
+class PagamentoPrevia(BaseModel):
+    tipo: TipoPagamento
+    valor: Decimal
+    descricao: str
+    numero_parcelas: int | None
+    valor_parcela: Decimal | None  # parcelado: a calculada (Tabela Price) ou a digitada
+    total_parcelado: Decimal | None
+    primeiro_vencimento: date | None
+    taxa_mes: Decimal | None
+
+
+class VendaPrevia(BaseModel):
+    """Resumo antes de confirmar (nada gravado)."""
+
+    comprador: str
+    veiculo: str
+    vendedor: str
+    data_venda: date
+    valor: Decimal
+    preco_anunciado: Decimal | None
+    forma: FormaPagamento
+    pagamentos: list[PagamentoPrevia]
+    # custos.ver
+    lucro: Decimal | None = None
+    imposto: Decimal | None = None
+    lucro_liquido: Decimal | None = None
+    # comissões de todos ou a própria
+    comissao: Decimal | None = None
+    acontece: list[str]  # o que a confirmação vai fazer (carnê, estoque, prazos, documentos)
+    avisos: list[str]
 
 
 class VendaCancelar(BaseModel):
@@ -340,10 +477,45 @@ class VeiculoRef(BaseModel):
     placa: str | None
 
 
+class TrocaOut(BaseModel):
+    tipo: TipoVeiculo
+    marca: str
+    modelo: str
+    ano_fabricacao: int | None = None
+    ano_modelo: int | None = None
+    cor: str | None = None
+    km: int | None = None
+    placa: str | None = None
+    chassi: str | None = None
+    renavam: str | None = None
+    descricao: str  # "Honda Biz 125 2019/2019, prata, placa ABC-1D23, 25.000 km"
+
+
+class PagamentoOut(BaseModel):
+    id: int
+    tipo: TipoPagamento
+    valor: Decimal
+    meio: MeioPagamento | None
+    recebido_em: date | None
+    troca: TrocaOut | None
+    veiculo_troca_id: int | None  # o veículo que entrou no estoque (None se já saiu)
+    banco: str | None
+    contrato: str | None
+    numero_parcelas: int | None
+    valor_parcela: Decimal | None
+    primeiro_vencimento: date | None
+    taxa_mes: Decimal | None
+    total_parcelado: Decimal | None  # nº de parcelas × valor da parcela
+    observacao: str | None
+    descricao: str  # "Entrada (Pix)", "Troca: Honda Biz 125…", "Parcelado na loja: 10× …"
+
+
 class VendaOut(BaseModel):
     id: int
     data_venda: date
     valor: Decimal
+    preco_anunciado: Decimal | None = None
+    pagamentos: list[PagamentoOut] = Field(default_factory=list)
     forma: FormaPagamento
     status: StatusVenda
     veiculo: VeiculoRef
@@ -661,6 +833,22 @@ class AssistenteRascunho(BaseModel):
     data_compra: date | None = None
 
 
+class AssistenteVeiculoTroca(BaseModel):
+    """Venda nova: veículo que o cliente deu na troca, lido da mensagem ("pegou uma Biz 125
+    2019 placa ABC1D23 na troca avaliada em 8 mil")."""
+
+    tipo: TipoVeiculo
+    marca: TextoDoAssistente = Field(None, max_length=60)
+    modelo: TextoDoAssistente = Field(None, max_length=120)
+    ano_fabricacao: int | None = Field(None, ge=1950, le=2100)
+    ano_modelo: int | None = Field(None, ge=1950, le=2100)
+    cor: TextoDoAssistente = Field(None, max_length=40)
+    km: int | None = Field(None, ge=0, le=9_999_999)
+    placa: Placa = None
+    chassi: Chassi = None
+    valor: ValorPositivo
+
+
 class AssistenteVendaRascunho(BaseModel):
     """Venda por mensagem: os campos da baixa de venda (`VendaCriar`), todos opcionais até a
     confirmação. Volta do navegador a cada mensagem e é conferida de novo antes de gravar."""
@@ -678,6 +866,7 @@ class AssistenteVendaRascunho(BaseModel):
     primeiro_vencimento: date | None = None
     vendedor_id: int | None = None
     data_venda: date | None = None
+    troca: AssistenteVeiculoTroca | None = None  # venda nova: veículo recebido na troca
 
 
 CampoRemovivel = Literal[
@@ -743,6 +932,8 @@ class AssistenteEstado(BaseModel):
             "primeiro_vencimento",
             "data_venda",
             "mudanca",
+            # venda nova: CPF/CNPJ do comprador (parcelado na loja)
+            "cpf_cnpj",
         ]
         | None
     ) = None
@@ -1517,3 +1708,53 @@ class NotificacaoModeloEditar(BaseModel):
 
 
 CobrancaDetalhe.model_rebuild()
+
+
+# ---------- Venda nova: configuração (crediário, garantia) e documentos da venda
+
+
+class ConfigVendaOut(BaseModel):
+    crediario_taxa_mes: Decimal  # % ao mês (Tabela Price); 0 = sem juros
+    garantia_dias: int | None
+    garantia_km: int | None
+    garantia_cobertura: str | None
+    garantia_texto: str | None  # "90 dias ou 3.000 km, o que vier primeiro"
+
+
+class ConfigVendaEditar(BaseModel):
+    crediario_taxa_mes: Annotated[Decimal, Field(ge=0, le=10, decimal_places=2)]
+    garantia_dias: int | None = Field(None, ge=1, le=3650)
+    garantia_km: int | None = Field(None, ge=1, le=1_000_000)
+    garantia_cobertura: TextoOpcional = Field(None, max_length=300)
+
+
+class ModeloDocumentoOut(BaseModel):
+    tipo: Literal["contrato", "recibo", "garantia"]
+    titulo: str
+    modelo: str
+    provisorio: bool
+    padrao: str  # o provisório do sistema (para restaurar)
+
+
+class ModelosVendaOut(BaseModel):
+    configuracao: ConfigVendaOut
+    modelos: list[ModeloDocumentoOut]
+    variaveis: dict[str, str]
+
+
+class ModeloDocumentoEditar(BaseModel):
+    # vazio = volta ao modelo provisório do sistema
+    modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
+
+
+class DocumentoVendaOut(BaseModel):
+    tipo: Literal["contrato", "recibo", "garantia"]
+    titulo: str
+    venda_id: int
+    veiculo_id: int
+    parte_id: int | None  # recibo de uma entrada
+    cancelada: bool
+    modelo: str
+    provisorio: bool
+    valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
+    variaveis: dict[str, str]

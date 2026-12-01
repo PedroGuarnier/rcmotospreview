@@ -10,7 +10,7 @@ import { LinhaDoVeiculo } from "@/components/linha/LinhaDoVeiculo";
 import { Semaforo } from "@/components/placa/Laudo";
 import { FormVeiculo } from "@/components/FormVeiculo";
 import { Exigir, usePode } from "@/components/Sessao";
-import { VenderModal } from "@/components/VenderModal";
+import { DocumentosDaVenda } from "@/components/venda/Documentos";
 import {
   Aviso,
   Botao,
@@ -487,7 +487,6 @@ function Veiculo() {
     buscar,
   );
   const [editando, setEditando] = useState(false);
-  const [vendendo, setVendendo] = useState(false);
   const situacao = useAcao();
 
   if (error) {
@@ -547,7 +546,7 @@ function Veiculo() {
             </Botao>
           )}
           {v.situacao === "a_venda" && pode("vendas.registrar") && (
-            <Botao tom="amarelo" onClick={() => setVendendo(true)}>
+            <Botao tom="amarelo" onClick={() => router.push(`/vendas/nova?veiculo=${v.id}`)}>
               Vender
             </Botao>
           )}
@@ -565,7 +564,13 @@ function Veiculo() {
                 Ver vendas
               </Link>
             </p>
+            <div className="mt-3">
+              <DocumentosDaVenda vendaId={v.venda.id} />
+            </div>
           </Cartao>
+        )}
+        {v.troca_da_venda && (
+          <Aviso tom="info">Entrou no estoque na troca da venda nº {v.troca_da_venda}.</Aviso>
         )}
 
         {v.venda?.forma === "parcelado_loja" && pode("cobranca.ver") && <ParcelasDaVenda vendaId={v.venda.id} />}
@@ -655,17 +660,6 @@ function Veiculo() {
             }}
           />
         </Modal>
-      )}
-      {vendendo && (
-        <VenderModal
-          veiculo={v}
-          aoFechar={() => setVendendo(false)}
-          aoVender={() => {
-            setVendendo(false);
-            mutate();
-            recarregarHistorico();
-          }}
-        />
       )}
     </>
   );

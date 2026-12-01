@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Exigir, usePode } from "@/components/Sessao";
-import { VenderModal } from "@/components/VenderModal";
 import { Aviso, Botao, Carregando, Etiqueta, Titulo, Vazio } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, moeda, numero, placa } from "@/lib/formato";
@@ -105,7 +104,6 @@ function Estoque() {
   const [tipo, setTipo] = useState<TipoVeiculo | "">("");
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
-  const [vendendo, setVendendo] = useState<Veiculo | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setBusca(texto.trim()), 300);
@@ -117,7 +115,7 @@ function Estoque() {
   else params.set("situacao", filtro);
   if (tipo) params.set("tipo", tipo);
   if (busca) params.set("busca", busca);
-  const { data: veiculos, error, mutate } = useSWR<Veiculo[]>(`/veiculos?${params}`, buscar, {
+  const { data: veiculos, error } = useSWR<Veiculo[]>(`/veiculos?${params}`, buscar, {
     keepPreviousData: true,
   });
 
@@ -191,7 +189,9 @@ function Estoque() {
                 key={v.id}
                 v={v}
                 aoVender={
-                  v.situacao === "a_venda" && pode("vendas.registrar") ? () => setVendendo(v) : undefined
+                  v.situacao === "a_venda" && pode("vendas.registrar")
+                    ? () => router.push(`/vendas/nova?veiculo=${v.id}`)
+                    : undefined
                 }
               />
             ))}
@@ -199,17 +199,6 @@ function Estoque() {
         </>
       )}
 
-      {vendendo && (
-        <VenderModal
-          veiculo={vendendo}
-          aoFechar={() => setVendendo(null)}
-          aoVender={() => {
-            setVendendo(null);
-            mutate();
-            router.push("/vendas");
-          }}
-        />
-      )}
     </>
   );
 }

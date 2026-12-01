@@ -15,9 +15,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import assistente_busca as busca
-from app import assistente_datas, cobranca, schemas, servicos
+from app import assistente_datas, cobranca, schemas, servicos, venda_pagamentos
 from app.assistente import Interpretacao, _lista, _moeda, _percentual, interpretar
-from app.models import Cliente, FormaPagamento, Situacao, StatusCobranca, Usuario, Veiculo
+from app.models import (
+    Cliente,
+    FormaPagamento,
+    Situacao,
+    StatusCobranca,
+    TipoPagamento,
+    Usuario,
+    Veiculo,
+)
 from app.permissoes import P, pode
 from app.tempo import hoje
 
@@ -35,6 +43,7 @@ _ROTULOS = {
     "valor_parcela": "Valor da parcela",
     "primeiro_vencimento": "1º vencimento",
     "vendedor": "Vendedor",
+    "cpf_cnpj": "CPF/CNPJ do comprador",
 }
 _AGUARDANDO = {
     "veiculo": "veiculo",
@@ -45,6 +54,7 @@ _AGUARDANDO = {
     "valor_parcela": "valor_parcela",
     "primeiro_vencimento": "primeiro_vencimento",
     "vendedor": "vendedor",
+    "cpf_cnpj": "cpf_cnpj",
 }
 _PARCELAS = ("numero_parcelas", "valor_parcela", "primeiro_vencimento")
 _CAMPOS = (
@@ -59,6 +69,7 @@ _CAMPOS = (
     "valor_parcela",
     "primeiro_vencimento",
     "data_venda",
+    "troca",
 )
 EXEMPLO = "vendi a CG 160 placa ABC1D23 pro João Silva por 14.900 à vista"
 
@@ -68,7 +79,9 @@ def texto_ajuda() -> str:
         "Para registrar uma venda, escreva do jeito que você fala: o veículo (placa, final da "
         "placa ou modelo), o comprador, o valor e a forma de pagamento.\n"
         f"Exemplo: {EXEMPLO}, vendedor Carlos.\n"
-        "Parcelado na loja: “em 10x de 1.200, primeira parcela dia 10/12”. "
+        "Parcelado na loja: “em 10x de 1.200, primeira parcela dia 10/12” (com o CPF do "
+        "comprador, para o carnê). Troca: “pegou uma Biz 125 2019 placa ABC1D23 na troca "
+        "avaliada em 8 mil”. "
         "Antes de gravar eu mostro a ficha da venda e peço a sua confirmação."
     )
 
@@ -206,6 +219,16 @@ def conversar_venda(
             faltam.extend(c for c in _PARCELAS if c not in dados)
         if "vendedor_id" not in dados:
             faltam.append("vendedor")
+        # Por último: o carnê no Asaas precisa do CPF/CNPJ (a venda não grava sem ele). Fica
+        # no fim para as contas da venda serem conferidas antes de pedir o documento.
+        if (
+            dados.get("forma") == FormaPagamento.parcelado_loja
+            and dados.get("comprador")
+            and not dados.get("cpf_cnpj")
+        ):
+            cliente = _cliente_existente(db, dados)
+            if cliente is None or not cliente.cpf_cnpj:
+                faltam.append("cpf_cnpj")
         return faltam
 
     def _ficha() -> list[schemas.AssistenteItemFicha]:
@@ -240,6 +263,13 @@ def conversar_venda(
             if dados.get("banco"):
                 forma += f" ({dados['banco']})"
             item("forma", "Forma de pagamento", forma)
+        if dados.get("troca"):
+            troca = dados["troca"]
+            item(
+                "troca",
+                "Troca",
+                f"{venda_pagamentos.descrever_troca(troca)}, avaliada em {_moeda(troca['valor'])}",
+            )
         if dados.get("entrada") is not None:
             item("entrada", "Entrada", _moeda(dados["entrada"]))
         if dados.get("numero_parcelas"):
@@ -296,15 +326,41 @@ def conversar_venda(
         }
         if cliente is not None:
             corpo["cliente_id"] = cliente.id
+            if dados.get("telefone") or dados.get("cpf_cnpj"):
+                corpo["cliente_completar"] = {
+                    "telefone": dados.get("telefone"),
+                    "cpf_cnpj": dados.get("cpf_cnpj"),
+                }
         else:
             corpo["cliente_novo"] = {
                 "nome": dados.get("comprador"),
                 "telefone": dados.get("telefone"),
                 "cpf_cnpj": dados.get("cpf_cnpj"),
             }
-        for campo in ("banco", "entrada", *_PARCELAS):
-            if dados.get(campo) is not None:
-                corpo[campo] = dados[campo]
+        troca = dados.get("troca")
+        if not troca:
+            for campo in ("banco", "entrada", *_PARCELAS):
+                if dados.get(campo) is not None:
+                    corpo[campo] = dados[campo]
+            return schemas.VendaCriar.model_validate(corpo)
+        # Venda nova: com troca, a venda vai em partes (troca + o resto pela forma dita)
+        veiculo_troca = {k: v for k, v in troca.items() if k != "valor"}
+        parte_troca = schemas.PagamentoCriar(
+            tipo=TipoPagamento.troca,
+            valor=troca["valor"],
+            troca=schemas.TrocaCriar.model_validate(veiculo_troca),
+        )
+        corpo.pop("forma")
+        corpo["pagamentos"] = venda_pagamentos.partes_simples(
+            valor=dados["valor"],
+            forma=dados["forma"],
+            entrada=dados.get("entrada"),
+            banco=dados.get("banco"),
+            numero_parcelas=dados.get("numero_parcelas"),
+            valor_parcela=dados.get("valor_parcela"),
+            primeiro_vencimento=dados.get("primeiro_vencimento"),
+            troca=parte_troca,
+        )
         return schemas.VendaCriar.model_validate(corpo)
 
     def perguntar(campo: str) -> schemas.AssistenteResposta:
@@ -347,6 +403,8 @@ def conversar_venda(
             paragrafos.append("Qual é o valor de cada parcela? Por exemplo: 1.200.")
         elif campo == "primeiro_vencimento":
             paragrafos.append("Quando vence a primeira parcela? Por exemplo: 10/12/2026.")
+        elif campo == "cpf_cnpj":
+            paragrafos.append("Qual é o CPF (ou CNPJ) do comprador? O carnê no Asaas precisa dele.")
         elif campo == "vendedor":
             equipe = busca.usuarios_ativos(db)[: busca.MAXIMO_DE_OPCOES]
             paragrafos.append("Quem foi o vendedor?")
@@ -369,13 +427,27 @@ def conversar_venda(
                 opcoes.append(schemas.AssistenteOpcao(rotulo=data, mensagem=data))
             return responder(campo)
         faltam = _faltando()
-        if faltam:
+        if faltam and faltam[0] != "cpf_cnpj":
             return perguntar(faltam[0])
         try:
-            montar()
+            corpo = montar()
+            # As mesmas regras da gravação (soma das partes, carnê que cobre o valor, troca),
+            # sem gravar nada: o erro aparece antes de pedir a confirmação.
+            assert veiculo is not None
+            venda_pagamentos.conferir(
+                db, corpo, usuario, veiculo, dados.get("data_venda") or hoje()
+            )
         except ValidationError as erro:
             paragrafos.append(f"Antes de registrar: {_frase_validacao(erro)}")
             return responder(None)
+        except ValueError as erro:  # entrada + troca passam do valor
+            paragrafos.append(f"Antes de registrar: {erro}")
+            return responder(None)
+        except HTTPException as erro:
+            paragrafos.append(f"Antes de registrar: {erro.detail}")
+            return responder(None)
+        if faltam:
+            return perguntar(faltam[0])
         acao = "confirmar"
         paragrafos.append("Confira a venda. Posso registrar?")
         return responder("confirmacao")
@@ -413,6 +485,9 @@ def conversar_venda(
             except ValidationError as erro:
                 paragrafos.append(f"Não consegui registrar: {_frase_validacao(erro)}")
                 return seguir()
+            except ValueError as erro:
+                paragrafos.append(f"Não consegui registrar: {erro}")
+                return seguir()
             except HTTPException as erro:
                 db.rollback()
                 paragrafos.append(f"Não consegui registrar: {erro.detail}")
@@ -440,6 +515,12 @@ def conversar_venda(
                 frase += (
                     f"\nComissão de {venda.vendedor.nome}: {_moeda(venda.comissao.valor)} "
                     "(pendente)."
+                )
+            trocas = [p for p in venda.pagamentos if p.veiculo_troca is not None]
+            for parte in trocas:
+                frase += (
+                    f"\nO veículo da troca ({parte.veiculo_troca.descricao}) entrou no estoque, "
+                    "na etapa Compra, com valor de compra igual à avaliação."
                 )
             if venda.forma == FormaPagamento.parcelado_loja:
                 # Venda gravada; o carnê no Asaas vem depois (falha não desfaz a venda).
@@ -484,10 +565,16 @@ def conversar_venda(
 
     # 3. Dados da venda: junta à ficha
     paragrafos.extend(lido.erros)
+    avisos.extend(lido.avisos)
     vd = lido.venda_dados
     for campo in _CAMPOS:
         if campo in vd:
             dados[campo] = vd[campo]
+    if "troca" in vd and not pode(usuario, P.vendas_troca):
+        avisos.append(
+            "Venda com troca: o veículo recebido entra no estoque com valor de compra, e o seu "
+            "perfil não faz isso. Peça ao gerente ou ao dono para registrar esta venda."
+        )
     forma = dados.get("forma")
     if forma is not None and forma != FormaPagamento.parcelado_loja:
         tinha = [c for c in _PARCELAS if c in dados]

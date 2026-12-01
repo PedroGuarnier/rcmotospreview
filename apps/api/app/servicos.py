@@ -1,13 +1,13 @@
 """Regras de negócio de vendas, lucro e comissão."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import cobranca, schemas
+from app import cobranca, linha, schemas, venda_pagamentos
 from app.models import (
     Cliente,
     Comissao,
@@ -16,6 +16,7 @@ from app.models import (
     Situacao,
     StatusComissao,
     StatusVenda,
+    TipoPagamento,
     Usuario,
     Veiculo,
     Venda,
@@ -65,26 +66,51 @@ def mudar_situacao(veiculo: Veiculo, nova: Situacao) -> None:
         veiculo.situacao_desde = datetime.now(UTC)
 
 
+def _completar_cliente(db: Session, cliente: Cliente, dados: schemas.ClienteAtualizar) -> None:
+    """Venda nova: completa o cadastro de um cliente que já existe com o que faltava (CPF,
+    telefone, e-mail, endereço). Não troca o que já está preenchido: isso é na edição do
+    cliente, por quem pode."""
+    campos = dados.model_dump(exclude_none=True)
+    cpf = campos.get("cpf_cnpj")
+    if cpf and not cliente.cpf_cnpj:
+        outro = db.scalar(select(Cliente).where(Cliente.cpf_cnpj == cpf, Cliente.id != cliente.id))
+        if outro is not None:
+            raise erro(status.HTTP_409_CONFLICT, f"Este CPF/CNPJ já está cadastrado: {outro.nome}.")
+    for campo, valor in campos.items():
+        if campo != "nome" and getattr(cliente, campo) in (None, ""):
+            setattr(cliente, campo, valor)
+
+
 def _obter_ou_criar_cliente(db: Session, dados: schemas.VendaCriar) -> Cliente:
     if dados.cliente_id is not None:
         cliente = db.get(Cliente, dados.cliente_id)
         if cliente is None:
             raise erro(status.HTTP_404_NOT_FOUND, "Cliente não encontrado.")
+        if dados.cliente_completar is not None:
+            _completar_cliente(db, cliente, dados.cliente_completar)
         return cliente
     novo = dados.cliente_novo
     assert novo is not None
     if novo.cpf_cnpj:
         existente = db.scalar(select(Cliente).where(Cliente.cpf_cnpj == novo.cpf_cnpj))
         if existente:
+            # Mesmo CPF: reaproveita o cadastro e completa o que faltava (telefone, endereço).
+            for campo, valor in novo.model_dump(exclude_none=True).items():
+                if campo != "nome" and getattr(existente, campo) in (None, ""):
+                    setattr(existente, campo, valor)
             return existente
     cliente = Cliente(**novo.model_dump())
     db.add(cliente)
     return cliente
 
 
-def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> Venda:
+def _conferir_venda(
+    db: Session, dados: schemas.VendaCriar, usuario: Usuario, *, travar: bool
+) -> tuple[Veiculo, Usuario, date, venda_pagamentos.Plano]:
+    """As regras da baixa, sem gravar nada (a prévia do resumo usa as mesmas)."""
+    consulta = select(Veiculo).where(Veiculo.id == dados.veiculo_id)
     # Trava a linha do veículo: duas baixas simultâneas não vendem a mesma moto duas vezes.
-    veiculo = db.scalar(select(Veiculo).where(Veiculo.id == dados.veiculo_id).with_for_update())
+    veiculo = db.scalar(consulta.with_for_update() if travar else consulta)
     if veiculo is None:
         raise erro(status.HTTP_404_NOT_FOUND, "Veículo não encontrado.")
     if veiculo.situacao != Situacao.a_venda:
@@ -106,7 +132,21 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
     if data_venda > hoje():
         raise erro(422, "A data da venda não pode ser futura.")
 
+    # Partes do pagamento: somam o valor, regras por tipo (venda_pagamentos.py).
+    plano = venda_pagamentos.conferir(db, dados, usuario, veiculo, data_venda)
+    return veiculo, vendedor, data_venda, plano
+
+
+_SEM_CPF_NO_PARCELADO = (
+    "Parcelado na loja: informe o CPF/CNPJ do comprador (o carnê no Asaas precisa dele)."
+)
+
+
+def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> Venda:
+    veiculo, vendedor, data_venda, plano = _conferir_venda(db, dados, usuario, travar=True)
     cliente = _obter_ou_criar_cliente(db, dados)
+    if plano.parcelado is not None and not cliente.cpf_cnpj:
+        raise erro(422, _SEM_CPF_NO_PARCELADO)
     total_custos = veiculo.total_custos
     lucro = calcular_lucro(dados.valor, veiculo.valor_compra, total_custos)
     aliquota = aliquota_imposto(db)
@@ -117,12 +157,8 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
         registrada_por_id=usuario.id,
         data_venda=data_venda,
         valor=dados.valor,
-        forma=dados.forma,
-        banco=dados.banco,
-        entrada=dados.entrada,
-        numero_parcelas=dados.numero_parcelas,
-        valor_parcela=dados.valor_parcela,
-        primeiro_vencimento=dados.primeiro_vencimento,
+        forma=plano.forma,
+        preco_anunciado=veiculo.preco_venda,
         valor_compra=veiculo.valor_compra,
         total_custos=total_custos,
         lucro=lucro,
@@ -132,6 +168,7 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
         status=StatusVenda.ativa,
     )
     db.add(venda)
+    venda_pagamentos.gravar(db, venda, plano, usuario)
     if vendedor.comissao_regra is not None and vendedor.comissao_valor is not None:
         venda.comissao = Comissao(
             vendedor_id=vendedor.id,
@@ -149,7 +186,137 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
     return venda
 
 
-def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> None:
+def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> schemas.VendaPrevia:
+    """O resumo antes de confirmar: as mesmas regras da baixa (sem gravar), a parcela
+    calculada, lucro/imposto/comissão (filtrados pelo perfil) e o que vai acontecer."""
+
+    veiculo, vendedor, data_venda, plano = _conferir_venda(db, dados, usuario, travar=False)
+    existente: Cliente | None = None  # cliente novo com o CPF de um cadastro que já existe
+    if dados.cliente_id is not None:
+        cliente = db.get(Cliente, dados.cliente_id)
+        if cliente is None:
+            raise erro(status.HTTP_404_NOT_FOUND, "Cliente não encontrado.")
+        completar = dados.cliente_completar
+        cpf = cliente.cpf_cnpj or (completar.cpf_cnpj if completar else None)
+        if completar is not None and completar.cpf_cnpj and not cliente.cpf_cnpj:
+            outro = db.scalar(
+                select(Cliente).where(
+                    Cliente.cpf_cnpj == completar.cpf_cnpj, Cliente.id != cliente.id
+                )
+            )
+            if outro is not None:  # a gravação recusa; o resumo avisa antes
+                raise erro(
+                    status.HTTP_409_CONFLICT, f"Este CPF/CNPJ já está cadastrado: {outro.nome}."
+                )
+        tem_endereco = bool(
+            cliente.endereco_completo or (completar and (completar.logradouro or completar.cep))
+        )
+        nome = cliente.nome
+    else:
+        assert dados.cliente_novo is not None
+        novo = dados.cliente_novo
+        cpf, nome = novo.cpf_cnpj, novo.nome
+        tem_endereco = bool(novo.logradouro or novo.cep or novo.endereco)
+        # Mesmo CPF de um cliente cadastrado: a gravação usa o cadastro dele (completa o que
+        # faltava). O resumo mostra esse nome e avisa, para não sair contrato no nome errado.
+        existente = (
+            db.scalar(select(Cliente).where(Cliente.cpf_cnpj == novo.cpf_cnpj))
+            if novo.cpf_cnpj
+            else None
+        )
+        if existente is not None:
+            nome = existente.nome
+            tem_endereco = tem_endereco or bool(existente.endereco_completo)
+    if plano.parcelado is not None and not cpf:
+        raise erro(422, _SEM_CPF_NO_PARCELADO)
+
+    lucro = calcular_lucro(dados.valor, veiculo.valor_compra, veiculo.total_custos)
+    aliquota = aliquota_imposto(db)
+    imposto = calcular_imposto(dados.valor, veiculo.valor_compra, aliquota)
+    comissao = None
+    if vendedor.comissao_regra is not None and vendedor.comissao_valor is not None:
+        comissao = calcular_comissao(
+            vendedor.comissao_regra, vendedor.comissao_valor, dados.valor, lucro
+        )
+
+    moeda = venda_pagamentos.moeda
+    vai: list[str] = []
+    for parte in plano.partes:
+        if parte.tipo == TipoPagamento.troca and parte.troca is not None:
+            vai.append(
+                f"{parte.troca.marca} {parte.troca.modelo} entra no estoque, na etapa Compra, "
+                f"com valor de compra de {moeda(parte.valor)} (a avaliação)."
+            )
+    if plano.parcelado is not None:
+        p = plano.parcelado
+        vai.append(
+            f"Carnê de {p.numero_parcelas}× {moeda(p.valor_parcela)} criado no Asaas, 1º "
+            f"vencimento em {p.primeiro_vencimento:%d/%m/%Y}."
+        )
+        vai.append("Gravame da loja a registrar na B3 (baixa na Tecnobank quando quitar).")
+    if plano.financiamento is not None:
+        f = plano.financiamento
+        contrato = f", contrato {f.contrato}" if f.contrato else ""
+        vai.append(
+            f"Gravame do financiamento ({f.banco or 'banco a informar'}{contrato}) anotado na "
+            "linha do veículo para acompanhar o registro."
+        )
+    prazo = data_venda + timedelta(days=linha.PRAZO_TRANSFERENCIA)
+    vai.append(f"Transferência pelo comprador até {prazo:%d/%m/%Y} (30 dias), com lembretes.")
+    vai.append("Documentos para imprimir: contrato, recibo e termo de garantia.")
+
+    avisos: list[str] = []
+    if existente is not None:
+        avisos.append(
+            f"Este CPF/CNPJ já é do cliente {existente.nome}: a venda vai para o cadastro dele "
+            "(o que faltava nele é completado)."
+        )
+    if not cpf:
+        avisos.append("Comprador sem CPF/CNPJ: o contrato sai com o documento em branco.")
+    if not tem_endereco:
+        avisos.append("Comprador sem endereço: o contrato sai com o endereço em branco.")
+    if veiculo.preco_venda is not None and dados.valor < veiculo.preco_venda:
+        avisos.append(f"Valor abaixo do anunciado ({moeda(veiculo.preco_venda)}).")
+    ve_custos = pode(usuario, P.custos_ver)
+    if ve_custos and lucro < 0:
+        avisos.append("Venda abaixo do que a loja investiu no veículo: lucro negativo.")
+
+    ve_comissao = pode(usuario, P.comissoes_ver_todas) or vendedor.id == usuario.id
+    return schemas.VendaPrevia(
+        comprador=nome,
+        veiculo=veiculo.descricao,
+        vendedor=vendedor.nome,
+        data_venda=data_venda,
+        valor=dados.valor,
+        preco_anunciado=veiculo.preco_venda,
+        forma=plano.forma,
+        pagamentos=[
+            schemas.PagamentoPrevia(
+                tipo=p.tipo,
+                valor=p.valor,
+                descricao=venda_pagamentos.descrever(
+                    p, a_vista=venda_pagamentos.so_no_ato(plano.partes)
+                ),
+                numero_parcelas=p.numero_parcelas,
+                valor_parcela=p.valor_parcela,
+                total_parcelado=(p.valor_parcela * p.numero_parcelas)
+                if p.valor_parcela and p.numero_parcelas
+                else None,
+                primeiro_vencimento=p.primeiro_vencimento,
+                taxa_mes=plano.taxa_mes if p.tipo == TipoPagamento.parcelado_loja else None,
+            )
+            for p in plano.partes
+        ],
+        lucro=lucro if ve_custos else None,
+        imposto=imposto if ve_custos else None,
+        lucro_liquido=lucro - imposto if ve_custos else None,
+        comissao=comissao if ve_comissao else None,
+        acontece=vai,
+        avisos=avisos,
+    )
+
+
+def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> list[str]:
     if venda.status != StatusVenda.ativa:
         raise erro(status.HTTP_409_CONFLICT, "Esta venda já está cancelada.")
     if venda.comissao is not None and venda.comissao.status == StatusComissao.paga:
@@ -158,6 +325,8 @@ def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> 
             "A comissão desta venda já foi paga. Desfaça o pagamento antes de cancelar.",
         )
     cobranca.cancelar_cobranca(db, venda)
+    # Veículo recebido na troca: sai do estoque se ninguém mexeu nele (senão, recusa).
+    removidos = venda_pagamentos.desfazer_trocas(db, venda)
     venda.status = StatusVenda.cancelada
     venda.cancelada_em = datetime.now(UTC)
     venda.cancelada_por_id = usuario.id
@@ -165,6 +334,7 @@ def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> 
     if venda.comissao is not None:
         venda.comissao.status = StatusComissao.cancelada
     mudar_situacao(venda.veiculo, Situacao.a_venda)
+    return removidos
 
 
 def recalcular_venda_do_veiculo(veiculo: Veiculo) -> None:

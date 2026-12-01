@@ -265,7 +265,15 @@ class Cliente(Base):
     cpf_cnpj: Mapped[str | None] = mapped_column(String(14))  # só dígitos
     telefone: Mapped[str | None] = mapped_column(String(20))  # só dígitos, com DDD
     email: Mapped[str | None] = mapped_column(String(255))
-    endereco: Mapped[str | None] = mapped_column(String(255))
+    endereco: Mapped[str | None] = mapped_column(String(255))  # texto livre (cadastros antigos)
+    # ---------- Venda nova: endereço do comprador em campos (contrato, Asaas, notificação)
+    cep: Mapped[str | None] = mapped_column(String(8))  # só dígitos
+    logradouro: Mapped[str | None] = mapped_column(String(160))
+    numero: Mapped[str | None] = mapped_column(String(20))
+    complemento: Mapped[str | None] = mapped_column(String(80))
+    bairro: Mapped[str | None] = mapped_column(String(80))
+    cidade: Mapped[str | None] = mapped_column(String(80))
+    uf: Mapped[str | None] = mapped_column(String(2))
     # Cadastro do mesmo cliente no Asaas (reaproveitado nas próximas vendas parceladas).
     asaas_id: Mapped[str | None] = mapped_column(String(40))
     # Pediu para não receber cobrança automática (WhatsApp/ligação). A dívida continua;
@@ -277,6 +285,17 @@ class Cliente(Base):
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def endereco_completo(self) -> str | None:
+        """ "Rua X, 120, apto 2 — Centro, Teresina/PI — CEP 64000-000" a partir dos campos;
+        sem eles, o texto livre dos cadastros antigos."""
+        rua = ", ".join(p for p in (self.logradouro, self.numero, self.complemento) if p)
+        cidade = "/".join(p for p in (self.cidade, self.uf) if p)
+        local = ", ".join(p for p in (self.bairro, cidade) if p)
+        cep = f"CEP {self.cep[:5]}-{self.cep[5:]}" if self.cep and len(self.cep) == 8 else ""
+        partes = [p for p in (rua, local, cep) if p]
+        return " — ".join(partes) if partes else self.endereco
 
 
 class Venda(Base):
@@ -324,6 +343,8 @@ class Venda(Base):
     cancelada_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     motivo_cancelamento: Mapped[str | None] = mapped_column(String(300))
     observacoes: Mapped[str | None] = mapped_column(Text)
+    # Venda nova: preço anunciado no dia da venda (desconto ou acréscimo no contrato e na tela)
+    preco_anunciado: Mapped[Decimal | None] = mapped_column(Dinheiro)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -334,6 +355,12 @@ class Venda(Base):
     vendedor: Mapped[Usuario] = relationship(foreign_keys=[vendedor_id])
     comissao: Mapped["Comissao | None"] = relationship(back_populates="venda", uselist=False)
     cobranca: Mapped["Cobranca | None"] = relationship(back_populates="venda", uselist=False)
+    # Venda nova: as partes que somam o valor (entradas, troca, financiamento, parcelado)
+    pagamentos: Mapped[list["VendaPagamento"]] = relationship(
+        back_populates="venda",
+        cascade="all, delete-orphan",
+        order_by="VendaPagamento.ordem, VendaPagamento.id",
+    )
 
 
 class Comissao(Base):
@@ -965,6 +992,92 @@ class AvisoLinha(Base):
     texto: Mapped[str] = mapped_column(Text)
     detalhe: Mapped[str | None] = mapped_column(String(300))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Venda nova: partes do pagamento, contrato, recibo e garantia ----------
+
+
+class TipoPagamento(enum.StrEnum):
+    entrada = "entrada"  # recebido no ato: Pix, dinheiro, cartão, transferência
+    troca = "troca"  # veículo do cliente, pelo valor da avaliação (entra no estoque)
+    financiamento = "financiamento"  # banco/financeira paga a loja (alienação do banco)
+    parcelado_loja = "parcelado_loja"  # carnê no Asaas (alienação da loja)
+
+
+class MeioPagamento(enum.StrEnum):
+    pix = "pix"
+    dinheiro = "dinheiro"
+    debito = "debito"
+    credito = "credito"
+    transferencia = "transferencia"
+
+
+class VendaPagamento(Base):
+    """Uma parte do pagamento da venda. As partes somam exatamente o valor da venda (regra em
+    `app/venda_pagamentos.py`). A troca não muda o lucro desta venda: é forma de receber; o
+    veículo dela entra no estoque com valor de compra = avaliação (`veiculo_troca_id`)."""
+
+    __tablename__ = "venda_pagamentos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id", ondelete="CASCADE"), index=True)
+    ordem: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    tipo: Mapped[TipoPagamento] = mapped_column(_enum(TipoPagamento))
+    # Quanto esta parte cobre do valor da venda (no parcelado: o principal, sem juros)
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    # Entrada
+    meio: Mapped[MeioPagamento | None] = mapped_column(_enum(MeioPagamento))
+    recebido_em: Mapped[date | None] = mapped_column(Date)
+    # Troca: o veículo criado no estoque e a fotografia do que foi recebido (para os documentos)
+    veiculo_troca_id: Mapped[int | None] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="SET NULL"), index=True
+    )
+    troca: Mapped[dict | None] = mapped_column(JSONB)
+    # Financiamento (banco) e parcelado na loja
+    banco: Mapped[str | None] = mapped_column(String(80))
+    contrato: Mapped[str | None] = mapped_column(String(60))  # nº do contrato do gravame
+    numero_parcelas: Mapped[int | None] = mapped_column(Integer)
+    valor_parcela: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    primeiro_vencimento: Mapped[date | None] = mapped_column(Date)
+    taxa_mes: Mapped[Decimal | None] = mapped_column(Percentual)  # crediário (Tabela Price)
+    observacao: Mapped[str | None] = mapped_column(String(300))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    venda: Mapped[Venda] = relationship(back_populates="pagamentos")
+    veiculo_troca: Mapped[Veiculo | None] = relationship(foreign_keys=[veiculo_troca_id])
+
+    @property
+    def veiculo_id(self) -> int | None:  # o audit log liga a parte ao veículo vendido
+        return self.venda.veiculo_id if self.venda is not None else None
+
+    @property
+    def total_parcelado(self) -> Decimal | None:
+        """O que o carnê (ou o banco) vai receber: nº de parcelas × valor da parcela."""
+        if self.numero_parcelas and self.valor_parcela:
+            return self.valor_parcela * self.numero_parcelas
+        return None
+
+
+class ConfiguracaoVenda(Base):
+    """Ajustes da venda feitos pelo dono. Linha única (id = 1): taxa do crediário, garantia e
+    os modelos do contrato, do recibo e do termo de garantia (vazio = modelo provisório)."""
+
+    __tablename__ = "configuracao_venda"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Juros do parcelado na loja, % ao mês (Tabela Price). 0 = sem juros.
+    crediario_taxa_mes: Mapped[Decimal] = mapped_column(
+        Percentual, default=Decimal("0"), server_default=text("0")
+    )
+    garantia_dias: Mapped[int | None] = mapped_column(Integer, default=90)
+    garantia_km: Mapped[int | None] = mapped_column(Integer)
+    garantia_cobertura: Mapped[str | None] = mapped_column(String(300))
+    contrato_modelo: Mapped[str | None] = mapped_column(Text)
+    recibo_modelo: Mapped[str | None] = mapped_column(Text)
+    garantia_modelo: Mapped[str | None] = mapped_column(Text)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class AuditLog(Base):
