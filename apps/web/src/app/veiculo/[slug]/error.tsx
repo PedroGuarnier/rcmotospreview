@@ -9,7 +9,7 @@ export default function Erro({ retry }: { error: unknown; retry: () => void }) {
   return (
     <div className="site">
       <main className="faixa-secao faixa-secao--amarelo aviso-pagina aviso-pagina--sozinho">
-        <BarrasInfladas className="aviso-pagina__barras" cor="branco" />
+        <BarrasInfladas className="aviso-pagina__barras" />
         <div className="aviso-pagina__arte" aria-hidden>
           <span className="aviso-pagina__adesivo aviso-pagina__adesivo--moto">
             <IlustracaoVeiculo tipo="moto" marca="" modelo="" cor="Azul" />
@@ -17,7 +17,7 @@ export default function Erro({ retry }: { error: unknown; retry: () => void }) {
         </div>
         <div className="aviso-pagina__texto">
           <h1 className="display aviso-pagina__titulo">
-            A vitrine não respondeu <span>agora.</span>
+            A vitrine não respondeu <span className="etiqueta-titulo etiqueta-titulo--branca">agora.</span>
           </h1>
           <p>Não deu para carregar este anúncio. Tente de novo em instantes.</p>
           <div className="aviso-pagina__acoes">

@@ -6,7 +6,7 @@ import { linkWhats } from "@/lib/loja";
 import type { VeiculoPublico } from "@/lib/tipos";
 import { nomeComAno } from "./anuncio";
 import { contarClique } from "./contagem";
-import { BarrasInfladas, IconeZap } from "./pecas";
+import { IconeZap, LinhaInflada } from "./pecas";
 
 const FORMAS = [
   { valor: "avista", rotulo: "À vista", parcela: false },
@@ -127,8 +127,7 @@ export function Pagamento({
     <section id="pagamento" className="faixa-secao faixa-secao--lavanda pagar" aria-labelledby="titulo-pagamento">
       <div className="cabeca">
         <h2 id="titulo-pagamento" className="display cabeca__titulo">
-          <BarrasInfladas className="cabeca__barras" cor="branco" />
-          Do jeito <span>que cabe.</span>
+          <LinhaInflada cor="azul">Do jeito</LinhaInflada> <span className="etiqueta-titulo">que cabe.</span>
         </h2>
         <p className="cabeca__apoio">Quatro jeitos de levar. Escolha o seu e monte a proposta: a loja responde no WhatsApp.</p>
       </div>

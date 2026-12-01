@@ -20,7 +20,7 @@
   --lilas: #cfc8ff;
   --apoio: #34365c; /* texto de apoio: AA sobre papel, creme, gelo, lavanda e amarelo */
   --nevoa: #d9daf0; /* texto de apoio sobre a tinta */
-  --contorno: 2.5px solid var(--tinta);
+  --contorno: 2px solid var(--tinta);
   --margem: clamp(1rem, 4.5vw, 4rem);
   --lateral: max(var(--margem), calc((100% - 82rem) / 2));
   --secao: clamp(4rem, 9vw, 7.5rem);
@@ -87,7 +87,7 @@
   font-weight: 400;
   text-transform: uppercase;
   letter-spacing: 0;
-  line-height: 0.86;
+  line-height: 0.82;
 }
 .site .so-leitor {
   position: absolute;
@@ -145,15 +145,15 @@
 }
 .site .infladas__corpo {
   stroke: var(--tinta);
-  stroke-width: 6;
+  stroke-width: 5;
 }
+/* costura de pontos redondos, perto da borda (chapada, sem transparência) */
 .site .infladas__costura {
   fill: none;
   stroke: var(--tinta);
-  stroke-width: 2.5;
-  stroke-dasharray: 2 12;
+  stroke-width: 3.5;
+  stroke-dasharray: 0.1 11;
   stroke-linecap: round;
-  opacity: 0.5;
 }
 .site .infladas--branco .infladas__corpo {
   fill: #fff;
@@ -163,7 +163,6 @@
 }
 .site .infladas--azul .infladas__costura {
   stroke: #fff;
-  opacity: 0.55;
 }
 .site .infladas--amarelo .infladas__corpo {
   fill: var(--amarelo);
@@ -245,11 +244,20 @@
   padding: 0 1.75rem;
   font-size: 1.02rem;
 }
+/* desabilitado: chapado, dentro da paleta (nada de transparência sobre a cor) */
 .site .botao[disabled] {
-  opacity: 0.45;
+  border-color: var(--apoio);
+  background: var(--gelo);
+  color: var(--apoio);
   cursor: not-allowed;
   rotate: 0deg;
   translate: none;
+}
+.site .botao--amarelo[disabled],
+.site .botao--claro[disabled] {
+  border-color: var(--nevoa);
+  background: transparent;
+  color: var(--nevoa);
 }
 
 .site .redondo {
@@ -323,8 +331,13 @@
   color: var(--tinta);
 }
 .site .chip:disabled {
-  opacity: 0.4;
+  border-style: dashed;
+  background: var(--gelo);
+  color: var(--apoio);
   cursor: not-allowed;
+}
+.site .chip:disabled > span {
+  background: var(--apoio);
 }
 .site .chip--estatico {
   min-height: 2.25rem;
@@ -387,17 +400,27 @@
   font-size: max(0.38em, 0.78rem);
   letter-spacing: 0.04em;
 }
+/* o "·" mora no recuo de cada item; a faixa do recuo no começo da linha é recortada, então
+   nenhuma linha começa com separador */
 .site .ficha {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  margin-left: -1.1em;
+  clip-path: inset(-0.5em -0.5em -0.5em 1.1em);
   font-weight: 600;
   font-size: 0.88rem;
   color: var(--apoio);
 }
-.site .ficha span + span::before {
+.site .ficha > span {
+  position: relative;
+  margin-left: 1.1em;
+  white-space: nowrap;
+}
+.site .ficha > span::before {
   content: "·";
-  margin: 0 0.45em;
+  position: absolute;
+  left: -0.72em;
   font-weight: 700;
 }
 .site .selo-laudo {
@@ -643,9 +666,11 @@
 .site .gaveta .botao {
   align-self: flex-start;
 }
+/* as barras do "R" saem da borda esquerda da folha, inteiras do lado direito */
 .site .gaveta__barras {
-  width: min(90%, 26rem);
-  margin: auto 0 0 -2.5rem;
+  flex: none;
+  width: min(85%, 24rem);
+  margin: auto 0 0 calc(var(--margem) * -1 - 3.5rem);
 }
 @keyframes site-gaveta {
   from {
@@ -696,38 +721,67 @@
   gap: 1.25rem 2rem;
   max-width: none;
 }
-.site .cabeca__barras {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: calc(var(--lateral) * -1 - 3rem);
-  width: auto;
-  height: 104%;
-  translate: 0 -50%;
-}
 .site .cabeca__titulo {
   position: relative;
   z-index: 1;
-  font-size: clamp(3.4rem, 9.5vw, 8.5rem);
+  font-size: clamp(3.2rem, 8.6vw, 7.5rem);
   padding-top: 0.06em; /* acento da primeira linha */
 }
 /* a segunda parte do título vira uma figurinha colada por cima */
-.site .cabeca__titulo span,
-.site .laudo-anuncio__titulo span,
-.site .aviso-pagina__titulo span,
-.site .privacidade__titulo span {
+.site .etiqueta-titulo {
   display: inline-block;
-  margin-top: 0.06em;
+  margin-top: 0.12em;
   padding: 0.1em 0.14em 0.02em;
   border: 3px solid var(--tinta);
   border-radius: 0.16em;
   background: var(--amarelo);
   rotate: -2deg;
 }
-.site .faixa-secao--amarelo .cabeca__titulo span,
-.site .aviso-pagina__titulo span,
-.site .privacidade__titulo span {
+.site .etiqueta-titulo--branca {
   background: #fff;
+}
+.site .etiqueta-titulo--azul {
+  background: var(--azul);
+  color: #fff;
+  rotate: 2deg;
+}
+
+/* Linha do título em cima da barra inflada: a barra vem da borda esquerda da página (a margem
+   negativa enorme é recortada pela faixa da seção) e acaba redonda depois da última letra. A
+   altura dá folga para a letra inteira e para a costura: o contorno nunca cruza o texto. */
+.site .linha-inflada {
+  --barra-fundo: var(--amarelo);
+  --barra-costura: #fff;
+  position: relative;
+  display: inline-block;
+  margin: 0.04em 0.12em 0.04em -100vw;
+  padding: 0.26em 0.42em 0.16em calc(100vw + 0.02em);
+  border: 3px solid var(--tinta);
+  border-left: 0;
+  border-radius: 0 9em 9em 0;
+  background: var(--barra-fundo);
+  white-space: nowrap;
+}
+.site .linha-inflada::after {
+  content: "";
+  position: absolute;
+  inset: 0.075em 0.09em 0.075em 0;
+  border: 0.045em dotted var(--barra-costura);
+  border-left: 0;
+  border-radius: 0 9em 9em 0;
+  pointer-events: none;
+}
+.site .linha-inflada--azul {
+  --barra-fundo: var(--azul);
+  color: #fff;
+}
+.site .linha-inflada--branco {
+  --barra-fundo: #fff;
+  --barra-costura: var(--lilas);
+}
+.site .linha-inflada--lavanda {
+  --barra-fundo: var(--lavanda);
+  --barra-costura: #fff;
 }
 .site .cabeca__apoio {
   position: relative;
@@ -782,8 +836,21 @@
 .site .faixa__lista .barras {
   color: var(--amarelo);
 }
+/* a ponta direita é do botão: um bloco chapado da cor da faixa, com fio claro, onde o texto some */
+.site .faixa::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 4rem;
+  border-left: 2px solid var(--amarelo);
+  background: inherit;
+}
 .site .faixa__pausa {
   position: absolute;
+  z-index: 2;
   right: 0.6rem;
   top: 50%;
   display: grid;
@@ -821,58 +888,60 @@
   padding: calc(var(--nav) + clamp(1.5rem, 4vw, 3rem)) var(--lateral) clamp(2.5rem, 5vw, 4.5rem);
   background: var(--amarelo);
 }
-.site .dobra__barras {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: calc(var(--lateral) * -1 - 8vw);
-  width: auto;
-  height: 112%;
-  translate: 0 -50%;
-}
-.site .dobra__barras-azuis {
-  position: absolute;
-  z-index: 0;
-  right: -7vw;
-  bottom: -2.5rem;
-  width: min(46vw, 40rem);
-  rotate: 180deg;
-}
 .site .dobra__grade {
   position: relative;
   z-index: 1;
   display: grid;
-  gap: clamp(1.5rem, 4vw, 3rem);
+  grid-template-columns: minmax(0, 1fr);
   max-width: 84rem;
   margin: 0 auto;
 }
-.site .dobra__texto {
-  position: relative;
-  z-index: 3;
-  pointer-events: none; /* as figurinhas soltas ficam pegáveis por baixo do vão do texto */
-}
-.site .dobra__texto > * {
-  pointer-events: auto;
+.site .dobra__local {
+  justify-self: start;
 }
 .site .dobra__titulo {
   position: relative;
   z-index: 1;
   margin-top: 1.1rem;
-  font-size: min(25vw, 11rem);
+  font-size: min(21.5vw, 11rem);
   line-height: 0.82;
 }
-.site .dobra__titulo > span {
-  display: block;
+.site .dobra__titulo .linha-inflada {
+  border-width: 4px;
 }
-.site .dobra__titulo > span + span {
+/* segunda linha: as duas barras mais curtas do "R" saem da borda e param antes de "a sua." */
+.site .dobra__linha2 {
+  display: flex;
+  align-items: center;
+  gap: 0.1em;
+  margin-top: 0.06em;
+}
+.site .dobra__rastro {
+  display: grid;
+  gap: 0.07em;
+  margin-left: -100vw;
+}
+.site .dobra__rastro i {
+  display: block;
+  height: 0.25em;
+  border: 4px solid var(--tinta);
+  border-left: 0;
+  border-radius: 0 9em 9em 0;
+  background: var(--azul);
+}
+.site .dobra__rastro i:first-child {
+  width: calc(100vw + 0.62em);
+}
+.site .dobra__rastro i:last-child {
+  width: calc(100vw + 0.3em);
+}
+.site .dobra__sua {
   display: inline-block;
-  margin-top: 0.05em;
   padding: 0.08em 0.12em 0.01em;
   border: 4px solid var(--tinta);
   border-radius: 0.12em;
   background: #fff;
   rotate: -3deg;
-  translate: 0.06em 0;
 }
 .site .dobra__apoio {
   max-width: 30rem;
@@ -916,6 +985,7 @@
   position: relative;
   z-index: 2;
   min-width: 0;
+  margin-top: clamp(1.25rem, 3vw, 2rem);
 }
 .site .dobra__rotulo {
   display: flex;
@@ -929,13 +999,12 @@
   text-transform: uppercase;
 }
 .site .dobra__rotulo > span {
-  padding: 0.45rem 0.9rem;
-  border-radius: 99px;
-  background: var(--amarelo);
+  padding: 0.45rem 0;
 }
 .site .dobra__rotulo a {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   min-height: 2.75rem;
   padding: 0 1rem;
   border: 2px solid var(--tinta);
@@ -1153,35 +1222,36 @@
 
 /* celular e tablet: título em cima, os últimos numa fita que se arrasta para o lado */
 @media (max-width: 999px) {
+  /* folga para o giro dos cartões e para a etiqueta de preço pendurada no canto */
   .site .pilha {
     display: flex;
-    gap: 0.4rem;
+    gap: 1.15rem;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
-    margin: 0.25rem calc(var(--lateral) * -1) 0;
-    padding: 1.75rem var(--lateral) 2rem;
-    scroll-padding-inline: var(--lateral);
+    margin: 0 calc(var(--lateral) * -1);
+    padding: 1.4rem calc(var(--lateral) + 0.6rem) 1.6rem;
+    scroll-padding-inline: calc(var(--lateral) + 0.6rem);
   }
   .site .pilha::-webkit-scrollbar {
     display: none;
   }
   .site .destaque {
-    flex: 0 0 min(72vw, 17.5rem);
+    flex: 0 0 min(70vw, 17.5rem);
     scroll-snap-align: start;
+  }
+  .site .destaque__preco {
+    right: -0.45rem;
   }
   .site .destaque:hover {
     translate: 0 -6px;
     scale: 1;
   }
-  .site .dobra__barras-azuis {
-    display: none;
-  }
 }
 @media (min-width: 640px) and (max-width: 999px) {
   .site .dobra__titulo {
-    font-size: min(21vw, 11rem);
+    font-size: min(17vw, 9.5rem);
   }
   .site .adesivo--moto {
     display: grid;
@@ -1207,6 +1277,25 @@
     letter-spacing: 0.04em;
     padding: 0.45rem 0.8rem;
   }
+  .site .dobra {
+    padding-top: calc(var(--nav) + 1rem);
+  }
+  .site .dobra__titulo {
+    margin-top: 0.85rem;
+  }
+  .site .dobra__vitrine {
+    margin-top: 0.9rem;
+  }
+  .site .dobra__rotulo {
+    font-size: 0.72rem;
+    flex-wrap: nowrap;
+  }
+  .site .dobra__rotulo a {
+    flex: none;
+  }
+  .site .dobra__apoio {
+    margin-top: 0.5rem;
+  }
   .site .jeito {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 0.9rem;
@@ -1227,12 +1316,37 @@
   .site .dobra {
     min-height: min(100svh, 62rem);
   }
+  /* texto na coluna da esquerda, centrado na altura pelas linhas elásticas de cima e de baixo;
+     os veículos ocupam a coluna da direita inteira */
   .site .dobra__grade {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-    align-items: center;
+    grid-template-rows: 1fr repeat(5, auto) 1fr;
+    column-gap: clamp(1.5rem, 4vw, 3rem);
+  }
+  .site .dobra__grade > * {
+    grid-column: 1;
+  }
+  .site .dobra__local {
+    grid-row: 2;
   }
   .site .dobra__titulo {
-    font-size: clamp(6rem, 13.4vw, 13rem);
+    grid-row: 3;
+    font-size: clamp(6rem, 11.6vw, 12rem);
+  }
+  .site .dobra__apoio {
+    grid-row: 4;
+  }
+  .site .dobra__acoes {
+    grid-row: 5;
+  }
+  .site .dobra__fatos {
+    grid-row: 6;
+  }
+  .site .dobra__grade > .dobra__vitrine {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin-top: 0;
   }
   .site .dobra__rotulo {
     position: relative;
@@ -1281,8 +1395,8 @@
   }
   .site .adesivo--barras {
     display: grid;
-    left: 34%;
-    top: calc(var(--nav) + 1.4rem);
+    left: 40%;
+    top: calc(var(--nav) + 2rem);
   }
   .site .adesivo--selo {
     top: auto;
@@ -1294,14 +1408,18 @@
 @media (min-width: 1000px) and (max-width: 1279px) {
   /* coluna do texto estreita: as figurinhas do meio cobririam os botões */
   .site .adesivo--moto,
-  .site .adesivo--selo {
+  .site .adesivo--selo,
+  .site .adesivo--barras {
     display: none;
   }
   .site .dobra__grade {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  }
+  .site .dobra__titulo {
+    font-size: 9.8vw;
   }
   .site .destaque {
-    width: 48%;
+    width: 15rem;
   }
 }
 @media (max-width: 479px) {
@@ -1677,6 +1795,21 @@
   font-size: 0.88rem;
 }
 
+/* celular (uma coluna): quadro mais baixo, para caber mais veículos por tela */
+@media (max-width: 559px) {
+  .site .cartao__midia {
+    aspect-ratio: 16 / 10;
+  }
+  .site .cartao__midia .figurinha {
+    --margem: 11cqw;
+    --chao: max(9cqw, 2.3rem);
+  }
+  .site .cartao__corpo {
+    gap: 0.45rem;
+    padding-top: 0.8rem;
+  }
+}
+
 /* vitrine vazia / filtro sem resultado */
 .site .vitrine__sem-resultado {
   display: grid;
@@ -1738,7 +1871,7 @@
 .site .vazio .vazio__titulo {
   color: var(--tinta);
   font-size: clamp(2.4rem, 5vw, 3.6rem);
-  line-height: 0.9;
+  line-height: 1.1; /* til e cedilha na segunda linha ("atualização") não encostam na primeira */
 }
 .site .vazio__acoes {
   display: flex;
@@ -1968,12 +2101,36 @@
   font-size: 0.98rem !important;
   font-weight: 600 !important;
 }
-.site .troca input {
+/* caixa de marcar no traço do site: pílula de tinta, marcada em navy com o visto amarelo */
+.site input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-items: center;
   flex: none;
-  width: 1.35rem;
-  height: 1.35rem;
-  accent-color: var(--tinta);
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0;
+  border: 2px solid var(--tinta);
+  border-radius: 0.4rem;
+  background: #fff;
   cursor: pointer;
+}
+.site input[type="checkbox"]::after {
+  content: "";
+  width: 0.38rem;
+  height: 0.72rem;
+  margin-top: -0.14rem;
+  border: solid var(--amarelo);
+  border-width: 0 3px 3px 0;
+  rotate: 45deg;
+  scale: 0;
+}
+.site input[type="checkbox"]:checked {
+  background: var(--tinta);
+}
+.site input[type="checkbox"]:checked::after {
+  scale: 1;
 }
 .site .troca__qual {
   margin-top: 0.5rem;
@@ -2005,7 +2162,7 @@
   color: var(--apoio);
 }
 .site .avise__consentimento input {
-  margin-top: 0.1rem;
+  margin-top: 0.05rem;
 }
 .site .avise__consentimento a {
   color: var(--azul);
@@ -2170,13 +2327,6 @@
 }
 
 /* ---------- 5. A loja ---------- */
-.site .loja__barras {
-  position: absolute;
-  right: -10vw;
-  bottom: -3rem;
-  width: min(58vw, 46rem);
-  rotate: 180deg;
-}
 .site .loja__grade {
   position: relative;
   z-index: 1;
@@ -2332,11 +2482,13 @@
     display: none;
   }
 }
+/* as barras do "R" vêm da borda direita, na altura da trilha, e se escondem atrás do painel */
 .site .produto__barras {
   position: absolute;
-  top: calc(var(--nav) + 5rem);
-  left: -14vw;
-  width: min(80vw, 60rem);
+  top: calc(var(--nav) + 0.6rem);
+  right: -3rem;
+  width: min(22vw, 17rem);
+  scale: -1 1;
 }
 .site .trilha {
   position: relative;
@@ -2365,6 +2517,23 @@
 .site .trilha [aria-current] {
   padding: 0 0.3rem;
   overflow-wrap: anywhere;
+}
+.site .trilha__passo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+/* no celular o nome do veículo já é o título logo abaixo: some da vista, fica para o leitor de tela */
+@media (max-width: 639px) {
+  .site .trilha__passo--atual {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .site .produto__grade {
   position: relative;
@@ -2488,6 +2657,18 @@
   border-radius: 1.6rem;
   --margem: 9cqw;
   --chao: max(8cqw, 3.3rem);
+}
+/* na moldura grande, o desenho fica no centro óptico do quadro (o miolo visível do desenho, não a
+   caixa do SVG, que tem céu em cima): carro é baixo, moto é alta */
+.site .produto__arte .figurinha__arte {
+  top: 47%;
+  bottom: auto;
+  translate: 0 -56%;
+}
+.site .produto__arte .figurinha__arte[data-silhueta^="carro"] {
+  left: 6cqw;
+  width: 88cqw;
+  translate: 0 -64%;
 }
 .site .produto__arte .figurinha__aviso {
   left: 1rem;
@@ -2740,16 +2921,25 @@
 }
 .site .aviso-pagina__barras {
   position: absolute;
-  bottom: -2rem;
-  right: -8vw;
-  width: min(60vw, 44rem);
-  rotate: 180deg;
+  left: -6rem;
+  bottom: 2.5rem;
+  width: min(32vw, 26rem);
+}
+@media (max-width: 899px) {
+  .site .aviso-pagina__barras {
+    display: none;
+  }
 }
 .site .aviso-pagina__arte {
   position: relative;
   z-index: 1;
   width: min(100%, 22rem);
   aspect-ratio: 1.1;
+}
+/* página de erro: só a moto, então o quadro da arte é baixo (sem vão até o título) */
+.site .aviso-pagina--sozinho .aviso-pagina__arte {
+  width: min(100%, 16rem);
+  aspect-ratio: 1.55;
 }
 .site .aviso-pagina__adesivo {
   position: absolute;
@@ -2815,15 +3005,6 @@
 .site .privacidade__topo {
   padding-top: calc(var(--nav) + clamp(2rem, 5vw, 4rem));
   padding-bottom: clamp(3rem, 6vw, 5rem);
-}
-.site .privacidade__barras {
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  left: calc(var(--lateral) * -1 - 12vw);
-  width: auto;
-  height: 108%;
-  translate: 0 -50%;
 }
 .site .privacidade__topo > * {
   max-width: 50rem;
@@ -2920,25 +3101,31 @@
     animation-delay: 0s !important;
     transition-duration: 0.001s !important;
   }
+  /* parada, a faixa vira um bloco de frases inteiras, quebradas em linhas */
   .site .faixa__trilho {
     animation: none !important;
+    flex: 1 1 100%;
     width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    padding: 0.4rem 3.5rem 0.4rem 1rem;
+    padding: 0.6rem var(--lateral);
   }
   .site .faixa__lista {
+    flex: 1 1 100%;
+    min-width: 0;
     flex-wrap: wrap;
     justify-content: center;
+    column-gap: 0.4rem;
   }
   .site .faixa__lista[aria-hidden] {
     display: none;
   }
   .site .faixa__lista li {
-    padding: 0.35rem 0.7rem;
+    padding: 0.3rem 0.7rem;
     font-size: 1.2rem;
+    white-space: normal;
+    text-align: center;
   }
-  .site .faixa__pausa {
+  .site .faixa__pausa,
+  .site .faixa::after {
     display: none;
   }
   .site .adesivo[data-giro] {

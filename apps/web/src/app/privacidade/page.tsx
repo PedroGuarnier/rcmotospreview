@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Moldura } from "@/components/site/Moldura";
-import { BarrasInfladas } from "@/components/site/pecas";
+import { LinhaInflada } from "@/components/site/pecas";
 import { linkWhats, obterLoja } from "@/lib/loja";
 import { ROBOTS_DEMONSTRACAO, carregarCatalogo, siteUrl } from "@/lib/vitrine";
 
@@ -40,8 +40,7 @@ export default function Privacidade() {
       <header className="faixa-secao faixa-secao--amarelo privacidade__topo">
         <p className="pilula-rotulo">Política de privacidade</p>
         <h1 id="titulo-privacidade" className="display privacidade__titulo">
-          <BarrasInfladas className="privacidade__barras" cor="branco" />
-          Seus dados <span>no site.</span>
+          <LinhaInflada cor="azul">Seus dados</LinhaInflada> <span className="etiqueta-titulo etiqueta-titulo--branca">no site.</span>
         </h1>
       </header>
       <article className="faixa-secao faixa-secao--creme privacidade" aria-labelledby="titulo-privacidade">

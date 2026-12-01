@@ -102,7 +102,7 @@ function Gaveta({
       <a className="botao botao--grande" href={linkZap} target="_blank" rel="noopener" onClick={aoClicarZap}>
         <IconeZap /> Chamar no WhatsApp
       </a>
-      <BarrasInfladas className="gaveta__barras" cor="branco" />
+      <BarrasInfladas className="gaveta__barras" />
     </div>
   );
 }

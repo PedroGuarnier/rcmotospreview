@@ -22,7 +22,7 @@ import { Faixa } from "./Faixa";
 import { Galeria } from "./Galeria";
 import { Moldura } from "./Moldura";
 import { JeitosDePagar } from "./Pagamento";
-import { Barras, BarrasInfladas, Figurinha, IconeZap, Preco, SeloLaudo } from "./pecas";
+import { Barras, BarrasInfladas, Figurinha, IconeZap, LinhaInflada, Preco, SeloLaudo } from "./pecas";
 
 const parado = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -155,14 +155,19 @@ export function Produto({
   return (
     <Moldura loja={loja} linkZap={linkQuero} aoClicarZap={contarZap}>
       <article className="faixa-secao faixa-secao--amarelo produto" aria-labelledby="titulo-veiculo">
-        <BarrasInfladas className="produto__barras" cor="branco" />
+        <BarrasInfladas className="produto__barras" />
         <nav className="trilha" aria-label="Você está em">
+          {/* a seta anda junto do item seguinte: nunca fica sozinha no fim da linha */}
           <Link href={caminhoVitrine()}>Vitrine</Link>
-          <span aria-hidden>→</span>
-          <Link href={caminhoVitrine(veiculo.tipo)}>{veiculo.tipo === "moto" ? "Motos" : "Carros"}</Link>
-          <span aria-hidden>→</span>
-          <span aria-current="page">
-            {veiculo.marca} {veiculo.modelo}
+          <span className="trilha__passo">
+            <span aria-hidden>→</span>
+            <Link href={caminhoVitrine(veiculo.tipo)}>{veiculo.tipo === "moto" ? "Motos" : "Carros"}</Link>
+          </span>
+          <span className="trilha__passo trilha__passo--atual">
+            <span aria-hidden>→</span>
+            <span aria-current="page">
+              {veiculo.marca} {veiculo.modelo}
+            </span>
           </span>
         </nav>
 
@@ -228,8 +233,7 @@ export function Produto({
       <section className="faixa-secao faixa-secao--lavanda pagar pagar--curto" aria-labelledby="titulo-como-pagar">
         <div className="cabeca cabeca--linha">
           <h2 id="titulo-como-pagar" className="display cabeca__titulo">
-            <BarrasInfladas className="cabeca__barras" cor="branco" />
-            Como <span>pagar.</span>
+            <LinhaInflada cor="azul">Como</LinhaInflada> <span className="etiqueta-titulo">pagar.</span>
           </h2>
           <Link className="botao botao--linha" href={`/?veiculo=${veiculo.id}#pagamento`}>
             Montar proposta com {artigo} {veiculo.modelo}
@@ -243,7 +247,7 @@ export function Produto({
           <div className="laudo-anuncio__cartao">
             <div>
               <h2 id="titulo-laudo" className="display laudo-anuncio__titulo">
-                Laudo de <span>procedência.</span>
+                Laudo de <span className="etiqueta-titulo">procedência.</span>
               </h2>
               <p className="laudo-anuncio__texto">
                 A consulta pela placa confere roubo e furto, leilão, restrição judicial e dados cadastrais.
@@ -280,8 +284,7 @@ export function Produto({
         <div className="avise-secao__grade">
           <div className="cabeca">
             <h2 id="titulo-avise" className="display cabeca__titulo">
-              <BarrasInfladas className="cabeca__barras" cor="amarelo" />
-              Quer algo <span>parecido?</span>
+              Quer algo <span className="etiqueta-titulo etiqueta-titulo--azul">parecido?</span>
             </h2>
             <p className="cabeca__apoio">
               Conte o que você procura. Quando chegar {veiculo.tipo === "moto" ? "uma moto parecida" : "um carro parecido"},
@@ -300,8 +303,7 @@ export function Produto({
         <section className="faixa-secao faixa-secao--gelo outros" aria-labelledby="titulo-outros">
           <div className="cabeca cabeca--linha">
             <h2 id="titulo-outros" className="display cabeca__titulo">
-              <BarrasInfladas className="cabeca__barras" cor="amarelo" />
-              Outros na <span>vitrine.</span>
+              <LinhaInflada>Outros na</LinhaInflada> <span className="etiqueta-titulo etiqueta-titulo--branca">vitrine.</span>
             </h2>
             <Link className="botao botao--linha" href={caminhoVitrine()}>
               Ver a vitrine toda

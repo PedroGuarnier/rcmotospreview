@@ -10,7 +10,7 @@ import { Dobra } from "./Dobra";
 import { Faixa } from "./Faixa";
 import { Moldura } from "./Moldura";
 import { Pagamento } from "./Pagamento";
-import { BarrasInfladas, IconeZap } from "./pecas";
+import { IconeZap, LinhaInflada } from "./pecas";
 import { Procedencia } from "./Procedencia";
 import { Vitrine } from "./Vitrine";
 
@@ -96,11 +96,11 @@ export function Site({
       <Procedencia whatsapp={loja.whatsapp} linkLoja={linkLoja} />
 
       <section id="loja" className="faixa-secao faixa-secao--amarelo loja" aria-labelledby="titulo-loja">
-        <BarrasInfladas className="loja__barras" cor="branco" />
         <div className="loja__grade">
           <div className="loja__texto">
             <h2 id="titulo-loja" className="display cabeca__titulo">
-              Venha ver <span>de perto.</span>
+              <LinhaInflada cor="azul">Venha ver</LinhaInflada>{" "}
+              <span className="etiqueta-titulo etiqueta-titulo--branca">de perto.</span>
             </h2>
             <p className="cabeca__apoio">
               Foto ajuda, laudo ajuda, mas nada substitui dar a partida. Passe na loja, ou chame antes para saber se

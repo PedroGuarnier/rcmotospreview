@@ -6,7 +6,7 @@ import { FAIXAS_PRECO, type FaixaPreco, ORDENS, type Ordem, naFaixa, semAcento }
 import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { IlustracaoVeiculo } from "./ilustracao";
-import { BarrasInfladas, IconeZap } from "./pecas";
+import { IconeZap, LinhaInflada } from "./pecas";
 
 const POR_VEZ = 12;
 
@@ -117,11 +117,12 @@ export function Vitrine({
     <section id="vitrine" className="faixa-secao faixa-secao--creme vitrine" aria-labelledby="titulo-vitrine">
       <div className="cabeca">
         <h2 id="titulo-vitrine" className="display cabeca__titulo">
-          <BarrasInfladas className="cabeca__barras" cor="amarelo" />
-          Na loja <span>agora.</span>
+          <LinhaInflada>Na loja</LinhaInflada> <span className="etiqueta-titulo etiqueta-titulo--branca">agora.</span>
         </h2>
         <p className="cabeca__apoio">
-          A vitrine do site é o estoque da loja: o que está aqui, está no pátio. Toque num veículo para ver tudo dele.
+          {veiculos.length === 0
+            ? "A vitrine do site é o estoque da loja. Ela está sendo atualizada: deixe seu WhatsApp e a loja avisa quando chegar o que você procura."
+            : "A vitrine do site é o estoque da loja: o que está aqui, está no pátio. Toque num veículo para ver tudo dele."}
         </p>
       </div>
 

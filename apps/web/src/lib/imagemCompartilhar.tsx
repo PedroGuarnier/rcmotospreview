@@ -1,7 +1,7 @@
 /**
  * Imagens da prévia ao compartilhar um link do site (WhatsApp, Facebook, X), 1200×630, geradas
  * com `ImageResponse` (next/og) no visual do site: papel amarelo, tinta navy, Anton gigante,
- * contornos e figurinhas giradas, com as barras do "R" infladas atrás do título.
+ * contornos e figurinhas giradas, com as barras do "R" infladas (azuis) na composição.
  * Veículo sem foto ganha a ilustração-figurinha na cor dele (a mesma arte do site, em SVG).
  * Só no servidor: lê as fontes e a logo do disco (incluídas no build por `outputFileTracingIncludes`).
  */
@@ -42,23 +42,43 @@ function carregarRecursos() {
 
 const dataSvg = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 
+const AZUL = "#1610C4";
+
 /**
- * As barras de velocidade do "R", grandes e infladas (as mesmas do site): cápsulas brancas com
- * contorno de tinta e a costura tracejada por dentro. Alinhadas à direita, como na logo.
+ * As barras de velocidade do "R", grandes e infladas (as mesmas do site): cápsulas azuis com
+ * contorno de tinta e uma costura de pontos brancos por dentro. Saem do mesmo ponto e terminam
+ * escalonadas; `espelhar` faz saírem da direita (a ponta redonda fica à esquerda).
  */
-function barrasInfladas(cor = "#FFFFFF", costura = TINTA): string {
+function barrasInfladas(espelhar = false): string {
   const barras = [
-    [0, 0, 600],
-    [170, 92, 430],
-    [330, 184, 270],
+    [0, 600],
+    [92, 430],
+    [184, 270],
   ]
-    .map(
-      ([x, y, w]) =>
-        `<rect x="${x}" y="${y}" width="${w}" height="72" rx="36" fill="${cor}" stroke="${TINTA}" stroke-width="6"/>` +
-        `<rect x="${x + 14}" y="${y + 14}" width="${w - 28}" height="44" rx="22" fill="none" stroke="${costura}" stroke-opacity="0.5" stroke-width="2.5" stroke-dasharray="2 12" stroke-linecap="round"/>`,
-    )
+    .map(([y, w]) => {
+      const x = espelhar ? 600 - w : 0;
+      return (
+        `<rect x="${x}" y="${y}" width="${w}" height="72" rx="36" fill="${AZUL}" stroke="${TINTA}" stroke-width="6"/>` +
+        `<rect x="${x + 11}" y="${y + 11}" width="${w - 22}" height="50" rx="25" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="0.1 12" stroke-linecap="round"/>`
+      );
+    })
     .join("");
   return dataSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 608 264">${barras}</svg>`);
+}
+
+/**
+ * Uma barra inflada de `largura`×`altura` que vem da borda esquerda (o lado esquerdo fica fora do
+ * quadro) e termina redonda: é o fundo de uma linha do título, que fica inteira dentro dela.
+ */
+function barraDeTitulo(largura: number, altura: number): string {
+  const r = altura / 2;
+  const c = 14;
+  return dataSvg(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${largura} ${altura}">` +
+      `<rect x="-${altura}" y="3" width="${largura + altura - 3}" height="${altura - 6}" rx="${r - 3}" fill="${AZUL}" stroke="${TINTA}" stroke-width="6"/>` +
+      `<rect x="-${altura}" y="${c}" width="${largura + altura - c}" height="${altura - 2 * c}" rx="${r - c}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="0.1 14" stroke-linecap="round"/>` +
+      `</svg>`,
+  );
 }
 
 /** Pílula contornada (etiqueta) em B612 maiúsculo. */
@@ -194,41 +214,74 @@ function Faixa({ frases }: { frases: string[] }) {
   );
 }
 
-/** Página inicial: "RC MOTOS" gigante sobre as barras infladas, a logo e duas figurinhas. */
+/**
+ * Página inicial, como a primeira dobra do site: "RC MOTOS." escrito sobre a barra azul que vem da
+ * borda, as duas barras mais curtas do "R" embaixo dela, "Seminovos." numa etiqueta branca, a logo
+ * e duas figurinhas. Nenhum contorno passa por cima de letra (legível em miniatura de 300px).
+ */
 export async function imagemInicio(cidade: string | null): Promise<Response> {
   const { logo } = await carregarRecursos();
   const onde = cidade ? `${cidade}, Piauí` : "Piauí";
   const moto = svgDaIlustracao({ tipo: "moto", marca: "Honda", modelo: "CG 160", cor: "Vermelha" });
   const carro = svgDaIlustracao({ tipo: "carro", marca: "Jeep", modelo: "Renegade", cor: "Azul" });
+  const rastro = (largura: number) => (
+    // eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página
+    <img src={barraDeTitulo(largura, 50)} width={largura} height={50} alt="" />
+  );
   return desenhar(
     <div style={{ position: "relative", width: "100%", height: "100%", display: "flex", background: AMARELO, color: TINTA }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página */}
-      <img src={barrasInfladas()} width={720} height={311} alt="" style={{ position: "absolute", left: -90, top: 150 }} />
-
-      <div style={{ position: "absolute", left: 64, top: 52, display: "flex" }}>
-        <Pilula>Motos e carros seminovos</Pilula>
+      <div style={{ position: "absolute", left: 60, top: 44, display: "flex" }}>
+        <Pilula>Motos e carros · {onde}</Pilula>
       </div>
+
+      {/* linha 1: o nome na barra azul */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página */}
+      <img src={barraDeTitulo(690, 200)} width={690} height={200} alt="" style={{ position: "absolute", left: 0, top: 122 }} />
       <div
         style={{
           position: "absolute",
           left: 60,
-          top: 118,
+          top: 158,
           display: "flex",
-          flexDirection: "column",
           fontFamily: "Anton",
-          fontSize: 196,
+          fontSize: 150,
           lineHeight: 0.86,
+          color: "#fff",
           textTransform: "uppercase",
         }}
       >
-        <span>RC</span>
-        <span>Motos.</span>
+        RC Motos.
       </div>
 
-      <Adesivo svg={carro} fundo={CORAL} largura={300} altura={214} giro={6} style={{ left: 884, top: 200 }} />
-      <Adesivo svg={moto} fundo={MENTA} largura={320} altura={230} giro={-7} style={{ left: 630, top: 270 }} />
-      <div style={{ position: "absolute", left: 880, top: 26, display: "flex" }}>
-        <SeloLogo logo={logo} tamanho={196} />
+      {/* linha 2: as barras mais curtas do "R" e a etiqueta */}
+      <div style={{ position: "absolute", left: 0, top: 344, display: "flex", flexDirection: "column", gap: 12 }}>
+        {rastro(176)}
+        {rastro(120)}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 196,
+          top: 340,
+          display: "flex",
+          padding: "12px 22px 6px",
+          border: `5px solid ${TINTA}`,
+          borderRadius: 20,
+          background: "#fff",
+          fontFamily: "Anton",
+          fontSize: 104,
+          lineHeight: 0.9,
+          textTransform: "uppercase",
+          transform: "rotate(-3deg)",
+        }}
+      >
+        Seminovos.
+      </div>
+
+      <Adesivo svg={carro} fundo={CORAL} largura={290} altura={206} giro={6} style={{ left: 880, top: 250 }} />
+      <Adesivo svg={moto} fundo={MENTA} largura={260} altura={196} giro={-7} style={{ left: 760, top: 132 }} />
+      <div style={{ position: "absolute", left: 960, top: 24, display: "flex" }}>
+        <SeloLogo logo={logo} tamanho={180} />
       </div>
 
       <Faixa frases={["Preço no site", onde]} />
@@ -357,7 +410,7 @@ export async function imagemVeiculo(
 
       {/* selo do preço sobre as barras infladas, que vazam pela borda */}
       {/* eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página */}
-      <img src={barrasInfladas()} width={540} height={233} alt="" style={{ position: "absolute", left: 760, top: 420 }} />
+      <img src={barrasInfladas(true)} width={540} height={233} alt="" style={{ position: "absolute", left: 700, top: 420 }} />
       <div
         style={{
           position: "absolute",

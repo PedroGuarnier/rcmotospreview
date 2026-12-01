@@ -17,24 +17,35 @@ export function Barras() {
 
 /**
  * As mesmas barras, grandes e "infladas": cápsulas chapadas com contorno de tinta e uma costura
- * por dentro (como um inflável). Decorativas; o tamanho vem do CSS de quem usa.
+ * de pontos por dentro (como um inflável). Saem todas do mesmo ponto à esquerda (quem usa deixa
+ * esse lado sangrar pela borda da página) e terminam escalonadas, com a ponta redonda à mostra.
+ * Decorativas; o tamanho vem do CSS de quem usa.
  */
-export function BarrasInfladas({ className = "", cor = "branco" }: { className?: string; cor?: "branco" | "azul" | "amarelo" | "lavanda" }) {
+export function BarrasInfladas({ className = "", cor = "azul" }: { className?: string; cor?: "branco" | "azul" | "amarelo" | "lavanda" }) {
   const barras = [
-    [0, 0, 600],
-    [170, 92, 430],
-    [330, 184, 270],
+    [0, 600],
+    [92, 430],
+    [184, 270],
   ];
   return (
     <svg className={`infladas infladas--${cor} ${className}`} viewBox="-4 -4 608 264" aria-hidden focusable="false">
-      {barras.map(([x, y, w]) => (
+      {barras.map(([y, w]) => (
         <g key={y}>
-          <rect x={x} y={y} width={w} height={72} rx={36} className="infladas__corpo" />
-          <rect x={x + 14} y={y + 14} width={w - 28} height={44} rx={22} className="infladas__costura" />
+          <rect x={0} y={y} width={w} height={72} rx={36} className="infladas__corpo" />
+          <rect x={11} y={y + 11} width={w - 22} height={50} rx={25} className="infladas__costura" />
         </g>
       ))}
     </svg>
   );
+}
+
+/**
+ * Uma linha de título escrita em cima de uma barra inflada que vem da borda esquerda da página e
+ * termina, redonda, logo depois da última letra. A letra fica inteira dentro da barra: o contorno
+ * passa acima e abaixo do texto, nunca por cima dele. Quem recorta a sobra é a faixa da seção.
+ */
+export function LinhaInflada({ children, cor = "amarelo" }: { children: React.ReactNode; cor?: "amarelo" | "azul" | "branco" | "lavanda" }) {
+  return <span className={`linha-inflada linha-inflada--${cor}`}>{children}</span>;
 }
 
 export function IconeZap() {
