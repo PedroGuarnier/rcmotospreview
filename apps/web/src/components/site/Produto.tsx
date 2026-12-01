@@ -160,7 +160,7 @@ export function Produto({
             </dl>
 
             <div className="produto__acoes" data-sem-zap>
-              <a className="acao acao--tinta" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+              <a className="acao" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
                 {queroEsse(veiculo.tipo)}
               </a>
               <Link className="acao acao--linha acao--sem-seta" href={`/?veiculo=${veiculo.id}#pagamento`}>

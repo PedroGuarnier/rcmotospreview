@@ -107,7 +107,7 @@ export function Vitrine({
         <div className="vitrine__sem-resultado">
           <div className="vitrine__vazia" data-revelar>
             <p>A vitrine está sendo atualizada neste momento. Chame a loja e a gente diz o que tem no pátio hoje.</p>
-            <a className="acao acao--tinta" href={linkLoja} target="_blank" rel="noopener">
+            <a className="acao" href={linkLoja} target="_blank" rel="noopener">
               Perguntar no WhatsApp
             </a>
           </div>
@@ -184,7 +184,7 @@ export function Vitrine({
                   WhatsApp e a loja avisa quando chegar.
                 </p>
                 <div className="vitrine__vazia-acoes">
-                  <button type="button" className="acao acao--tinta acao--sem-seta" onClick={limpar}>
+                  <button type="button" className="acao acao--sem-seta" onClick={limpar}>
                     Limpar filtros
                   </button>
                   <a className="acao acao--linha" href={linkLoja} target="_blank" rel="noopener">
