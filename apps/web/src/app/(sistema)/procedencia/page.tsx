@@ -67,7 +67,7 @@ function Conteudo() {
       <Titulo sobre="Roubo e furto · leilão · Renajud · cadastro">Procedência pela placa</Titulo>
 
       {indisponivel && (
-        <div className="mb-4">
+        <div className="mb-5">
           <Aviso tom="info">
             A consulta ainda não está conectada ao provedor nacional. Assim que a conta da loja no provedor
             for criada e configurada, este botão passa a consultar de verdade.
@@ -75,7 +75,7 @@ function Conteudo() {
         </div>
       )}
       {situacao?.ilustrativo && (
-        <div className="mb-4">
+        <div className="mb-5">
           <Aviso tom="info">
             Modo demonstração: os resultados são <b>ilustrativos</b>, não vêm de base oficial. Para ver os três
             sinais, use placas terminadas em 3 (atenção) e em 7 (alerta).
@@ -83,17 +83,21 @@ function Conteudo() {
         </div>
       )}
 
-      <div className="grid gap-8 rounded-3xl bg-tinta p-5 text-white sm:p-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:gap-12">
-        <div className="grid content-start justify-items-center gap-4">
-          <div className="inline-grid grid-flow-col rounded-lg p-[3px] shadow-[inset_0_0_0_2px_rgb(255_255_255/0.28)]" role="group" aria-label="Formato da placa">
+      <div className="superficie-destaque fundo-escuro pad-cartao grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)] lg:gap-12">
+        <div className="grid content-start justify-items-center gap-5">
+          <div
+            className="inline-grid grid-flow-col rounded-full border-[1.5px] border-white/30 p-1"
+            role="group"
+            aria-label="Formato da placa"
+          >
             {(["moto", "carro"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 aria-pressed={formato === f}
                 onClick={() => trocarFormato(f)}
-                className={`min-h-10 rounded-[5px] px-4 text-xs font-bold uppercase tracking-widest transition-colors ${
-                  formato === f ? "bg-amarelo text-tinta" : ""
+                className={`min-h-11 rounded-full px-5 text-xs font-semibold uppercase tracking-widest transition-colors lg:min-h-10 ${
+                  formato === f ? "bg-amarelo text-tinta" : "hover:bg-white/10"
                 }`}
               >
                 {f}
@@ -132,12 +136,17 @@ function Conteudo() {
         </div>
 
         <div className="min-h-64" aria-live="polite">
-          {erro && <Aviso>{erro}</Aviso>}
+          {/* o aviso vermelho não tem contraste sobre o navy: vai numa base branca */}
+          {erro && (
+            <div className="rounded-bloco bg-white">
+              <Aviso>{erro}</Aviso>
+            </div>
+          )}
           {!laudo && !erro && (
             <div className="grid gap-4 text-nevoa">
               <div className="flex items-center gap-4">
                 <Semaforo cor={null} />
-                <p className="display text-3xl text-white/30">
+                <p className="titulo-display text-[28px] text-white/40 sm:text-[32px]">
                   {consultando ? "Conferindo…" : "O laudo aparece aqui"}
                 </p>
               </div>
@@ -149,14 +158,14 @@ function Conteudo() {
           {laudo && (
             <div key={laudo.id}>
               <div className="mb-6 border-b-[3px] border-amarelo pb-5">
-                <p className="text-xs font-bold uppercase tracking-widest text-amarelo">
+                <p className="sobre text-amarelo">
                   {formatarPlaca(laudo.placa)} · {dataHora(laudo.criado_em)}
                   {laudo.consultado_por && ` · por ${laudo.consultado_por}`}
                 </p>
-                <p className="display mt-1 text-4xl">
+                <p className="titulo-display mt-2 text-[32px] sm:text-[40px]">
                   {laudo.veiculo_descricao ?? laudo.dados_veiculo.marca_modelo ?? "Veículo"}
                 </p>
-                <p className="mt-1 text-sm text-nevoa">
+                <p className="mt-2 text-sm text-nevoa">
                   {[
                     laudo.dados_veiculo.ano_fabricacao && laudo.dados_veiculo.ano_modelo
                       ? `${laudo.dados_veiculo.ano_fabricacao}/${laudo.dados_veiculo.ano_modelo}`
@@ -169,7 +178,10 @@ function Conteudo() {
                     .join(" · ")}
                 </p>
                 {laudo.veiculo_id ? (
-                  <Link href={`/estoque/${laudo.veiculo_id}`} className="mt-2 inline-block text-sm font-semibold text-amarelo underline underline-offset-4">
+                  <Link
+                    href={`/estoque/${laudo.veiculo_id}`}
+                    className="-ml-3 mt-2 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-amarelo underline underline-offset-4 hover:bg-white/10"
+                  >
                     Abrir o veículo no estoque
                   </Link>
                 ) : (
@@ -190,23 +202,23 @@ function Conteudo() {
         </div>
       </div>
 
-      <h2 className="mb-3 mt-8 text-lg font-bold">Últimas consultas</h2>
+      <h2 className="titulo-display mb-5 mt-10 text-[26px] sm:text-[28px] lg:mt-12">Últimas consultas</h2>
       {!ultimas && <Carregando />}
       {ultimas && ultimas.length === 0 && <Vazio>Nenhuma placa consultada ainda.</Vazio>}
       {ultimas && ultimas.length > 0 && (
-        <Cartao className="divide-y divide-borda">
+        <Cartao className="lista-pontilhada overflow-hidden py-2">
           {ultimas.map((l) => (
             <button
               key={l.id}
               type="button"
               onClick={() => abrir(l)}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-gelo/60 sm:px-5"
+              className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-gelo sm:px-7 lg:px-8"
             >
               <span className="flex min-w-0 items-center gap-3">
                 <Semaforo cor={l.semaforo} deitado tamanho="0.8rem" />
                 <span className="min-w-0">
-                  <span className="block font-bold tracking-wider">{formatarPlaca(l.placa)}</span>
-                  <span className="block truncate text-sm text-suave">
+                  <span className="block font-semibold tracking-wider">{formatarPlaca(l.placa)}</span>
+                  <span className="mt-0.5 block truncate text-sm text-suave">
                     {l.veiculo_descricao ?? l.dados_veiculo.marca_modelo ?? "Fora do estoque"}
                   </span>
                 </span>

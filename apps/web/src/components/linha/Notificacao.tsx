@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
 import { MARCA_PROVISORIO } from "@/components/linha/ConfigLinha";
 import { Exigir } from "@/components/Sessao";
-import { Aviso, Botao, Carregando } from "@/components/ui";
+import { Aviso, Botao, Carregando, classeBotao } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data } from "@/lib/formato";
 import type { Notificacao as DadosNotificacao } from "@/lib/tipos";
@@ -22,15 +22,15 @@ function Conteudo({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
 
   return (
     <>
-      <div className="mb-5 space-y-3 print:hidden">
+      <div className="mb-6 space-y-3 print:hidden">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href={`/estoque/${n.veiculo_id}#linha`} className="text-sm font-semibold text-azul hover:underline">
+          <Link href={`/estoque/${n.veiculo_id}#linha`} className={`${classeBotao("fantasma", true)} -ml-4`}>
             ‹ Voltar ao veículo
           </Link>
           <Botao onClick={() => window.print()}>Imprimir / Salvar em PDF</Botao>
         </div>
         {n.provisorio && (
-          <p className="rounded-xl bg-amarelo/30 px-4 py-3 text-sm font-semibold">
+          <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
             {MARCA_PROVISORIO}. Este texto é um rascunho do sistema e precisa da revisão do advogado da loja antes de ser
             usado. O dono troca o modelo em Configurações.
           </p>
@@ -43,14 +43,17 @@ function Conteudo({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
           )
         )}
         {faltando.length > 0 && (
-          <p className="rounded-xl bg-vermelho/10 px-4 py-3 text-sm text-vermelho">
-            <b>Faltam dados:</b> {faltando.join("; ")}. Os da loja vêm da configuração do site (LOJA_*); os do comprador e
+          <p className="rounded-bloco bg-vermelho/10 px-5 py-3.5 text-sm text-vermelho">
+            <b className="font-semibold">Faltam dados:</b> {faltando.join("; ")}. Os da loja vêm da configuração do site (LOJA_*); os do comprador e
             do veículo, dos cadastros. Ficam marcados para preencher à mão.
           </p>
         )}
       </div>
 
-      <DocumentoImpresso modelo={n.modelo} valores={valores} variaveis={n.variaveis} />
+      {/* as linhas de assinatura (____) quebram no celular em vez de empurrar a página para o lado */}
+      <div className="[overflow-wrap:anywhere] print:[overflow-wrap:normal]">
+        <DocumentoImpresso modelo={n.modelo} valores={valores} variaveis={n.variaveis} />
+      </div>
     </>
   );
 }

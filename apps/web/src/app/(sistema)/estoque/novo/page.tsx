@@ -10,13 +10,13 @@ export default function NovoVeiculo() {
   return (
     <Exigir permissao="estoque.editar">
       <Titulo sobre="Estoque">Novo veículo</Titulo>
-      <Cartao className="p-5 sm:p-7">
+      <Cartao className="pad-cartao">
         <FormVeiculo
           aoSalvar={(v) => router.replace(`/estoque/${v.id}`)}
           aoCancelar={() => router.push("/estoque")}
         />
       </Cartao>
-      <p className="mt-3 text-sm text-suave">
+      <p className="mt-4 pl-1 text-sm text-suave">
         Depois de cadastrar você adiciona as fotos e os custos na página do veículo.
       </p>
     </Exigir>
