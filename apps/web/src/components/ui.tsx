@@ -21,6 +21,7 @@
  *   className={classeBotao("secundario")}.
  * - Formulário: <Campo>, <CampoValor> (R$), <Selecao>, <AreaTexto>, todos com <Rotulo>.
  *   Controle próprio com a mesma aparência: CLASSE_CAMPO (pílula) ou CLASSE_AREA (textarea, 20px).
+ * - Filtro que liga/desliga: <Chip ativo={…} onClick={…}> (pílula, aria-pressed, 44px no celular).
  * - Situação/categoria: <Etiqueta cor="…"> (pílula). Mensagem: <Aviso tom="erro"|"info">.
  *   Lista vazia: <Vazio>. Carregando: <Carregando>. Janela: <Modal> (40px; folha de baixo no celular).
  * - Largura da página: max-w-pagina (1280px). Raios: rounded-cartao, rounded-bloco, rounded-full.
@@ -148,6 +149,27 @@ export function Etiqueta({
     </span>
   );
   return sobreFoto ? <span className="inline-flex rounded-full bg-white">{etiqueta}</span> : etiqueta;
+}
+
+/** Filtro em pílula que liga/desliga (aria-pressed); 44px de alvo no celular. */
+export function Chip({
+  ativo,
+  className = "",
+  children,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { ativo: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      {...props}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+        ativo ? "border-tinta bg-tinta text-white" : "border-borda bg-white text-tinta hover:border-tinta"
+      } ${className}`}
+    >
+      {children}
+    </button>
+  );
 }
 
 export function Aviso({ children, tom = "erro" }: { children: React.ReactNode; tom?: "erro" | "info" }) {

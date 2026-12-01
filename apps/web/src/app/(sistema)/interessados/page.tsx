@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { Atraso, BotaoWhats, LinhaAviso } from "@/components/interessados/Retornos";
 import { FormInteressado } from "@/components/interessados/FormInteressado";
 import { Exigir, useEu, usePode } from "@/components/Sessao";
-import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Modal, Selecao, Titulo, Vazio } from "@/components/ui";
+import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Modal, Selecao, Titulo, Vazio, Chip } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data, telefone } from "@/lib/formato";
 import { COR_SITUACAO_INTERESSADO, ORIGEM, SITUACAO_INTERESSADO, retornoRelativo } from "@/lib/relacionamento";
@@ -25,21 +25,6 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
   { valor: "desistiu", rotulo: "Desistiram" },
   { valor: "todos", rotulo: "Todos" },
 ];
-
-function Chip({ ativo, children, onClick }: { ativo: boolean; children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-        ativo ? "border-azul bg-azul text-white" : "border-borda bg-white text-tinta hover:border-tinta"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 function CartaoInteressado({ i }: { i: InteressadoResumo }) {
   const retorno = retornoRelativo(i.proximo_contato);

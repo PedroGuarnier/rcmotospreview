@@ -6,35 +6,12 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { PONTO, PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
-import { Aviso, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, classeBotao } from "@/components/ui";
+import { Aviso, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, classeBotao, Chip } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, SITUACOES_ESTOQUE, moeda, placa } from "@/lib/formato";
 import type { CartaoQuadro, Quadro, Situacao, TipoVeiculo } from "@/lib/tipos";
 
 const ETAPAS_VENDIDO: Situacao[] = ["pos_venda", "concluido"];
-
-function Chip({
-  ativo,
-  onClick,
-  children,
-}: {
-  ativo: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-        ativo ? "border-tinta bg-tinta text-white" : "border-borda bg-white text-tinta hover:border-tinta"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 /** Menu "Mover para…" do cartão: o mesmo no celular e no computador (no computador também
  * dá para arrastar). As regras são as da edição do veículo; o que não pode aparece com o motivo. */

@@ -59,6 +59,13 @@ body {
   font-weight: 500;
 }
 
+/* Com "imprimir planos de fundo" ligado, o gelo saía no PDF (faixa cinza abaixo do documento). */
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
 /* Título em display condensado: só a partir de ~26px; abaixo disso, DM Sans 600. */
 .display {
   font-family: var(--font-display);

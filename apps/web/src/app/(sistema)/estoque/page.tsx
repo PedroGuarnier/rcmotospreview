@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { Exigir, usePode } from "@/components/Sessao";
 import { MinhaMeta } from "@/components/gestao/Metas";
 import { Retornos } from "@/components/interessados/Retornos";
-import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, Vazio, classeBotao } from "@/components/ui";
+import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, Vazio, classeBotao, Chip } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, moeda, numero, placa } from "@/lib/formato";
 import type { Situacao, TipoVeiculo, Veiculo } from "@/lib/tipos";
@@ -22,21 +22,6 @@ const FILTROS: { valor: Filtro; rotulo: string }[] = [
   { valor: "compra", rotulo: "Compra" },
   { valor: "vendidos", rotulo: "Vendidos" },
 ];
-
-function Chip({ ativo, children, onClick }: { ativo: boolean; children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={ativo}
-      onClick={onClick}
-      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-medium transition-colors lg:min-h-9 ${
-        ativo ? "border-tinta bg-tinta text-white" : "border-borda bg-white text-tinta hover:border-tinta"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
   return (
