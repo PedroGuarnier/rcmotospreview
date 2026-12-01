@@ -4,10 +4,11 @@
     python -m app.tarefas --uma-vez             # um ciclo e sai
     python -m app.tarefas --simular-ate 2026-12-31 [--desde 2026-11-30] [--gravar]
 
-Cada ciclo: tenta de novo os carnês que ficaram por criar no Asaas, concilia (no intervalo
-de CONCILIACAO_INTERVALO_MINUTOS) e roda a régua do dia (só no horário comercial
-configurado). Duas cópias rodando ao mesmo tempo não disparam nada em dobro: o ciclo pega
-uma trava no Postgres e, além disso, cada disparo tem chave única no banco.
+Cada ciclo: tenta de novo os carnês e os acordos aceitos que ficaram por fazer no Asaas,
+concilia (no intervalo de CONCILIACAO_INTERVALO_MINUTOS), confere os acordos (quebra e
+quitação) e roda a régua do dia (só no horário comercial configurado). Duas cópias rodando
+ao mesmo tempo não disparam nada em dobro: o ciclo pega uma trava no Postgres e, além
+disso, cada disparo tem chave única no banco.
 
 --simular-ate roda a régua dia a dia com datas simuladas e mostra o que seria enviado, sem
 gravar nada (com --gravar, grava como se os dias tivessem passado). Recusado em produção.
@@ -18,7 +19,7 @@ import sys
 import time
 from datetime import date
 
-from app import audit, cobranca, linha, regua
+from app import acordos, audit, cobranca, linha, regua
 from app.config import obter_config
 from app.db import SessionLocal
 from app.tempo import agora, hoje
@@ -47,8 +48,11 @@ def ciclo(conciliar_agora: bool) -> dict:
             return {"pulado": "outra execução em andamento"}
         with SessionLocal() as db:
             feito: dict = {"carnes": cobranca.criar_carnes_pendentes(db)}
+            feito["acordos_efetivados"] = acordos.efetivar_pendentes(db)
             if conciliar_agora:
                 feito["conciliacao"] = cobranca.conciliar(db)
+            # Antes da régua: acordo quebrado devolve as parcelas do acordo à régua.
+            feito["acordos"] = acordos.verificar_acordos(db, hoje())
             feito["regua"] = regua.rodar_regua(db, hoje(), momento=agora())
             # Linha do veículo: alertas de débito, lembretes e prazo da transferência.
             feito["linha"] = linha.rodar_avisos(db, hoje(), momento=agora())
@@ -86,6 +90,13 @@ def laco() -> None:
                         _log(f"  erro: {erro}")
                 if feito["carnes"]:
                     _log(f"Carnês tentados de novo no Asaas: {feito['carnes']}.")
+                if feito["acordos_efetivados"]:
+                    _log(f"Acordos tentados de novo no Asaas: {feito['acordos_efetivados']}.")
+                if any(feito["acordos"].values()):
+                    _log(
+                        f"Acordos: {feito['acordos']['quebrados']} quebrados, "
+                        f"{feito['acordos']['quitados']} quitados."
+                    )
                 if feito["regua"]:
                     _log(f"Régua: {len(feito['regua'])} disparos.")
                 if feito.get("linha"):

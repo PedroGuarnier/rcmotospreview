@@ -34,6 +34,7 @@ class AsaasFalso:
         self.cobrancas: dict[str, dict] = {}
         self.chamadas: list[tuple[str, str]] = []
         self.falhar_criacao = False  # POST /installments e /payments respondem 500
+        self.falhar_remocao = False  # DELETE /payments/{id} responde 500
         self.timeout_depois_de_criar = False  # cria e "perde" a resposta (timeout)
         self.cabecalhos: list[httpx.Headers] = []
 
@@ -52,9 +53,31 @@ class AsaasFalso:
     def da_parcela(self, numero: int) -> dict:
         return next(c for c in self.cobrancas.values() if c["installmentNumber"] == numero)
 
+    def vencer(self, cobranca_id: str, juros_e_multa: float | None = None) -> dict:
+        """Cobrança vencida; com `juros_e_multa`, o Asaas informa o valor (interestValue)."""
+        c = self.cobrancas[cobranca_id]
+        c.update(status="OVERDUE", interestValue=juros_e_multa)
+        return c
+
+    def da_referencia(self, referencia: str) -> list[dict]:
+        return [
+            c
+            for c in self.cobrancas.values()
+            if c["externalReference"] == referencia and not c["deleted"]
+        ]
+
     # ----- servidor
 
-    def _cobranca(self, n: int, cliente: str, valor: float, vencimento: date, ref: str, inst):
+    def _cobranca(
+        self,
+        n: int,
+        cliente: str,
+        valor: float,
+        vencimento: date,
+        ref: str,
+        inst,
+        encargos: dict | None = None,
+    ):
         cid = f"pay_{len(self.cobrancas) + 1:06d}"
         cobranca = {
             "object": "payment",
@@ -75,7 +98,14 @@ class AsaasFalso:
             "bankSlipUrl": f"https://sandbox.asaas.com/b/pdf/{cid}",
             "externalReference": ref,
             "deleted": False,
+            "interestValue": None,
+            "fine": {"value": 0, "type": "PERCENTAGE"},
+            "interest": {"value": 0, "type": "PERCENTAGE"},
+            "discount": {"value": 0, "limitDate": None, "dueDateLimitDays": 0, "type": "FIXED"},
         }
+        for campo in ("fine", "interest", "discount"):
+            if encargos and campo in encargos:
+                cobranca[campo] = {**cobranca[campo], **encargos[campo]}
         self.cobrancas[cid] = cobranca
         return cobranca
 
@@ -120,6 +150,7 @@ class AsaasFalso:
                     somar_meses(vencimento, n - 1),
                     corpo["paymentExternalReference"],
                     iid,
+                    corpo,
                 )
             if self.timeout_depois_de_criar:
                 raise httpx.ReadTimeout("timeout", request=request)
@@ -134,6 +165,7 @@ class AsaasFalso:
                 date.fromisoformat(corpo["dueDate"]),
                 corpo["externalReference"],
                 None,
+                corpo,
             )
             return httpx.Response(200, json=c)
         if request.method == "GET" and caminho == "/payments":
@@ -161,8 +193,19 @@ class AsaasFalso:
                     c["deleted"] = True
             return httpx.Response(200, json={"deleted": True})
         if request.method == "DELETE" and caminho.startswith("/payments/"):
-            self.cobrancas[caminho.split("/")[2]]["deleted"] = True
+            if self.falhar_remocao:
+                return httpx.Response(500, json={"errors": []})
+            c = self.cobrancas[caminho.split("/")[2]]
+            if c["deleted"]:
+                return httpx.Response(
+                    400, json={"errors": [{"code": "invalid", "description": "Já removida."}]}
+                )
+            c["deleted"] = True
             return httpx.Response(200, json={"deleted": True})
+        if request.method == "POST" and caminho.endswith("/restore"):
+            c = self.cobrancas[caminho.split("/")[2]]
+            c["deleted"] = False
+            return httpx.Response(200, json=c)
         if request.method == "GET" and caminho.endswith("/pixQrCode"):
             cid = caminho.split("/")[2]
             return httpx.Response(

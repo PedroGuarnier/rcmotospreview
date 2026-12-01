@@ -11,7 +11,10 @@ Regras:
 - Só roda em dia útil (dias da semana e feriados configurados), dentro do horário.
 - Pausa: parcela paga, promessa de pagamento ativa, régua pausada na venda (alguém da equipe
   assumiu), parcela contestada ou cliente que pediu para não receber cobrança (opt-out).
-  O alerta interno só respeita pagamento e promessa: é para a equipe, não para o cliente.
+  O alerta interno só respeita pagamento, promessa e renegociação: é para a equipe.
+- Renegociação: parcela que está entrando num acordo pausa até ele ser efetivado ou desfeito;
+  parcela de acordo ativo só recebe os lembretes até o vencimento (vencida, quem decide é a
+  quebra do acordo, em `acordos.verificar_acordos`); acordo quebrado: a régua volta.
 - "Hoje" é parâmetro: `simular()` roda dia a dia sem gravar nada (datas simuladas).
 """
 
@@ -27,11 +30,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app import acordos
 from app import cobranca as cob
 from app.asaas import ErroAsaas
 from app.canais import Canal, Mensagem, obter_canal
 from app.db import engine
 from app.models import (
+    ACORDO_EM_NEGOCIACAO,
     PARCELA_EM_ABERTO,
     AcaoEtapa,
     Cobranca,
@@ -39,6 +44,7 @@ from app.models import (
     DisparoRegua,
     EtapaRegua,
     Parcela,
+    StatusAcordo,
     StatusCobranca,
     StatusVenda,
     Venda,
@@ -48,6 +54,7 @@ VARIAVEIS: dict[str, str] = {
     "nome": "nome completo do cliente",
     "primeiro_nome": "primeiro nome do cliente",
     "valor": "valor da parcela (R$ 1.500,00)",
+    "valor_atualizado": "valor com multa e juros, como o Asaas calcula (ou o valor da parcela)",
     "vencimento": "data de vencimento (DD/MM/AAAA)",
     "situacao_vencimento": "“vence em 3 dias”, “vence hoje”, “venceu há 2 dias”",
     "dias_atraso": "dias em atraso (0 antes do vencimento)",
@@ -80,14 +87,15 @@ ETAPAS_PADRAO: list[tuple[int, str, AcaoEtapa, str]] = [
         "Atraso: mensagem educada",
         AcaoEtapa.mensagem,
         "Olá, {primeiro_nome}, tudo bem? Não identificamos o pagamento da parcela "
-        "{numero}/{total_parcelas} de {valor}, que {situacao_vencimento}. Para facilitar, "
-        "segue o Pix:\n{pix}\n\nSe já pagou, por favor desconsidere.",
+        "{numero}/{total_parcelas} de {valor_atualizado}, que {situacao_vencimento}. Para "
+        "facilitar, segue o Pix:\n{pix}\n\nSe já pagou, por favor desconsidere.",
     ),
     (
         5,
         "Atraso: mensagem firme",
         AcaoEtapa.mensagem,
-        "{primeiro_nome}, a parcela {numero}/{total_parcelas} de {valor} está em aberto há "
+        "{primeiro_nome}, a parcela {numero}/{total_parcelas} de {valor_atualizado} está em "
+        "aberto há "
         "{dias_atraso} dias. Pedimos que regularize o quanto antes. Pix:\n{pix}\n\nSe "
         "precisar conversar sobre o pagamento, responda esta mensagem.",
     ),
@@ -168,19 +176,32 @@ def situacao_vencimento(dias: int) -> str:
     return f"venceu há {dias} dias"
 
 
+def valor_atualizado(parcela: Parcela, dia: date) -> str:
+    """Valor com juros e multa só como o Asaas informou; sem o número do Asaas, diz que os
+    encargos são calculados no pagamento (o sistema não calcula juros para cobrar)."""
+    if parcela.valor_atualizado:
+        return f"{cob._moeda(parcela.valor_atualizado)} (com multa e juros)"
+    encargos = cob.descrever_encargos(parcela.cobranca)
+    if (dia - parcela.vencimento).days > 0 and encargos:
+        return f"{cob._moeda(parcela.valor)} + {encargos} (calculados no pagamento)"
+    return cob._moeda(parcela.valor)
+
+
 def contexto(parcela: Parcela, dia: date, pix: str) -> dict[str, str]:
     venda = parcela.venda
     dias = (dia - parcela.vencimento).days
     nome = venda.cliente.nome.strip()
+    numero, total = cob.numero_e_total(parcela)
     return {
         "nome": nome,
         "primeiro_nome": nome.split()[0] if nome else nome,
         "valor": cob._moeda(parcela.valor),
+        "valor_atualizado": valor_atualizado(parcela, dia),
         "vencimento": parcela.vencimento.strftime("%d/%m/%Y"),
         "situacao_vencimento": situacao_vencimento(dias),
         "dias_atraso": str(max(dias, 0)),
-        "numero": str(parcela.numero),
-        "total_parcelas": str(len(parcela.cobranca.parcelas)),
+        "numero": numero,
+        "total_parcelas": total,
         "veiculo": f"{venda.veiculo.marca} {venda.veiculo.modelo}",
         "pix": pix,
         "link": parcela.link_fatura or "(link da fatura indisponível)",
@@ -208,9 +229,19 @@ def motivo_pausa(parcela: Parcela, dia: date, acao: AcaoEtapa) -> str | None:
         return "parcela paga"
     if parcela.promessa_ate is not None and parcela.promessa_ate >= dia:
         return f"promessa de pagamento até {parcela.promessa_ate.strftime('%d/%m/%Y')}"
+    cobranca = parcela.cobranca
+    for acordo in cobranca.acordos:
+        if acordo.status in ACORDO_EM_NEGOCIACAO and parcela.id in (acordo.parcela_ids or []):
+            return f"em negociação (acordo nº {acordo.id})"
+    acordo = parcela.acordo if parcela.acordo_id else None
+    if (
+        acordo is not None
+        and acordo.status == StatusAcordo.ativo
+        and (dia - parcela.vencimento).days > 0
+    ):
+        return f"acordo nº {acordo.id} em dia: a régua só volta se o acordo quebrar"
     if acao == AcaoEtapa.alerta_interno:
         return None
-    cobranca = parcela.cobranca
     if cobranca.regua_pausada:
         return "régua pausada" + (
             f" ({cobranca.regua_pausada_motivo})" if cobranca.regua_pausada_motivo else ""
@@ -255,6 +286,8 @@ def _candidatas(db: Session, dia: date, menor_dia: int) -> list[Parcela]:
             )
             .options(
                 selectinload(Parcela.cobranca).selectinload(Cobranca.parcelas),
+                selectinload(Parcela.cobranca).selectinload(Cobranca.acordos),
+                selectinload(Parcela.acordo),
                 selectinload(Parcela.venda).selectinload(Venda.cliente),
                 selectinload(Parcela.venda).selectinload(Venda.veiculo),
             )
@@ -309,7 +342,7 @@ def rodar_regua(
             dia=dia,
             venda_id=venda.id,
             parcela_id=parcela.id,
-            parcela=f"{parcela.numero}/{len(parcela.cobranca.parcelas)}",
+            parcela="/".join(cob.numero_e_total(parcela)),
             cliente=cliente.nome,
             telefone=cliente.telefone,
             etapa=etapa.nome,
@@ -370,7 +403,7 @@ def rodar_regua(
         cob.registrar(
             db,
             f"regua_{etapa.acao.value}",
-            f"{etapa.nome} (D{etapa.dias:+d}), parcela {base['parcela']}: {frase}.",
+            f"{etapa.nome} (D{etapa.dias:+d}), {cob.rotulo_parcela(parcela).lower()}: {frase}.",
             origem="regua",
             venda_id=venda.id,
             parcela_id=parcela.id,
@@ -403,6 +436,7 @@ def simular(db: Session, desde: date, ate: date, *, gravar: bool = False) -> lis
     try:
         dia = desde
         while dia <= ate:
+            acordos.verificar_acordos(db, dia, gravar=gravar)  # quebra do acordo no dia
             for item in rodar_regua(db, dia, gravar=gravar, incluir_pausadas=True):
                 if item.status == "pausada":  # a mesma pausa aparece uma vez só
                     chave = (item.parcela_id, item.etapa, item.detalhe)

@@ -9,6 +9,7 @@ from app.config import obter_config
 from app.db import SessionLocal
 from app.linha import instalar as instalar_linha
 from app.rotas import (
+    acordos,
     aportes,
     assistente,
     auth,
@@ -56,6 +57,7 @@ for modulo in (
     configuracoes,
     assistente,
     cobranca,
+    acordos,
     webhooks,
     publico,
 ):

@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app import audit, cobranca, linha, procedencia, regua, schemas, servicos
+from app import acordos, audit, cobranca, linha, procedencia, regua, schemas, servicos
 from app.cobranca import somar_meses
 from app.config import obter_config
 from app.db import SessionLocal
@@ -119,6 +119,41 @@ def carnes_ilustrativos(db, dia) -> None:
     regua.simular(db, dia - timedelta(days=20), dia, gravar=True)
 
 
+def acordos_ilustrativos(db, dia, financeiro: Usuario) -> None:
+    """Renegociação de exemplo (sem Asaas: os carnês são ilustrativos): um acordo ativo e uma
+    proposta fora da alçada esperando o dono."""
+
+    def primeira_vencida_ha(dias: int) -> Parcela | None:
+        return db.scalar(
+            select(Parcela).where(Parcela.numero == 1, Parcela.vencimento == dia - timedelta(dias))
+        )
+
+    # Acordo ativo: a venda com a 1ª parcela vencida há 16 dias (entrada + 2×)
+    vencida = primeira_vencida_ha(16)
+    if vencida is not None:
+        acordos.registrar_acordo(
+            db,
+            schemas.AceiteAcordo(
+                canal="telefone", obs="Aceite ilustrativo (seed --demo), por telefone."
+            ),
+            financeiro,
+            venda_id=vencida.venda_id,
+            proposta=schemas.PropostaAcordo(entrada=Decimal("300"), parcelas=2),
+            dia=dia,
+        )
+    # Card para o dono: mais parcelas e entrada menor do que a política permite
+    vencida = primeira_vencida_ha(8)
+    if vencida is not None:
+        acordos.propor_ao_responsavel(
+            db,
+            vencida.venda_id,
+            schemas.PropostaAcordo(entrada=Decimal("200"), parcelas=8),
+            financeiro,
+            obs="Cliente pediu mais prazo (ilustrativo).",
+            dia=dia,
+        )
+
+
 def criar_demo(db, dono: Usuario) -> None:
     if obter_config().producao:
         sys.exit("--demo não roda em produção.")
@@ -141,7 +176,7 @@ def criar_demo(db, dono: Usuario) -> None:
         return u
 
     usuario("Gerente (exemplo)", "gerente@exemplo.com", Perfil.gerente)
-    usuario("Financeiro (exemplo)", "financeiro@exemplo.com", Perfil.financeiro)
+    financeiro = usuario("Financeiro (exemplo)", "financeiro@exemplo.com", Perfil.financeiro)
     v1 = usuario(
         "Carlos (exemplo)",
         "vendedor1@exemplo.com",
@@ -433,6 +468,7 @@ def criar_demo(db, dono: Usuario) -> None:
         )
     carnes_ilustrativos(db, dia)
     linha_ilustrativa(db, dono, dia, veiculos)
+    acordos_ilustrativos(db, dia, financeiro)
     # Laudos de procedência ilustrativos para o que está à venda (provedor de demonstração)
     if procedencia.provedor_ativo() == "demonstracao":
         for v in veiculos:

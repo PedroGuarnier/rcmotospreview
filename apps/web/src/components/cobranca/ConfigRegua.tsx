@@ -20,6 +20,7 @@ const EXEMPLO: Record<string, string> = {
   nome: "Maria da Silva",
   primeiro_nome: "Maria",
   valor: "R$ 1.500,00",
+  valor_atualizado: "R$ 1.535,00 (com multa e juros)",
   vencimento: "10/12/2026",
   situacao_vencimento: "vence em 3 dias",
   dias_atraso: "0",

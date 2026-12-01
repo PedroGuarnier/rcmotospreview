@@ -11,6 +11,7 @@ const ALERTA = {
   alerta_interno: { rotulo: "Alerta", cor: "vermelho" },
   ligacao: { rotulo: "Ligar", cor: "laranja" },
   carne: { rotulo: "Carnê", cor: "amarelo" },
+  acordo: { rotulo: "Acordo", cor: "vermelho" },
 } as const;
 
 /** Avisos do dia da cobrança: o que vence hoje, o atraso e os alertas da régua. */

@@ -15,6 +15,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from app.models import (
+    Acordo,
     Aporte,
     AuditLog,
     Cliente,
@@ -59,6 +60,7 @@ ENTIDADES: dict[type, str] = {
     PosVenda: "pos_venda",
     EtapaTransferencia: "etapa_transferencia",
     ConfiguracaoLinha: "configuracao_linha",
+    Acordo: "acordo",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -73,6 +75,8 @@ IGNORAR = {
     "pix_copia_cola",  # cache do Pix da parcela (o Asaas gera de novo quando precisa)
     "pix_atualizado_em",
     "tentou_em",
+    "calculo",  # cálculo do acordo (pagamentos e política): fica no próprio acordo
+    "valor_encargos",  # juros e multa do Asaas: mudam todo dia na parcela vencida
 }
 SECRETOS = {"senha_hash"}
 
@@ -112,6 +116,8 @@ def _rotulo(obj: Any) -> str:
         return f"lembrete da transferência: {obj.nome}"
     if isinstance(obj, ConfiguracaoLinha):
         return "da linha do veículo"
+    if isinstance(obj, Acordo):
+        return f"acordo nº {obj.id} da venda nº {obj.venda_id}"
     return f"nº {obj.id}"
 
 

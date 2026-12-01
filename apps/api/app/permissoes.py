@@ -38,6 +38,10 @@ class P(enum.StrEnum):
     cobranca_gerir = "cobranca.gerir"
     # Pós-venda: transferência pelo comprador (e a notificação extrajudicial) e gravame
     linha_pos_venda = "linha.pos_venda"
+    # Renegociação: simular, registrar acordo dentro da alçada, enviar ao dono, aceite
+    cobranca_negociar = "cobranca.negociar"
+    # Aprovar, contrapropor ou recusar acordo fora da alçada (só o dono)
+    cobranca_aprovar_acordo = "cobranca.aprovar_acordo"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -58,6 +62,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.cobranca_ver,
             P.cobranca_gerir,
             P.linha_pos_venda,
+            P.cobranca_negociar,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -70,6 +75,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.cobranca_ver,
             P.cobranca_gerir,
             P.linha_pos_venda,
+            P.cobranca_negociar,
         }
     ),
     Perfil.vendedor: frozenset({P.estoque_ver, P.vendas_registrar, P.clientes_ver}),

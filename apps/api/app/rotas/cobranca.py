@@ -8,15 +8,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app import acordos, regua, schemas
 from app import cobranca as cob
-from app import regua, schemas
 from app.asaas import ErroAsaas, configurado
 from app.canais import Mensagem, obter_canal
 from app.config import obter_config
 from app.db import obter_db
 from app.models import (
+    ACORDO_EM_NEGOCIACAO,
     PARCELA_EM_ABERTO,
     AcaoEtapa,
+    Acordo,
     Cliente,
     Cobranca,
     DisparoRegua,
@@ -24,6 +26,7 @@ from app.models import (
     EventoCobranca,
     Parcela,
     SituacaoParcela,
+    StatusAcordo,
     StatusCobranca,
     StatusVenda,
     Usuario,
@@ -37,7 +40,8 @@ router = APIRouter(prefix="/cobranca", tags=["cobrança"])
 
 ZERO = Decimal("0.00")
 SEGUNDA_VIA = (
-    "Olá, {primeiro_nome}! Segue a 2ª via da parcela {numero}/{total_parcelas} de {valor}, "
+    "Olá, {primeiro_nome}! Segue a 2ª via da parcela {numero}/{total_parcelas} de "
+    "{valor_atualizado}, "
     "que {situacao_vencimento} ({vencimento}).\n\nPix copia e cola:\n{pix}\n\n"
     "Boleto e outras formas: {link}"
 )
@@ -73,6 +77,11 @@ def _parcela_out(parcela: Parcela, dia: date) -> schemas.ParcelaOut:
         contestada=parcela.contestada,
         contestacao_motivo=parcela.contestacao_motivo,
         ligacao_pendente=parcela.ligacao_pendente,
+        rotulo="/".join(cob.numero_e_total(parcela)),
+        valor_encargos=parcela.valor_encargos if parcela.em_aberto else None,
+        valor_atualizado=parcela.valor_atualizado,
+        acordo_id=parcela.acordo_id,
+        renegociada_acordo_id=parcela.renegociada_acordo_id,
     )
 
 
@@ -91,7 +100,8 @@ def _carregar(db: Session, venda_id: int) -> Cobranca:
         select(Cobranca)
         .where(Cobranca.venda_id == venda_id)
         .options(
-            selectinload(Cobranca.parcelas),
+            selectinload(Cobranca.parcelas).selectinload(Parcela.acordo),
+            selectinload(Cobranca.acordos),
             selectinload(Cobranca.venda).selectinload(Venda.cliente),
             selectinload(Cobranca.venda).selectinload(Venda.veiculo),
         )
@@ -105,8 +115,12 @@ def detalhe(db: Session, venda_id: int) -> schemas.CobrancaDetalhe:
     cobranca = _carregar(db, venda_id)
     venda = cobranca.venda
     dia = hoje()
-    parcelas = sorted(cobranca.parcelas, key=lambda p: p.numero)
+    parcelas = sorted(
+        cobranca.parcelas,
+        key=lambda p: (p.acordo_id is not None, p.acordo_id or 0, p.numero),
+    )
     numeros = {p.id: p.numero for p in parcelas}
+    rotulos = {p.id: "/".join(cob.numero_e_total(p)) for p in parcelas}
     disparos = db.execute(
         select(DisparoRegua, EtapaRegua)
         .join(DisparoRegua.etapa)
@@ -147,6 +161,7 @@ def detalhe(db: Session, venda_id: int) -> schemas.CobrancaDetalhe:
                 id=d.id,
                 dia=d.dia,
                 parcela_numero=numeros[d.parcela_id],
+                parcela_rotulo=rotulos[d.parcela_id],
                 etapa=e.nome,
                 etapa_dias=e.dias,
                 acao=d.acao,
@@ -159,6 +174,16 @@ def detalhe(db: Session, venda_id: int) -> schemas.CobrancaDetalhe:
             for d, e in disparos
         ],
         eventos=[schemas.EventoCobrancaOut.model_validate(e) for e in eventos],
+        encargos=schemas.EncargosCarne(
+            multa_percentual=cobranca.multa_percentual,
+            juros_mes_percentual=cobranca.juros_mes_percentual,
+            desconto_tipo=cobranca.desconto_tipo,
+            desconto_valor=cobranca.desconto_valor,
+            desconto_dias=cobranca.desconto_dias,
+            descricao=cob.descrever_encargos(cobranca),
+        ),
+        acordos=[acordos.acordo_out(a) for a in sorted(cobranca.acordos, key=lambda a: -a.id)],
+        pode_negociar=acordos.pode_negociar(cobranca, dia),
     )
 
 
@@ -184,9 +209,20 @@ def _abertas(db: Session):
         )
         .options(
             selectinload(Parcela.cobranca).selectinload(Cobranca.parcelas),
+            selectinload(Parcela.cobranca).selectinload(Cobranca.acordos),
+            selectinload(Parcela.acordo),
             selectinload(Parcela.venda).selectinload(Venda.cliente),
             selectinload(Parcela.venda).selectinload(Venda.veiculo),
         )
+    )
+
+
+def _acordo_da_venda(cobranca: Cobranca) -> Acordo | None:
+    """O acordo que importa para a lista: em negociação, ativo ou quebrado (o mais novo)."""
+    importantes = (*ACORDO_EM_NEGOCIACAO, StatusAcordo.ativo, StatusAcordo.quebrado)
+    return next(
+        (a for a in sorted(cobranca.acordos, key=lambda a: -a.id) if a.status in importantes),
+        None,
     )
 
 
@@ -226,6 +262,7 @@ def inadimplencia(
         venda = parcelas[0].venda
         cobranca = parcelas[0].cobranca
         promessas = [p.promessa_ate for p in parcelas if p.promessa_ate and p.promessa_ate >= dia]
+        acordo = _acordo_da_venda(cobranca)
         devedores.append(
             schemas.Devedor(
                 venda_id=venda_id,
@@ -242,6 +279,8 @@ def inadimplencia(
                 ligacao_pendente=any(p.ligacao_pendente for p in parcelas),
                 ultima_mensagem=ultimas.get(venda_id),
                 ilustrativa=cobranca.ilustrativa,
+                acordo_id=acordo.id if acordo else None,
+                acordo_status=acordo.status if acordo else None,
             )
         )
     devedores.sort(key=lambda d: (-d.dias_atraso, -d.valor_atrasado))
@@ -310,6 +349,35 @@ def resumo(
         )
         .options(selectinload(Cobranca.venda).selectinload(Venda.cliente))
     ).all()
+    acordos_atencao = db.scalars(
+        select(Acordo)
+        .where(
+            (Acordo.status == StatusAcordo.erro)
+            | (
+                (Acordo.status == StatusAcordo.quebrado)
+                & (Acordo.encerrado_em >= func.now() - timedelta(days=30))
+            )
+        )
+        .options(selectinload(Acordo.venda).selectinload(Venda.cliente))
+        .order_by(Acordo.id.desc())
+        .limit(20)
+    ).all()
+    for acordo in acordos_atencao:
+        alertas.append(
+            schemas.AlertaCobranca(
+                tipo="acordo",
+                venda_id=acordo.venda_id,
+                veiculo_id=acordo.venda.veiculo_id,
+                cliente=acordo.venda.cliente.nome,
+                texto=(
+                    f"Acordo nº {acordo.id} quebrado: {acordo.motivo_encerramento or ''} "
+                    "A régua voltou a cobrar."
+                    if acordo.status == StatusAcordo.quebrado
+                    else f"Acordo nº {acordo.id} aceito, mas não efetivado no Asaas: "
+                    + (acordo.ultimo_erro or "tente de novo.")
+                ),
+            )
+        )
     for cobranca in problemas:
         alertas.append(
             schemas.AlertaCobranca(

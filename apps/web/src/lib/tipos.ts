@@ -34,7 +34,9 @@ export type Permissao =
   | "configuracoes.editar"
   | "cobranca.ver"
   | "cobranca.gerir"
-  | "linha.pos_venda";
+  | "linha.pos_venda"
+  | "cobranca.negociar"
+  | "cobranca.aprovar_acordo";
 
 export interface Usuario {
   id: number;
@@ -558,12 +560,22 @@ export interface Parcela {
   contestada: boolean;
   contestacao_motivo: string | null;
   ligacao_pendente: boolean;
+  /** "2/10" ou "1/4 do acordo" */
+  rotulo: string;
+  /** juros e multa como o Asaas calculou (null se o Asaas não informou) */
+  valor_encargos: string | null;
+  valor_atualizado: string | null;
+  /** parcela criada por este acordo */
+  acordo_id: number | null;
+  /** parcela original que entrou neste acordo */
+  renegociada_acordo_id: number | null;
 }
 
 export interface Disparo {
   id: number;
   dia: string;
   parcela_numero: number;
+  parcela_rotulo: string;
   etapa: string;
   etapa_dias: number;
   acao: AcaoEtapa;
@@ -612,6 +624,10 @@ export interface CobrancaDetalhe {
   parcelas: Parcela[];
   disparos: Disparo[];
   eventos: EventoCobranca[];
+  encargos: EncargosCarne | null;
+  acordos: Acordo[];
+  /** há parcela em atraso que pode entrar num acordo e nenhum acordo em andamento */
+  pode_negociar: boolean;
 }
 
 export interface Devedor {
@@ -629,6 +645,9 @@ export interface Devedor {
   ligacao_pendente: boolean;
   ultima_mensagem: { dia: string; etapa: string; status: string } | null;
   ilustrativa: boolean;
+  /** acordo em negociação, ativo ou quebrado */
+  acordo_id: number | null;
+  acordo_status: StatusAcordo | null;
 }
 
 export interface Inadimplencia {
@@ -654,7 +673,7 @@ export interface ResumoCobranca {
   em_atraso_valor: string;
   em_atraso_clientes: number;
   alertas: {
-    tipo: "alerta_interno" | "ligacao" | "carne";
+    tipo: "alerta_interno" | "ligacao" | "carne" | "acordo";
     venda_id: number;
     veiculo_id: number;
     cliente: string;
@@ -923,4 +942,143 @@ export interface ConfigLinha {
   notificacao_provisoria: boolean;
   notificacao_modelo_padrao: string;
   variaveis_notificacao: Record<string, string>;
+}
+
+// ---------- Cobrança: juros, multa, desconto e renegociação (acordos)
+
+export type TipoDesconto = "percentual" | "fixo";
+
+export interface EncargosConfig {
+  multa_percentual: string | null;
+  juros_mes_percentual: string | null;
+  desconto_tipo: TipoDesconto | null;
+  desconto_valor: string | null;
+  desconto_dias: number | null;
+}
+
+/** Fotografia guardada no carnê (o que foi ao Asaas). */
+export interface EncargosCarne extends EncargosConfig {
+  /** "multa de 2% e juros de 1% ao mês" */
+  descricao: string | null;
+}
+
+export type DivisaoAcordo = "mensal" | "fim_do_carne";
+
+export interface PoliticaAcordo {
+  max_parcelas: number;
+  divisao: DivisaoAcordo;
+  /** % dos juros e multa */
+  desconto_max_encargos: string;
+  /** % do total do acordo */
+  entrada_minima: string;
+  intervalo_meses: number;
+  dias_quebra: number;
+}
+
+export interface PropostaAcordo {
+  parcela_ids?: number[] | null;
+  entrada: string;
+  /** sem contar a entrada; 0 = à vista */
+  parcelas: number;
+  /** só sobre juros e multa */
+  desconto: string;
+  vencimento_entrada?: string | null;
+  primeiro_vencimento?: string | null;
+}
+
+export interface ParcelaNoAcordo {
+  id: number;
+  rotulo: string;
+  vencimento: string;
+  valor: string;
+  dias_atraso: number;
+  encargos: string;
+  /** asaas | estimado | sem */
+  encargos_origem: string;
+}
+
+export interface PagamentoAcordo {
+  numero: number;
+  vencimento: string;
+  valor: string;
+  entrada: boolean;
+}
+
+export interface SimulacaoAcordo {
+  parcelas: ParcelaNoAcordo[];
+  principal: string;
+  encargos: string;
+  encargos_origem: string;
+  desconto: string;
+  total: string;
+  entrada: string;
+  vencimento_entrada: string | null;
+  numero_parcelas: number;
+  primeiro_vencimento: string | null;
+  pagamentos: PagamentoAcordo[];
+  dentro_alcada: boolean;
+  /** por que está fora da alçada */
+  motivos: string[];
+  limites: {
+    desconto_maximo: string;
+    entrada_minima: string;
+    max_parcelas: number;
+    primeiro_vencimento_padrao: string;
+  };
+  politica: PoliticaAcordo;
+}
+
+export type StatusAcordo =
+  | "aguardando_aprovacao"
+  | "aguardando_aceite"
+  | "efetivando"
+  | "erro"
+  | "ativo"
+  | "quitado"
+  | "quebrado"
+  | "recusado"
+  | "contraproposta"
+  | "cancelado";
+
+export type CanalAceite = "whatsapp" | "telefone" | "presencial" | "outro";
+
+export interface Acordo {
+  id: number;
+  venda_id: number;
+  veiculo_id: number;
+  veiculo: string;
+  cliente: string;
+  status: StatusAcordo;
+  ilustrativo: boolean;
+  principal: string;
+  encargos: string;
+  encargos_origem: string;
+  desconto: string;
+  total: string;
+  entrada: string;
+  vencimento_entrada: string | null;
+  numero_parcelas: number;
+  primeiro_vencimento: string | null;
+  pagamentos: PagamentoAcordo[];
+  parcelas_originais: ParcelaNoAcordo[];
+  dentro_alcada: boolean;
+  motivos_fora: string[];
+  observacao: string | null;
+  origem_id: number | null;
+  criado_por: string | null;
+  criado_em: string;
+  decidido_por: string | null;
+  decidido_em: string | null;
+  decisao_obs: string | null;
+  aceite_em: string | null;
+  aceite_canal: CanalAceite | null;
+  aceite_texto: string | null;
+  tentativas: number;
+  ultimo_erro: string | null;
+  efetivado_em: string | null;
+  encerrado_em: string | null;
+  motivo_encerramento: string | null;
+  /** pagamentos do acordo já pagos */
+  pagos: number;
+  em_aberto: string;
 }

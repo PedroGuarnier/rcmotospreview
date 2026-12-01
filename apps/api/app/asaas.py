@@ -152,8 +152,10 @@ class ClienteAsaas:
         primeiro_vencimento: date,
         descricao: str,
         referencia: str,
+        encargos: dict | None = None,
     ) -> dict:
-        """Duas ou mais parcelas. Forma UNDEFINED: o cliente escolhe boleto ou Pix."""
+        """Duas ou mais parcelas. Forma UNDEFINED: o cliente escolhe boleto ou Pix.
+        `encargos`: campos fine/interest/discount prontos (ver `montar_encargos`)."""
         return self._chamar(
             "POST",
             "/installments",
@@ -165,13 +167,21 @@ class ClienteAsaas:
                 "dueDate": primeiro_vencimento.isoformat(),
                 "description": descricao[:500],
                 "paymentExternalReference": referencia,
+                **(encargos or {}),
             },
         )
 
     def criar_cobranca(
-        self, *, cliente: str, valor: Decimal, vencimento: date, descricao: str, referencia: str
+        self,
+        *,
+        cliente: str,
+        valor: Decimal,
+        vencimento: date,
+        descricao: str,
+        referencia: str,
+        encargos: dict | None = None,
     ) -> dict:
-        """Cobrança avulsa (parcelado em 1x)."""
+        """Cobrança avulsa (parcelado em 1x, ou um pagamento de acordo)."""
         return self._chamar(
             "POST",
             "/payments",
@@ -182,6 +192,7 @@ class ClienteAsaas:
                 "dueDate": vencimento.isoformat(),
                 "description": descricao[:500],
                 "externalReference": referencia,
+                **(encargos or {}),
             },
         )
 
@@ -211,6 +222,10 @@ class ClienteAsaas:
     def remover_cobranca(self, cobranca: str) -> Any:
         return self._chamar("DELETE", f"/payments/{cobranca}")
 
+    def restaurar_cobranca(self, cobranca: str) -> dict:
+        """Desfaz a remoção de uma cobrança (acordo desfeito depois de erro)."""
+        return self._chamar("POST", f"/payments/{cobranca}/restore")
+
     # ----- apenas sandbox
 
     def _so_sandbox(self) -> None:
@@ -224,6 +239,30 @@ class ClienteAsaas:
     def sandbox_forcar_vencimento(self, cobranca: str) -> dict:
         self._so_sandbox()
         return self._chamar("POST", f"/sandbox/payment/{cobranca}/overdue")
+
+
+def montar_encargos(
+    *,
+    multa: Decimal | None,
+    juros_mes: Decimal | None,
+    desconto_tipo: str | None = None,
+    desconto_valor: Decimal | None = None,
+    desconto_dias: int | None = None,
+) -> dict:
+    """Campos `fine`, `interest` e `discount` da criação de cobrança/parcelamento, no
+    formato da documentação do Asaas. Só entra o que está preenchido (vazio = não envia)."""
+    campos: dict[str, Any] = {}
+    if multa:
+        campos["fine"] = {"value": _valor(multa), "type": "PERCENTAGE"}
+    if juros_mes:
+        campos["interest"] = {"value": _valor(juros_mes)}  # % ao mês
+    if desconto_tipo and desconto_valor:
+        campos["discount"] = {
+            "value": _valor(desconto_valor),
+            "dueDateLimitDays": desconto_dias or 0,  # 0 = até o vencimento
+            "type": "PERCENTAGE" if desconto_tipo == "percentual" else "FIXED",
+        }
+    return campos
 
 
 def _mensagem_de_erro(status: int, corpo: Any) -> str:

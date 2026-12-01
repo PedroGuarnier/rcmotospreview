@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
+import { ListaAcordos, PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
-import { STATUS_DISPARO_CURTO, data, moeda, telefone } from "@/lib/formato";
+import { COR_ACORDO, STATUS_ACORDO, STATUS_DISPARO_CURTO, data, moeda, telefone } from "@/lib/formato";
 import type { Conciliacao, Devedor, Inadimplencia } from "@/lib/tipos";
 
 type Faixa = "todas" | "ate7" | "8a30" | "mais30";
-type Filtro = "todos" | "promessa" | "pausada" | "contestada" | "ligacao" | "sem_mensagem";
+type Filtro = "todos" | "promessa" | "acordo" | "pausada" | "contestada" | "ligacao" | "sem_mensagem";
 
 const FAIXAS: { valor: Faixa; rotulo: string }[] = [
   { valor: "todas", rotulo: "Qualquer atraso" },
@@ -22,6 +23,7 @@ const FAIXAS: { valor: Faixa; rotulo: string }[] = [
 const FILTROS: { valor: Filtro; rotulo: string }[] = [
   { valor: "todos", rotulo: "Todos" },
   { valor: "promessa", rotulo: "Com promessa ativa" },
+  { valor: "acordo", rotulo: "Em acordo ou negociação" },
   { valor: "pausada", rotulo: "Régua pausada" },
   { valor: "contestada", rotulo: "Contestada" },
   { valor: "ligacao", rotulo: "Ligação pendente" },
@@ -37,6 +39,7 @@ function naFaixa(d: Devedor, faixa: Faixa) {
 
 function noFiltro(d: Devedor, filtro: Filtro) {
   if (filtro === "promessa") return d.promessa_ate !== null;
+  if (filtro === "acordo") return d.acordo_status !== null;
   if (filtro === "pausada") return d.regua_pausada || d.cliente.cobranca_optout;
   if (filtro === "contestada") return d.contestada;
   if (filtro === "ligacao") return d.ligacao_pendente;
@@ -55,6 +58,11 @@ function LinhaDevedor({ d }: { d: Devedor }) {
           <b className="truncate">{d.cliente.nome}</b>
           {d.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
           {d.promessa_ate && <Etiqueta cor="amarelo">Promessa até {data(d.promessa_ate)}</Etiqueta>}
+          {d.acordo_status && (
+            <Etiqueta cor={COR_ACORDO[d.acordo_status]}>
+              Acordo nº {d.acordo_id}: {STATUS_ACORDO[d.acordo_status].toLowerCase()}
+            </Etiqueta>
+          )}
           {d.regua_pausada && <Etiqueta cor="cinza">Régua pausada</Etiqueta>}
           {d.cliente.cobranca_optout && <Etiqueta cor="cinza">Sem cobrança automática</Etiqueta>}
           {d.contestada && <Etiqueta cor="laranja">Contestada</Etiqueta>}
@@ -139,7 +147,10 @@ function Conteudo() {
         {resultado && <Aviso tom="info">{resultado}</Aviso>}
       </div>
 
-      <AvisosDoDia comLink={false} />
+      <div className="space-y-4">
+        <PendentesDoDono />
+        <AvisosDoDia comLink={false} />
+      </div>
 
       <Cartao className="mt-4">
         <div className="grid gap-3 border-b border-borda p-4 sm:grid-cols-3 sm:p-5">
@@ -183,6 +194,10 @@ function Conteudo() {
           </>
         )}
       </Cartao>
+
+      <div className="mt-4">
+        <ListaAcordos />
+      </div>
     </>
   );
 }

@@ -26,6 +26,7 @@ from app.models import (
     SituacaoDebito,
     SituacaoGravame,
     SituacaoParcela,
+    StatusAcordo,
     StatusCobranca,
     StatusComissao,
     StatusVenda,
@@ -849,12 +850,19 @@ class ParcelaOut(BaseModel):
     contestada: bool
     contestacao_motivo: str | None
     ligacao_pendente: bool
+    rotulo: str = ""  # "2/10" ou "1/4 do acordo"
+    # Juros e multa como o Asaas calculou (None se o Asaas não informou)
+    valor_encargos: Decimal | None = None
+    valor_atualizado: Decimal | None = None
+    acordo_id: int | None = None  # parcela criada por este acordo
+    renegociada_acordo_id: int | None = None  # parcela original que entrou neste acordo
 
 
 class DisparoOut(BaseModel):
     id: int
     dia: date
     parcela_numero: int
+    parcela_rotulo: str = ""  # "2/10" ou "1/4 do acordo"
     etapa: str
     etapa_dias: int
     acao: AcaoEtapa
@@ -901,6 +909,10 @@ class CobrancaDetalhe(BaseModel):
     parcelas: list[ParcelaOut]
     disparos: list[DisparoOut]
     eventos: list[EventoCobrancaOut]
+    encargos: "EncargosCarne | None" = None
+    acordos: "list[AcordoOut]" = Field(default_factory=list)
+    # Há parcela em atraso que pode entrar num acordo e nenhum acordo em andamento
+    pode_negociar: bool = False
 
 
 class UltimaMensagem(BaseModel):
@@ -924,6 +936,8 @@ class Devedor(BaseModel):
     ligacao_pendente: bool
     ultima_mensagem: UltimaMensagem | None
     ilustrativa: bool
+    acordo_id: int | None = None  # acordo em negociação, ativo ou quebrado
+    acordo_status: StatusAcordo | None = None
 
 
 class Inadimplencia(BaseModel):
@@ -945,7 +959,7 @@ class ParcelaDoDia(BaseModel):
 
 
 class AlertaCobranca(BaseModel):
-    tipo: Literal["alerta_interno", "ligacao", "carne"]
+    tipo: Literal["alerta_interno", "ligacao", "carne", "acordo"]
     venda_id: int
     veiculo_id: int
     cliente: str
@@ -1094,6 +1108,187 @@ class ReenvioOut(BaseModel):
     status: str
     detalhe: str | None
     texto: str
+
+
+# ---------- Cobrança: juros, multa, desconto e renegociação (acordos)
+
+# Limites da configuração (explicados na tela)
+MULTA_MAXIMA = Decimal("2")  # CDC, art. 52, § 1º
+JUROS_MES_MAXIMO = Decimal("1")  # juros de mora: teto usual com consumidor (STJ, Súmula 379)
+DESCONTO_PERCENTUAL_MAXIMO = Decimal("20")
+DESCONTO_FIXO_MAXIMO = Decimal("2000")
+DESCONTO_DIAS_MAXIMO = 30
+
+
+class EncargosConfig(BaseModel):
+    """Multa, juros e desconto enviados ao Asaas nos carnês novos. Vazio = não envia."""
+
+    multa_percentual: Annotated[Decimal, Field(gt=0, decimal_places=2)] | None = None
+    juros_mes_percentual: Annotated[Decimal, Field(gt=0, decimal_places=2)] | None = None
+    desconto_tipo: Literal["percentual", "fixo"] | None = None
+    desconto_valor: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)] | None = None
+    desconto_dias: int | None = Field(None, ge=0, le=DESCONTO_DIAS_MAXIMO)
+
+    @model_validator(mode="after")
+    def _conferir(self) -> Self:
+        if self.multa_percentual is not None and self.multa_percentual > MULTA_MAXIMA:
+            raise ValueError("A multa por atraso é de no máximo 2% (CDC, art. 52, § 1º).")
+        if self.juros_mes_percentual is not None and self.juros_mes_percentual > JUROS_MES_MAXIMO:
+            raise ValueError("Os juros de mora são de no máximo 1% ao mês.")
+        if (self.desconto_tipo is None) != (self.desconto_valor is None):
+            raise ValueError("Informe o tipo e o valor do desconto (ou deixe os dois vazios).")
+        if self.desconto_tipo is None:
+            self.desconto_dias = None
+        else:
+            if self.desconto_dias is None:
+                self.desconto_dias = 0
+            assert self.desconto_valor is not None
+            if (
+                self.desconto_tipo == "percentual"
+                and self.desconto_valor > DESCONTO_PERCENTUAL_MAXIMO
+            ):
+                raise ValueError("Desconto de no máximo 20% por pagamento antecipado.")
+            if self.desconto_tipo == "fixo" and self.desconto_valor > DESCONTO_FIXO_MAXIMO:
+                raise ValueError("Desconto fixo de no máximo R$ 2.000,00 por parcela.")
+        return self
+
+
+class EncargosCarne(BaseModel):
+    """Fotografia guardada no carnê (o que foi ao Asaas)."""
+
+    multa_percentual: Decimal | None
+    juros_mes_percentual: Decimal | None
+    desconto_tipo: str | None
+    desconto_valor: Decimal | None
+    desconto_dias: int | None
+    descricao: str | None  # "multa de 2% e juros de 1% ao mês"
+
+
+class PoliticaAcordo(BaseModel):
+    """Alçada da equipe na renegociação. Fora dela, a proposta vai ao dono."""
+
+    max_parcelas: int = Field(ge=1, le=36)
+    divisao: Literal["mensal", "fim_do_carne"]
+    desconto_max_encargos: Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+    entrada_minima: Annotated[Decimal, Field(ge=0, le=100, decimal_places=2)]
+    intervalo_meses: int = Field(ge=1, le=24)
+    dias_quebra: int = Field(ge=1, le=30)
+
+
+class PropostaAcordo(BaseModel):
+    """Proposta de acordo. Sem `parcela_ids`, entram as parcelas em atraso."""
+
+    parcela_ids: list[int] | None = Field(None, max_length=120)
+    entrada: Valor = Decimal("0")
+    parcelas: int = Field(ge=0, le=36)  # sem contar a entrada; 0 = à vista
+    desconto: Valor = Decimal("0")  # só sobre juros e multa
+    vencimento_entrada: date | None = None
+    primeiro_vencimento: date | None = None
+
+
+class NovaPropostaAcordo(PropostaAcordo):
+    obs: TextoOpcional = Field(None, max_length=500)
+    # Fora da alçada, a proposta só vai ao dono se pedido explicitamente.
+    enviar_ao_dono: bool = False
+
+
+class ContrapropostaAcordo(PropostaAcordo):
+    obs: TextoOpcional = Field(None, max_length=500)
+
+
+class DecisaoAcordo(BaseModel):
+    obs: TextoOpcional = Field(None, max_length=500)
+
+
+class AceiteAcordo(BaseModel):
+    """Aceite do cliente. Sem WhatsApp ligado, a equipe registra: quando, por onde e o quê."""
+
+    em: datetime | None = None  # padrão: agora
+    canal: Literal["whatsapp", "telefone", "presencial", "outro"]
+    resposta: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = "ACEITO"
+    obs: TextoOpcional = Field(None, max_length=1000)
+
+
+class ParcelaNoAcordo(BaseModel):
+    id: int
+    rotulo: str  # "Parcela 2/10"
+    vencimento: date
+    valor: Decimal
+    dias_atraso: int
+    encargos: Decimal
+    encargos_origem: str  # asaas | estimado | sem
+
+
+class PagamentoAcordo(BaseModel):
+    numero: int
+    vencimento: date
+    valor: Decimal
+    entrada: bool
+
+
+class LimitesAcordo(BaseModel):
+    desconto_maximo: Decimal  # pela política
+    entrada_minima: Decimal  # pela política
+    max_parcelas: int
+    primeiro_vencimento_padrao: date
+
+
+class SimulacaoAcordo(BaseModel):
+    parcelas: list[ParcelaNoAcordo]
+    principal: Decimal
+    encargos: Decimal
+    encargos_origem: str
+    desconto: Decimal
+    total: Decimal
+    entrada: Decimal
+    vencimento_entrada: date | None
+    numero_parcelas: int
+    primeiro_vencimento: date | None
+    pagamentos: list[PagamentoAcordo]
+    dentro_alcada: bool
+    motivos: list[str]  # por que está fora da alçada
+    limites: LimitesAcordo
+    politica: PoliticaAcordo
+
+
+class AcordoOut(BaseModel):
+    id: int
+    venda_id: int
+    veiculo_id: int
+    veiculo: str
+    cliente: str
+    status: StatusAcordo
+    ilustrativo: bool
+    principal: Decimal
+    encargos: Decimal
+    encargos_origem: str
+    desconto: Decimal
+    total: Decimal
+    entrada: Decimal
+    vencimento_entrada: date | None
+    numero_parcelas: int
+    primeiro_vencimento: date | None
+    pagamentos: list[PagamentoAcordo]
+    parcelas_originais: list[ParcelaNoAcordo]
+    dentro_alcada: bool
+    motivos_fora: list[str]
+    observacao: str | None
+    origem_id: int | None
+    criado_por: str | None
+    criado_em: datetime
+    decidido_por: str | None
+    decidido_em: datetime | None
+    decisao_obs: str | None
+    aceite_em: datetime | None
+    aceite_canal: str | None
+    aceite_texto: str | None
+    tentativas: int
+    ultimo_erro: str | None
+    efetivado_em: datetime | None
+    encerrado_em: datetime | None
+    motivo_encerramento: str | None
+    pagos: int  # pagamentos do acordo já pagos
+    em_aberto: Decimal  # valor do acordo ainda em aberto
 
 
 VendaOut.model_rebuild()
@@ -1319,3 +1514,6 @@ class ConfigLinhaOut(BaseModel):
 class NotificacaoModeloEditar(BaseModel):
     # vazio = volta ao modelo provisório do sistema
     modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
+
+
+CobrancaDetalhe.model_rebuild()

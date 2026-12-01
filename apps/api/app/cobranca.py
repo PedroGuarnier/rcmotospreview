@@ -33,6 +33,7 @@ from app.models import (
     PARCELA_EM_ABERTO,
     Cliente,
     Cobranca,
+    Configuracao,
     EventoCobranca,
     FormaPagamento,
     Parcela,
@@ -153,6 +154,50 @@ def nova_referencia() -> str:
     return f"rc-{secrets.token_hex(8)}"
 
 
+def fotografar_encargos(db: Session, cobranca: Cobranca, valor_parcela: Decimal) -> str | None:
+    """Copia para o carnê a multa, os juros e o desconto configurados hoje. Mudar a
+    configuração depois não altera este carnê. Devolve um aviso se algo ficou de fora."""
+    with db.no_autoflush:  # o carnê ainda está sendo montado
+        cfg = db.get(Configuracao, 1)
+    if cfg is None:
+        return None
+    cobranca.multa_percentual = cfg.cobranca_multa_percentual or None
+    cobranca.juros_mes_percentual = cfg.cobranca_juros_mes_percentual or None
+    if cfg.cobranca_desconto_tipo and cfg.cobranca_desconto_valor:
+        if cfg.cobranca_desconto_tipo == "fixo" and cfg.cobranca_desconto_valor >= valor_parcela:
+            return "O desconto fixo configurado não é menor que a parcela: não entrou neste carnê."
+        cobranca.desconto_tipo = cfg.cobranca_desconto_tipo
+        cobranca.desconto_valor = cfg.cobranca_desconto_valor
+        cobranca.desconto_dias = cfg.cobranca_desconto_dias or 0
+    return None
+
+
+def encargos_do_carne(cobranca: Cobranca, *, com_desconto: bool = True) -> dict:
+    """Campos fine/interest/discount do carnê para o Asaas: a fotografia guardada no carnê,
+    não a configuração de hoje."""
+    return asaas.montar_encargos(
+        multa=cobranca.multa_percentual,
+        juros_mes=cobranca.juros_mes_percentual,
+        desconto_tipo=cobranca.desconto_tipo if com_desconto else None,
+        desconto_valor=cobranca.desconto_valor if com_desconto else None,
+        desconto_dias=cobranca.desconto_dias,
+    )
+
+
+def percentual_texto(valor: Decimal) -> str:
+    return f"{valor.normalize():f}".replace(".", ",") + "%"
+
+
+def descrever_encargos(cobranca: Cobranca) -> str | None:
+    """'multa de 2% e juros de 1% ao mês' (None se o carnê não tem encargos)."""
+    partes = []
+    if cobranca.multa_percentual:
+        partes.append(f"multa de {percentual_texto(cobranca.multa_percentual)}")
+    if cobranca.juros_mes_percentual:
+        partes.append(f"juros de {percentual_texto(cobranca.juros_mes_percentual)} ao mês")
+    return " e ".join(partes) or None
+
+
 def preparar_cobranca(db: Session, venda: Venda) -> Cobranca | None:
     """Venda parcelada na loja: grava o carnê e as parcelas (o Asaas vem depois do commit)."""
     if venda.forma != FormaPagamento.parcelado_loja:
@@ -164,6 +209,7 @@ def preparar_cobranca(db: Session, venda: Venda) -> Cobranca | None:
         referencia=nova_referencia(),
         status=StatusCobranca.pendente_dados if sem_documento else StatusCobranca.aguardando,
     )
+    aviso_encargos = fotografar_encargos(db, cobranca, venda.valor_parcela)
     for numero in range(1, venda.numero_parcelas + 1):
         cobranca.parcelas.append(
             Parcela(
@@ -180,6 +226,13 @@ def preparar_cobranca(db: Session, venda: Venda) -> Cobranca | None:
         f"Venda parcelada: {venda.numero_parcelas}× {_moeda(venda.valor_parcela)}, "
         f"1º vencimento em {_data(venda.primeiro_vencimento)}."
     )
+    encargos = descrever_encargos(cobranca)
+    if encargos:
+        resumo += f" Após o vencimento: {encargos}."
+    if cobranca.desconto_tipo:
+        resumo += " Com desconto por pagamento antecipado."
+    if aviso_encargos:
+        resumo += f" {aviso_encargos}"
     if sem_documento:
         resumo += " Falta o CPF/CNPJ do comprador para criar o carnê no Asaas."
     registrar(db, "venda_parcelada", resumo, venda_id=venda.id, cliente_id=venda.cliente_id)
@@ -310,6 +363,7 @@ def criar_carne(
                             vencimento=parcelas[0].vencimento,
                             descricao=descricao,
                             referencia=cobranca.referencia,
+                            encargos=encargos_do_carne(cobranca),
                         )
                     ]
                 else:
@@ -320,6 +374,7 @@ def criar_carne(
                         primeiro_vencimento=parcelas[0].vencimento,
                         descricao=descricao,
                         referencia=cobranca.referencia,
+                        encargos=encargos_do_carne(cobranca),
                     )
                     cobranca.asaas_parcelamento_id = parcelamento["id"]
                     existentes = cli.cobrancas_do_parcelamento(parcelamento["id"])
@@ -365,7 +420,11 @@ def criar_carne(
         usuario=usuario,
         venda_id=venda.id,
         cliente_id=cliente.id,
-        dados={"parcelamento": cobranca.asaas_parcelamento_id, "cobrancas": ids},
+        dados={
+            "parcelamento": cobranca.asaas_parcelamento_id,
+            "cobrancas": ids,
+            "encargos": encargos_do_carne(cobranca) or None,
+        },
     )
     db.commit()
     return cobranca
@@ -463,6 +522,12 @@ def aplicar_pagamento(parcela: Parcela, pagamento: dict, evento: str | None = No
         if antes != valor:
             mudou[campo] = {"de": _texto(antes), "para": _texto(valor)}
             setattr(parcela, campo, valor)
+    # Juros e multa calculados pelo Asaas (sobem todo dia na parcela vencida): guardados sem
+    # virar "mudança" no histórico. Paga ou cancelada, deixam de valer.
+    if nova not in PARCELA_EM_ABERTO:
+        parcela.valor_encargos = None
+    elif "interestValue" in pagamento:
+        parcela.valor_encargos = _dinheiro(pagamento.get("interestValue")) or None
     if "vencimento" in mudou or "valor" in mudou:
         parcela.pix_copia_cola = None  # o Pix muda junto com valor/vencimento
         parcela.pix_atualizado_em = None
@@ -479,13 +544,27 @@ def _texto(valor: Any) -> Any:
     return valor
 
 
+def numero_e_total(parcela: Parcela) -> tuple[str, str]:
+    """("2", "10") na parcela do carnê; ("1", "4 do acordo") na parcela de um acordo."""
+    acordo = parcela.acordo if parcela.acordo_id else None
+    if acordo is not None:
+        return str(parcela.acordo_numero), f"{acordo.total_pagamentos} do acordo"
+    cobranca = parcela.cobranca
+    total = sum(1 for p in cobranca.parcelas if p.acordo_id is None) if cobranca else 0
+    return str(parcela.numero), str(total or "?")
+
+
+def rotulo_parcela(parcela: Parcela) -> str:
+    numero, total = numero_e_total(parcela)
+    return f"Parcela {numero}/{total}"
+
+
 def _resumo_mudanca(parcela: Parcela, mudou: dict) -> tuple[str, str] | None:
     """(tipo, frase) do evento para uma mudança de situação; None se não mudou."""
     if "situacao" not in mudou:
         return None
     nova = parcela.situacao
-    total = len(parcela.cobranca.parcelas) if parcela.cobranca else None
-    nome = f"Parcela {parcela.numero}" + (f"/{total}" if total else "")
+    nome = rotulo_parcela(parcela)
     if nova == SituacaoParcela.paga:
         status = STATUS_ASAAS.get(parcela.asaas_status or "", parcela.asaas_status)
         return (
@@ -565,6 +644,11 @@ def processar_webhook(db: Session, corpo: dict) -> str:
             parcela_id=parcela.id,
             dados={"evento": tipo_evento, "mudou": mudou},
         )
+        if parcela.acordo_id:
+            from app import acordos  # evita import circular
+
+            db.flush()
+            acordos.conferir_quitacao(db, parcela.acordo_id, origem="asaas")
     db.commit()
     return "ok"
 
@@ -626,8 +710,20 @@ def conciliar(
                 continue
             resultado["carnes"] += 1
             por_id = {p.get("id"): p for p in pagamentos}
+            acordos_mexidos: set[int] = set()
             for parcela in cobranca.parcelas:
                 pagamento = por_id.get(parcela.asaas_id)
+                if pagamento is None and parcela.acordo_id and parcela.asaas_id:
+                    # Cobrança de acordo: avulsa, fora do parcelamento do carnê.
+                    if parcela.situacao == SituacaoParcela.cancelada:
+                        continue
+                    try:
+                        pagamento = cli.obter_cobranca(parcela.asaas_id)
+                    except ErroAsaas as erro:
+                        if erro.status != 404:
+                            resultado["erros"].append(f"Venda nº {venda_id}: {erro.mensagem}")
+                            continue
+                        pagamento = {"id": parcela.asaas_id, "deleted": True}
                 if pagamento is None:
                     # Some da listagem quando é removida no Asaas.
                     if parcela.asaas_id and parcela.situacao != SituacaoParcela.cancelada:
@@ -638,6 +734,8 @@ def conciliar(
                 if not mudou:
                     continue
                 resultado["corrigidas"] += 1
+                if parcela.acordo_id:
+                    acordos_mexidos.add(parcela.acordo_id)
                 mudanca = _resumo_mudanca(parcela, mudou)
                 registrar(
                     db,
@@ -650,6 +748,12 @@ def conciliar(
                     usuario=usuario,
                     dados={"mudou": mudou},
                 )
+            if acordos_mexidos:
+                from app import acordos  # evita import circular
+
+                db.flush()
+                for acordo_id in sorted(acordos_mexidos):
+                    acordos.conferir_quitacao(db, acordo_id, origem="conciliacao")
             db.commit()
     return resultado
 
@@ -702,6 +806,9 @@ def cancelar_cobranca(db: Session, venda: Venda) -> None:
     for parcela in cobranca.parcelas:
         if parcela.em_aberto:
             parcela.situacao = SituacaoParcela.cancelada
+    from app import acordos  # evita import circular
+
+    acordos.encerrar_por_cancelamento_da_venda(db, cobranca)
     registrar(
         db,
         "cobranca_cancelada",
@@ -722,10 +829,16 @@ def cancelar_no_asaas(db: Session, venda_id: int) -> str | None:
         with asaas.cliente() as cli:
             if cobranca.asaas_parcelamento_id:
                 cli.cancelar_parcelas_do_parcelamento(cobranca.asaas_parcelamento_id)
-            else:
-                for parcela in cobranca.parcelas:
-                    if parcela.asaas_id:
-                        cli.remover_cobranca(parcela.asaas_id)
+            for parcela in cobranca.parcelas:
+                # Cobrança avulsa (carnê de 1x) e as cobranças de acordo, fora do parcelamento
+                avulsa = parcela.acordo_id or not cobranca.asaas_parcelamento_id
+                if (
+                    avulsa
+                    and parcela.asaas_id
+                    and parcela.situacao == SituacaoParcela.cancelada
+                    and not parcela.renegociada_acordo_id  # já removida ao fechar o acordo
+                ):
+                    cli.remover_cobranca(parcela.asaas_id)
     except ErroAsaas as erro:
         aviso = (
             f"A venda foi cancelada, mas as cobranças continuam no Asaas ({erro.mensagem}). "

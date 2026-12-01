@@ -3,6 +3,7 @@
 import Link from "next/link";
 import useSWR from "swr";
 import { GraficoMeses } from "@/components/GraficoMeses";
+import { PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -132,7 +133,8 @@ function Conteudo() {
       </div>
 
       {pode("cobranca.ver") && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-4">
+          <PendentesDoDono />
           <AvisosDoDia />
         </div>
       )}

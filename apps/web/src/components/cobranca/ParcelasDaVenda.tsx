@@ -20,6 +20,8 @@ import {
   telefone,
 } from "@/lib/formato";
 import type { CobrancaDetalhe, Conciliacao, Parcela, Pix, Reenvio } from "@/lib/tipos";
+import { AcordosDaVenda } from "./Acordos";
+import { SimuladorAcordo } from "./Negociar";
 
 const ORIGEM: Record<string, string> = {
   sistema: "Sistema",
@@ -93,13 +95,14 @@ type Dialogo =
 
 function LinhaParcela({
   parcela,
-  total,
+  encargos,
   gerir,
   aoAbrir,
   aoAgir,
 }: {
   parcela: Parcela;
-  total: number;
+  /** "multa de 2% e juros de 1% ao mês" (do carnê) */
+  encargos: string | null;
   gerir: boolean;
   aoAbrir: (d: Dialogo) => void;
   aoAgir: (caminho: string, metodo?: string) => void;
@@ -111,10 +114,7 @@ function LinhaParcela({
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="font-semibold">
-            <span className="num">
-              {parcela.numero}/{total}
-            </span>{" "}
-            · <span className="num">{moeda(parcela.valor)}</span>
+            <span className="num">{parcela.rotulo}</span> · <span className="num">{moeda(parcela.valor)}</span>
           </p>
           <p className="text-sm text-suave">
             Vence em <span className="num">{data(parcela.vencimento)}</span>
@@ -129,6 +129,15 @@ function LinhaParcela({
             )}
             {parcela.asaas_status_texto && <> · Asaas: {parcela.asaas_status_texto}</>}
           </p>
+          {parcela.valor_atualizado ? (
+            <p className="text-sm">
+              Valor atualizado pelo Asaas: <b className="num text-vermelho">{moeda(parcela.valor_atualizado)}</b>{" "}
+              <span className="text-suave">(multa e juros de {moeda(parcela.valor_encargos)})</span>
+            </p>
+          ) : (
+            parcela.dias_atraso > 0 &&
+            encargos && <p className="text-xs text-suave">+ {encargos}, calculados pelo Asaas no pagamento.</p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <Etiqueta cor={parcela.dias_atraso > 0 ? "vermelho" : COR_PARCELA[parcela.situacao]}>
@@ -141,6 +150,10 @@ function LinhaParcela({
           )}
           {parcela.contestada && <Etiqueta cor="laranja">Contestada</Etiqueta>}
           {parcela.ligacao_pendente && aberta && <Etiqueta cor="laranja">Ligação pendente</Etiqueta>}
+          {parcela.acordo_id && <Etiqueta cor="azul">Acordo nº {parcela.acordo_id}</Etiqueta>}
+          {parcela.renegociada_acordo_id && (
+            <Etiqueta cor="cinza">Renegociada no acordo nº {parcela.renegociada_acordo_id}</Etiqueta>
+          )}
         </div>
       </div>
       {(parcela.promessa_obs || parcela.contestacao_motivo) && aberta && (
@@ -309,6 +322,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
   const [promessaAte, setPromessaAte] = useState("");
   const [texto, setTexto] = useState("");
   const [conciliacao, setConciliacao] = useState("");
+  const [negociando, setNegociando] = useState(false);
   const acao = useAcao();
 
   if (error) return <Aviso>{mensagemDe(error)}</Aviso>;
@@ -325,7 +339,6 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
     setPromessaAte(somarDias(hojeIso(), 3));
     setDialogo(d);
   };
-  const total = c.parcelas.length;
 
   return (
     <Cartao className="p-5 sm:p-6" >
@@ -361,6 +374,24 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         {c.cliente.cobranca_optout && (
           <Aviso tom="info">O cliente pediu para não receber cobrança automática: só a equipe fala com ele.</Aviso>
         )}
+        {c.encargos && (c.encargos.descricao || c.encargos.desconto_tipo) && (
+          <p className="text-sm text-suave">
+            {c.encargos.descricao && <>Após o vencimento: {c.encargos.descricao}. </>}
+            {c.encargos.desconto_tipo && (
+              <>
+                Desconto de{" "}
+                {c.encargos.desconto_tipo === "fixo"
+                  ? moeda(c.encargos.desconto_valor)
+                  : `${Number(c.encargos.desconto_valor).toLocaleString("pt-BR")}%`}{" "}
+                {c.encargos.desconto_dias
+                  ? `até ${c.encargos.desconto_dias} ${c.encargos.desconto_dias === 1 ? "dia" : "dias"} antes do vencimento`
+                  : "até o vencimento"}
+                .{" "}
+              </>
+            )}
+            Quem calcula é o Asaas.
+          </p>
+        )}
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -375,7 +406,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
           <LinhaParcela
             key={p.id}
             parcela={p}
-            total={total}
+            encargos={c.encargos?.descricao ?? null}
             gerir={gerir && c.status !== "cancelada"}
             aoAbrir={abrir}
             aoAgir={(caminho, metodo) => agir(caminho, metodo)}
@@ -386,14 +417,21 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
         <Aviso>{acao.erro}</Aviso>
       </div>
 
-      {gerir && c.status !== "cancelada" && (
+      <AcordosDaVenda acordos={c.acordos} aoMudar={() => mutate()} />
+
+      {(gerir || pode("cobranca.negociar")) && c.status !== "cancelada" && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-borda pt-4">
-          {!c.regua_pausada && (
+          {c.pode_negociar && pode("cobranca.negociar") && (
+            <Botao tom="amarelo" pequeno onClick={() => setNegociando(true)}>
+              Negociar
+            </Botao>
+          )}
+          {gerir && !c.regua_pausada && (
             <Botao tom="neutro" pequeno onClick={() => abrir({ tipo: "pausar" })}>
               Pausar régua
             </Botao>
           )}
-          {c.status === "criada" && !c.ilustrativa && (
+          {gerir && c.status === "criada" && !c.ilustrativa && (
             <Botao
               tom="neutro"
               pequeno
@@ -415,7 +453,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
               Conferir com o Asaas
             </Botao>
           )}
-          <label className="flex items-center gap-2 text-sm text-suave">
+          <label className={`items-center gap-2 text-sm text-suave ${gerir ? "flex" : "hidden"}`}>
             <input
               type="checkbox"
               className="size-4 accent-azul"
@@ -447,7 +485,7 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <b className="num">{data(d.dia)}</b>
                   <span>
-                    {d.etapa} ({rotuloDia(d.etapa_dias)}) · parcela {d.parcela_numero}
+                    {d.etapa} ({rotuloDia(d.etapa_dias)}) · parcela {d.parcela_rotulo || d.parcela_numero}
                   </span>
                   <Etiqueta cor={d.status === "falhou" ? "vermelho" : d.status === "enviado" ? "verde" : "cinza"}>
                     {STATUS_DISPARO[d.status] ?? d.status}
@@ -557,6 +595,16 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
             </div>
           </form>
         </Modal>
+      )}
+      {negociando && (
+        <SimuladorAcordo
+          venda={c}
+          aoFechar={() => setNegociando(false)}
+          aoConcluir={() => {
+            setNegociando(false);
+            mutate();
+          }}
+        />
       )}
       {dialogo?.tipo === "reenvio" && (
         <Modal titulo="2ª via" aoFechar={() => { setDialogo(null); mutate(); }}>

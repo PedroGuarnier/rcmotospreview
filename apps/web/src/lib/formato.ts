@@ -6,7 +6,9 @@ import type {
   RegraComissao,
   Situacao,
   SituacaoGravame,
+  CanalAceite,
   SituacaoParcela,
+  StatusAcordo,
   StatusCobranca,
   StatusComissao,
   TipoCusto,
@@ -293,3 +295,44 @@ export function prazoRelativo(dias: number, verbo = "vence"): string {
   if (dias === 0) return `${verbo} hoje`;
   return `venceu há ${-dias} ${dias === -1 ? "dia" : "dias"}`;
 }
+
+// ---------- Renegociação (acordos)
+
+export const STATUS_ACORDO: Record<StatusAcordo, string> = {
+  aguardando_aprovacao: "Aguardando o dono",
+  aguardando_aceite: "Aguardando o aceite",
+  efetivando: "Efetivando no Asaas",
+  erro: "Erro no Asaas",
+  ativo: "Ativo",
+  quitado: "Quitado",
+  quebrado: "Quebrado",
+  recusado: "Recusado",
+  contraproposta: "Substituído",
+  cancelado: "Cancelado",
+};
+
+export const COR_ACORDO: Record<StatusAcordo, "azul" | "verde" | "vermelho" | "cinza" | "laranja" | "amarelo"> = {
+  aguardando_aprovacao: "amarelo",
+  aguardando_aceite: "amarelo",
+  efetivando: "azul",
+  erro: "vermelho",
+  ativo: "azul",
+  quitado: "verde",
+  quebrado: "vermelho",
+  recusado: "cinza",
+  contraproposta: "cinza",
+  cancelado: "cinza",
+};
+
+export const CANAL_ACEITE: Record<CanalAceite, string> = {
+  whatsapp: "WhatsApp",
+  telefone: "Telefone",
+  presencial: "Na loja",
+  outro: "Outro",
+};
+
+export const ORIGEM_ENCARGOS: Record<string, string> = {
+  asaas: "calculados pelo Asaas",
+  estimado: "estimativa pelas regras do carnê (o Asaas ainda não informou)",
+  sem: "sem juros e multa",
+};

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Exigir } from "@/components/Sessao";
+import { ConfigEncargos } from "@/components/cobranca/ConfigEncargos";
 import { ConfigRegua } from "@/components/cobranca/ConfigRegua";
 import { ConfigLinha } from "@/components/linha/ConfigLinha";
 import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
@@ -20,6 +21,9 @@ function Conteudo() {
   return (
     <>
       <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />
+      <div className="mt-4 max-w-3xl">
+        <ConfigEncargos />
+      </div>
       <div className="mt-4 max-w-3xl">
         <ConfigRegua />
       </div>

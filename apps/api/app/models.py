@@ -396,6 +396,30 @@ class Configuracao(Base):
     )  # "AAAA-MM-DD"
     # As etapas padrão da régua já foram criadas (se o dono apagar todas, não voltam sozinhas).
     regua_criada: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Encargos enviados ao Asaas em cada carnê novo (vazio = não envia). O carnê guarda uma
+    # fotografia dos valores do dia em que foi criado (ver `Cobranca`).
+    cobranca_multa_percentual: Mapped[Decimal | None] = mapped_column(Percentual)  # até 2%
+    cobranca_juros_mes_percentual: Mapped[Decimal | None] = mapped_column(Percentual)
+    cobranca_desconto_tipo: Mapped[str | None] = mapped_column(String(12))  # percentual | fixo
+    cobranca_desconto_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    cobranca_desconto_dias: Mapped[int | None] = mapped_column(Integer)  # 0 = até o vencimento
+    # Política de renegociação (a alçada da equipe; fora dela, o dono aprova)
+    acordo_max_parcelas: Mapped[int] = mapped_column(Integer, default=6, server_default=text("6"))
+    acordo_divisao: Mapped[str] = mapped_column(
+        String(20), default="mensal", server_default=text("'mensal'")
+    )  # mensal | fim_do_carne
+    acordo_desconto_max_encargos: Mapped[Decimal] = mapped_column(
+        Percentual, default=Decimal("50.00"), server_default=text("50")
+    )  # % dos juros/multa (nunca do principal)
+    acordo_entrada_minima: Mapped[Decimal] = mapped_column(
+        Percentual, default=Decimal("20.00"), server_default=text("20")
+    )  # % do total do acordo
+    acordo_intervalo_meses: Mapped[int] = mapped_column(
+        Integer, default=6, server_default=text("6")
+    )  # no máximo 1 acordo por contrato a cada N meses
+    acordo_dias_quebra: Mapped[int] = mapped_column(
+        Integer, default=3, server_default=text("3")
+    )  # parcela do acordo vencida há N dias = acordo quebrado
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -505,6 +529,13 @@ class Cobranca(Base):
         Boolean, default=False, server_default=text("false")
     )
     regua_pausada_motivo: Mapped[str | None] = mapped_column(String(200))
+    # Fotografia dos encargos da configuração no dia da venda (vazio = não vai ao Asaas).
+    # Mudar a configuração depois não altera este carnê.
+    multa_percentual: Mapped[Decimal | None] = mapped_column(Percentual)
+    juros_mes_percentual: Mapped[Decimal | None] = mapped_column(Percentual)
+    desconto_tipo: Mapped[str | None] = mapped_column(String(12))  # percentual | fixo
+    desconto_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    desconto_dias: Mapped[int | None] = mapped_column(Integer)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -513,6 +544,9 @@ class Cobranca(Base):
     venda: Mapped[Venda] = relationship(back_populates="cobranca")
     parcelas: Mapped[list["Parcela"]] = relationship(
         back_populates="cobranca", cascade="all, delete-orphan", order_by="Parcela.numero"
+    )
+    acordos: Mapped[list["Acordo"]] = relationship(
+        back_populates="cobranca", order_by="Acordo.id", viewonly=True
     )
 
 
@@ -557,6 +591,14 @@ class Parcela(Base):
     ligacao_pendente: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # Juros e multa que o Asaas calculou para a parcela vencida (interestValue). Só o que o
+    # Asaas devolve: o sistema não calcula juros para cobrar.
+    valor_encargos: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    # Renegociação: parcela criada por um acordo (número dentro do acordo; a 1 é a entrada,
+    # quando há entrada) ou parcela original que entrou num acordo (cancelada no Asaas).
+    acordo_id: Mapped[int | None] = mapped_column(ForeignKey("acordos.id"), index=True)
+    acordo_numero: Mapped[int | None] = mapped_column(Integer)
+    renegociada_acordo_id: Mapped[int | None] = mapped_column(ForeignKey("acordos.id"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -564,10 +606,18 @@ class Parcela(Base):
 
     cobranca: Mapped[Cobranca] = relationship(back_populates="parcelas")
     venda: Mapped[Venda] = relationship()
+    acordo: Mapped["Acordo | None"] = relationship(foreign_keys=[acordo_id])
 
     @property
     def em_aberto(self) -> bool:
         return self.situacao in PARCELA_EM_ABERTO
+
+    @property
+    def valor_atualizado(self) -> Decimal | None:
+        """Valor com juros e multa, como o Asaas calculou (None se o Asaas não informou)."""
+        if self.em_aberto and self.valor_encargos:
+            return self.valor + self.valor_encargos
+        return None
 
 
 class EtapaRegua(Base):
@@ -761,6 +811,93 @@ class PosVenda(Base):
     @property
     def veiculo_id(self) -> int | None:  # o audit log liga a mudança ao veículo
         return self.venda.veiculo_id if self.venda is not None else None
+
+
+class StatusAcordo(enum.StrEnum):
+    aguardando_aprovacao = "aguardando_aprovacao"  # fora da alçada: card para o dono
+    aguardando_aceite = "aguardando_aceite"  # dentro da alçada (ou aprovado): falta o "ACEITO"
+    efetivando = "efetivando"  # aceite registrado; trocando as cobranças no Asaas
+    erro = "erro"  # o Asaas recusou ou não respondeu: dá para tentar de novo
+    ativo = "ativo"  # cobranças do acordo criadas no Asaas
+    quitado = "quitado"
+    quebrado = "quebrado"  # parcela do acordo vencida há N dias: a régua volta
+    recusado = "recusado"  # o dono recusou
+    contraproposta = "contraproposta"  # o dono fez outra proposta (nova linha com origem_id)
+    cancelado = "cancelado"  # desistência antes do aceite, ou venda cancelada
+
+
+ACORDO_EM_NEGOCIACAO = (
+    StatusAcordo.aguardando_aprovacao,
+    StatusAcordo.aguardando_aceite,
+    StatusAcordo.efetivando,
+    StatusAcordo.erro,
+)
+ACORDO_EFETIVADO = (StatusAcordo.ativo, StatusAcordo.quitado, StatusAcordo.quebrado)
+
+
+class Acordo(Base):
+    """Renegociação de parcelas de um carnê: proposta, alçada, aceite do cliente e troca das
+    cobranças no Asaas (as originais canceladas, as do acordo criadas)."""
+
+    __tablename__ = "acordos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cobranca_id: Mapped[int] = mapped_column(ForeignKey("cobrancas.id"), index=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id"), index=True)
+    status: Mapped[StatusAcordo] = mapped_column(_enum(StatusAcordo))
+    # Prefixo do externalReference das cobranças do acordo no Asaas (`<referencia>-<n>`).
+    referencia: Mapped[str] = mapped_column(String(40), unique=True)
+    # Dados de demonstração (seed --demo): nunca vai ao Asaas.
+    ilustrativo: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Proposta (valores do dia da simulação)
+    parcela_ids: Mapped[list[int]] = mapped_column(JSONB)  # parcelas originais renegociadas
+    principal: Mapped[Decimal] = mapped_column(Dinheiro)
+    encargos: Mapped[Decimal] = mapped_column(Dinheiro)  # juros + multa
+    encargos_origem: Mapped[str] = mapped_column(String(12))  # asaas | estimado | sem
+    desconto: Mapped[Decimal] = mapped_column(Dinheiro)  # só sobre os encargos
+    total: Mapped[Decimal] = mapped_column(Dinheiro)
+    entrada: Mapped[Decimal] = mapped_column(Dinheiro)
+    vencimento_entrada: Mapped[date | None] = mapped_column(Date)
+    numero_parcelas: Mapped[int] = mapped_column(Integer)  # sem contar a entrada
+    primeiro_vencimento: Mapped[date | None] = mapped_column(Date)
+    # Pagamentos calculados e a política usada (fotografia): ver `acordos.simular_acordo`.
+    calculo: Mapped[dict] = mapped_column(JSONB)
+    dentro_alcada: Mapped[bool] = mapped_column(Boolean)
+    motivos_fora: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    observacao: Mapped[str | None] = mapped_column(String(500))
+    origem_id: Mapped[int | None] = mapped_column(ForeignKey("acordos.id"))  # contraproposta de
+    criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    # Decisão do dono (fora da alçada)
+    decidido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decisao_obs: Mapped[str | None] = mapped_column(String(500))
+    # Aceite do cliente ("ACEITO"): sem ele o acordo não vale
+    aceite_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    aceite_canal: Mapped[str | None] = mapped_column(String(20))
+    aceite_texto: Mapped[str | None] = mapped_column(String(1000))
+    aceite_registrado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    # Efetivação no Asaas
+    tentativas: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    ultimo_erro: Mapped[str | None] = mapped_column(String(500))
+    efetivado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    encerrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motivo_encerramento: Mapped[str | None] = mapped_column(String(300))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    cobranca: Mapped[Cobranca] = relationship(back_populates="acordos")
+    venda: Mapped[Venda] = relationship()
+    criado_por: Mapped[Usuario | None] = relationship(foreign_keys=[criado_por_id])
+    decidido_por: Mapped[Usuario | None] = relationship(foreign_keys=[decidido_por_id])
+    parcelas: Mapped[list[Parcela]] = relationship(
+        foreign_keys="Parcela.acordo_id", order_by="Parcela.acordo_numero", viewonly=True
+    )
+
+    @property
+    def total_pagamentos(self) -> int:
+        return self.numero_parcelas + (1 if self.entrada > 0 else 0)
 
 
 class EtapaTransferencia(Base):

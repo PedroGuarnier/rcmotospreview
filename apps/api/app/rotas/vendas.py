@@ -41,7 +41,7 @@ def resumo_cobranca(venda: Venda) -> schemas.CobrancaResumo | None:
     return schemas.CobrancaResumo(
         status=c.status,
         ilustrativa=c.ilustrativa,
-        parcelas=len(c.parcelas),
+        parcelas=sum(1 for p in c.parcelas if p.renegociada_acordo_id is None),
         pagas=sum(1 for p in c.parcelas if p.situacao == SituacaoParcela.paga),
         em_atraso=sum(1 for p in c.parcelas if p.em_aberto and p.vencimento < dia),
         ultimo_erro=c.ultimo_erro,
