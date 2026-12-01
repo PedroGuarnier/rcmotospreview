@@ -83,12 +83,19 @@ class UsuarioOut(Modelo):
     acesso_aportes: bool
     comissao_regra: RegraComissao | None
     comissao_valor: Decimal | None
+    # --- Segurança ---
+    dois_fatores_ativo: bool = False
 
 
 class EuOut(UsuarioOut):
     permissoes: list[str]
     dados_demo: bool
     ia_ligada: bool  # o assistente responde perguntas sobre vendas, estoque e financeiro
+    # --- Segurança: duas etapas ---
+    dois_fatores_exigido: bool = False  # o dono exige para o perfil desta pessoa
+    # exigido e esta sessão não passou pelas duas etapas: só "Minha conta" funciona
+    dois_fatores_pendente: bool = False
+    codigos_recuperacao_restantes: int | None = None  # None = duas etapas desligadas
 
 
 class _RegraComissaoMixin(BaseModel):
@@ -1514,6 +1521,74 @@ class ConfigLinhaOut(BaseModel):
 class NotificacaoModeloEditar(BaseModel):
     # vazio = volta ao modelo provisório do sistema
     modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
+
+
+# ---------- Segurança: duas etapas, sessões e exigência por perfil ----------
+
+
+class SegundaEtapaOut(BaseModel):
+    """Senha certa; falta o código do aplicativo (ou um código de recuperação)."""
+
+    segunda_etapa: Literal[True] = True
+    minutos: int  # tempo para digitar o código
+
+
+class CodigoEntrada(BaseModel):
+    codigo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=6, max_length=20)]
+
+
+class SenhaConfirmacao(BaseModel):
+    senha: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class SenhaECodigo(SenhaConfirmacao):
+    codigo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=6, max_length=20)]
+
+
+class AtivacaoDoisFatoresOut(BaseModel):
+    segredo_legivel: str  # para digitar à mão no aplicativo
+    uri: str  # otpauth://... (o mesmo conteúdo do QR code)
+    qr_svg: str
+
+
+class CodigosRecuperacaoOut(BaseModel):
+    codigos: list[str]  # mostrados só agora; o banco guarda só o hash
+
+
+class DoisFatoresOut(BaseModel):
+    ativo: bool
+    ativo_desde: datetime | None
+    exigido: bool
+    codigos_restantes: int
+
+
+class SessaoOut(Modelo):
+    id: int
+    dispositivo: str
+    ip_parcial: str | None
+    criada_em: datetime
+    ultimo_acesso: datetime
+    dois_fatores: bool
+    atual: bool = False
+
+
+class EncerradasOut(BaseModel):
+    encerradas: int
+
+
+class PerfilSegurancaOut(BaseModel):
+    perfil: Perfil
+    pessoas: int  # ativas
+    sem_dois_fatores: int  # ativas sem as duas etapas
+
+
+class ConfiguracaoSegurancaOut(BaseModel):
+    dois_fatores_perfis: list[Perfil]
+    perfis: list[PerfilSegurancaOut]
+
+
+class ConfiguracaoSegurancaEditar(BaseModel):
+    dois_fatores_perfis: list[Perfil] = Field(max_length=len(Perfil))
 
 
 CobrancaDetalhe.model_rebuild()

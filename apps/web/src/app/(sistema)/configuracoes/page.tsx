@@ -6,6 +6,7 @@ import { Exigir } from "@/components/Sessao";
 import { ConfigEncargos } from "@/components/cobranca/ConfigEncargos";
 import { ConfigRegua } from "@/components/cobranca/ConfigRegua";
 import { ConfigLinha } from "@/components/linha/ConfigLinha";
+import { ConfigSeguranca } from "@/components/seguranca/ConfigSeguranca";
 import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
@@ -29,6 +30,10 @@ function Conteudo() {
       </div>
       <div className="mt-4 max-w-3xl">
         <ConfigLinha />
+      </div>
+      {/* --- Segurança: exigir duas etapas por perfil --- */}
+      <div className="mt-4 max-w-3xl">
+        <ConfigSeguranca />
       </div>
     </>
   );

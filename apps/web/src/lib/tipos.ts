@@ -47,6 +47,8 @@ export interface Usuario {
   acesso_aportes: boolean;
   comissao_regra: RegraComissao | null;
   comissao_valor: string | null;
+  // --- Segurança ---
+  dois_fatores_ativo: boolean;
 }
 
 export interface Eu extends Usuario {
@@ -54,6 +56,13 @@ export interface Eu extends Usuario {
   dados_demo: boolean;
   /** o assistente responde perguntas sobre vendas, estoque e financeiro */
   ia_ligada: boolean;
+  // --- Segurança: duas etapas ---
+  /** o dono exige a verificação em duas etapas para o perfil desta pessoa */
+  dois_fatores_exigido: boolean;
+  /** exigida e esta sessão não passou por ela: só "Minha conta" funciona até ativar */
+  dois_fatores_pendente: boolean;
+  /** null = duas etapas desligadas */
+  codigos_recuperacao_restantes: number | null;
 }
 
 export interface PessoaRef {
@@ -1081,4 +1090,59 @@ export interface Acordo {
   /** pagamentos do acordo já pagos */
   pagos: number;
   em_aberto: string;
+}
+
+// ---------- Segurança: duas etapas, sessões e exigência por perfil ----------
+
+/** Resposta de /auth/entrar quando falta o código das duas etapas. */
+export interface SegundaEtapa {
+  segunda_etapa: true;
+  /** minutos para digitar o código */
+  minutos: number;
+}
+
+export interface AtivacaoDoisFatores {
+  /** chave para digitar à mão no aplicativo (em grupos de 4) */
+  segredo_legivel: string;
+  /** otpauth://… (o mesmo conteúdo do QR code) */
+  uri: string;
+  qr_svg: string;
+}
+
+export interface CodigosRecuperacao {
+  /** mostrados só uma vez; o banco guarda só o hash */
+  codigos: string[];
+}
+
+export interface DoisFatores {
+  ativo: boolean;
+  ativo_desde: string | null;
+  exigido: boolean;
+  codigos_restantes: number;
+}
+
+export interface SessaoAparelho {
+  id: number;
+  /** "Chrome no Android" */
+  dispositivo: string;
+  /** só o começo do IP: "200.150.x.x" */
+  ip_parcial: string | null;
+  criada_em: string;
+  ultimo_acesso: string;
+  /** entrou com o código das duas etapas */
+  dois_fatores: boolean;
+  /** é este aparelho */
+  atual: boolean;
+}
+
+export interface PerfilSeguranca {
+  perfil: Perfil;
+  /** pessoas ativas no perfil */
+  pessoas: number;
+  sem_dois_fatores: number;
+}
+
+export interface ConfiguracaoSeguranca {
+  dois_fatores_perfis: Perfil[];
+  perfis: PerfilSeguranca[];
 }

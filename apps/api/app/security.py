@@ -24,22 +24,52 @@ def conferir_senha(senha: str, senha_hash: str | None) -> bool:
         return False
 
 
-def criar_token(usuario_id: int, versao_sessao: int) -> str:
+def criar_token(usuario_id: int, chave_sessao: str) -> str:
+    """Cookie da sessão: o usuário e a chave da sessão (o banco guarda só o hash da chave)."""
     cfg = obter_config()
     agora = datetime.now(UTC)
     payload = {
         "sub": str(usuario_id),
-        "vs": versao_sessao,
+        "sid": chave_sessao,
+        "tipo": "sessao",
         "iat": agora,
         "exp": agora + timedelta(hours=cfg.sessao_horas),
     }
     return jwt.encode(payload, cfg.segredo_jwt, algorithm=ALGORITMO)
 
 
-def ler_token(token: str) -> tuple[int, int] | None:
-    """Devolve (usuario_id, versao_sessao) ou None se o token for inválido/expirado."""
+def ler_token(token: str) -> tuple[int, str] | None:
+    """Devolve (usuario_id, chave_sessao) ou None se o token for inválido/expirado."""
     try:
         dados = jwt.decode(token, obter_config().segredo_jwt, algorithms=[ALGORITMO])
+        if dados.get("tipo") != "sessao":
+            return None
+        return int(dados["sub"]), str(dados["sid"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+
+
+def criar_token_pendente(usuario_id: int, versao_sessao: int) -> str:
+    """Senha certa, falta o código da verificação em duas etapas: vale poucos minutos e não
+    dá acesso a nada além de /auth/entrar/codigo."""
+    cfg = obter_config()
+    agora = datetime.now(UTC)
+    payload = {
+        "sub": str(usuario_id),
+        "vs": versao_sessao,
+        "tipo": "segunda_etapa",
+        "iat": agora,
+        "exp": agora + timedelta(minutes=cfg.dois_fatores_minutos),
+    }
+    return jwt.encode(payload, cfg.segredo_jwt, algorithm=ALGORITMO)
+
+
+def ler_token_pendente(token: str) -> tuple[int, int] | None:
+    """Devolve (usuario_id, versao_sessao) ou None."""
+    try:
+        dados = jwt.decode(token, obter_config().segredo_jwt, algorithms=[ALGORITMO])
+        if dados.get("tipo") != "segunda_etapa":
+            return None
         return int(dados["sub"]), int(dados["vs"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None

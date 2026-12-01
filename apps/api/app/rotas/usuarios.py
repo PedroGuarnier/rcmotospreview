@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import schemas
+from app import dois_fatores, schemas, sessoes
+from app.audit import registrar_evento
 from app.db import obter_db
 from app.models import Perfil, Usuario
 from app.permissoes import P, exigir, usuario_atual
@@ -97,7 +98,9 @@ def atualizar(
     if usuario.perfil == Perfil.dono:
         usuario.acesso_aportes = True
     if campos.get("ativo") is False or usuario.perfil != perfil_antes:
-        usuario.versao_sessao += 1  # perde o acesso antigo na hora
+        # perde o acesso antigo na hora
+        motivo = "acesso desativado" if campos.get("ativo") is False else "perfil alterado"
+        sessoes.derrubar_todas(db, usuario, motivo)
     db.commit()
     return usuario
 
@@ -111,7 +114,40 @@ def redefinir_senha(
 ):
     usuario = _obter(db, usuario_id)
     usuario.senha_hash = gerar_hash(dados.nova_senha)
-    usuario.versao_sessao += 1
+    sessoes.derrubar_todas(db, usuario, "senha redefinida pelo dono")
     usuario.tentativas_login = 0
     usuario.bloqueado_ate = None
+    db.commit()
+
+
+@router.post("/{usuario_id}/redefinir-dois-fatores", status_code=status.HTTP_204_NO_CONTENT)
+def redefinir_dois_fatores(
+    usuario_id: int,
+    eu: Usuario = Depends(exigir(P.usuarios_gerir)),
+    db: Session = Depends(obter_db),
+):
+    """Para quem perdeu o celular e os códigos de recuperação: desliga as duas etapas da pessoa e
+    encerra as sessões dela. No próximo login ela entra só com a senha (e, se o perfil exige,
+    ativa de novo antes de usar o sistema)."""
+    usuario = _obter(db, usuario_id)
+    if usuario.id == eu.id:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Para a sua própria conta, use “Minha conta” (com um código de recuperação).",
+        )
+    if not usuario.dois_fatores_ativo:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Esta pessoa não usa a verificação em duas etapas."
+        )
+    dois_fatores.desligar(db, usuario)
+    sessoes.derrubar_todas(db, usuario, "duas etapas redefinidas pelo dono")
+    usuario.tentativas_login = 0
+    usuario.bloqueado_ate = None
+    registrar_evento(
+        db,
+        "redefiniu",
+        "seguranca",
+        entidade_id=usuario.id,
+        resumo=f"Redefiniu a verificação em duas etapas de {usuario.nome}",
+    )
     db.commit()

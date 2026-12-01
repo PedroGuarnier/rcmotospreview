@@ -9,6 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -133,6 +134,15 @@ class Usuario(Base):
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    # --- Segurança: verificação em duas etapas (ver app/dois_fatores.py) ---
+    dois_fatores: Mapped["DoisFatores | None"] = relationship(
+        back_populates="usuario", uselist=False, cascade="all, delete-orphan"
+    )
+
+    @property
+    def dois_fatores_ativo(self) -> bool:
+        return self.dois_fatores is not None and self.dois_fatores.ativo_desde is not None
 
 
 class Veiculo(Base):
@@ -987,3 +997,79 @@ class AuditLog(Base):
     resumo: Mapped[str | None] = mapped_column(String(300))
     alteracoes: Mapped[dict | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Segurança: duas etapas, sessões e exigência por perfil ----------
+
+
+class DoisFatores(Base):
+    """Verificação em duas etapas (TOTP) de um usuário. Sem `ativo_desde` = ativação em
+    andamento (o QR code foi mostrado, falta confirmar com um código)."""
+
+    __tablename__ = "dois_fatores"
+
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Segredo TOTP cifrado (app/cifra.py); nunca sai da API depois da ativação.
+    segredo_cifrado: Mapped[str] = mapped_column(Text)
+    ativo_desde: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Último intervalo de 30 s aceito: o mesmo código não vale duas vezes.
+    ultimo_passo: Mapped[int | None] = mapped_column(BigInteger)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    usuario: Mapped[Usuario] = relationship(back_populates="dois_fatores")
+
+
+class CodigoRecuperacao(Base):
+    """Códigos de recuperação de uso único (para quando o celular some). Só o hash fica."""
+
+    __tablename__ = "codigos_recuperacao"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), index=True
+    )
+    codigo_hash: Mapped[str] = mapped_column(String(255))
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SessaoLogin(Base):
+    """Uma entrada no sistema (um aparelho/navegador). O cookie leva só a chave; aqui fica o
+    hash dela. Vale enquanto não encerrada, não expirada e com `versao` igual à do usuário
+    (trocar senha, desativar ou mudar o perfil derrubam todas de uma vez)."""
+
+    __tablename__ = "sessoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="CASCADE"), index=True
+    )
+    chave_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    versao: Mapped[int] = mapped_column(Integer)
+    dispositivo: Mapped[str] = mapped_column(String(120))  # "Chrome no Android"
+    ip_parcial: Mapped[str | None] = mapped_column(String(64))  # "200.150.x.x" (nunca o IP todo)
+    dois_fatores: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )  # entrou com o código (ou ativou nesta sessão)
+    criada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ultimo_acesso: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    encerrada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    encerrada_motivo: Mapped[str | None] = mapped_column(String(40))
+
+
+class ConfiguracaoSeguranca(Base):
+    """Ajustes de segurança feitos pelo dono. Linha única (id = 1)."""
+
+    __tablename__ = "configuracao_seguranca"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Perfis que só usam o sistema com a verificação em duas etapas ativa ("dono", "gerente"...).
+    dois_fatores_perfis: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

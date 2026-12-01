@@ -13,6 +13,9 @@ const ENTIDADE: Record<string, string> = {
   configuracao: "configuração",
   usuario: "usuário",
   sessao: "",
+  // --- Segurança: o resumo já diz o que foi ("Ativou a verificação em duas etapas")
+  seguranca: "",
+  configuracao_seguranca: "configuração",
   // linha do veículo: o resumo já diz o que é ("débito: IPVA 2026", "pós-venda da venda nº 3")
   debito: "",
   pos_venda: "",
@@ -90,6 +93,8 @@ const CAMPO: Record<string, string> = {
   dias: "dia",
   texto: "texto",
   ativa: "ativa",
+  // --- Segurança
+  dois_fatores_perfis: "duas etapas exigidas para",
 };
 
 const DINHEIRO = new Set([
@@ -131,6 +136,7 @@ const VALOR: Record<string, string> = {
 function valorLegivel(campo: string, valor: unknown): string {
   if (valor === null || valor === undefined || valor === "") return "vazio";
   if (typeof valor === "boolean") return valor ? "sim" : "não";
+  if (Array.isArray(valor)) return valor.length ? valor.map((v) => VALOR[String(v)] ?? String(v)).join(", ") : "ninguém";
   if (DINHEIRO.has(campo)) return moeda(String(valor));
   if (campo === "situacao") return SITUACAO[valor as Situacao] ?? String(valor);
   if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T/.test(valor)) return dataHora(valor);
@@ -139,7 +145,7 @@ function valorLegivel(campo: string, valor: unknown): string {
 }
 
 function frase(e: Evento): string {
-  if (e.entidade === "sessao") return e.resumo ?? e.acao;
+  if (e.entidade === "sessao" || e.entidade === "seguranca") return e.resumo ?? e.acao;
   if (e.entidade === "foto") return e.acao === "excluiu" ? "removeu uma foto" : "adicionou uma foto";
   const alvo = [ENTIDADE[e.entidade] ?? e.entidade, e.resumo].filter(Boolean).join(" ");
   return `${e.acao} ${alvo}`;

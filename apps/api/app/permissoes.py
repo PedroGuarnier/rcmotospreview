@@ -9,10 +9,10 @@ import enum
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.config import obter_config
+from app import sessoes
 from app.db import obter_db
-from app.models import Perfil, Usuario
-from app.security import ler_token
+from app.dois_fatores import perfis_exigidos
+from app.models import Perfil, SessaoLogin, Usuario
 
 
 class P(enum.StrEnum):
@@ -93,19 +93,35 @@ def pode(usuario: Usuario, permissao: P) -> bool:
     return permissao in permissoes_de(usuario)
 
 
-def usuario_atual(request: Request, db: Session = Depends(obter_db)) -> Usuario:
-    nao_autenticado = HTTPException(status.HTTP_401_UNAUTHORIZED, "Faça login para continuar.")
-    token = request.cookies.get(obter_config().cookie_sessao)
-    lido = ler_token(token) if token else None
+def usuario_e_sessao(
+    request: Request, db: Session = Depends(obter_db)
+) -> tuple[Usuario, SessaoLogin]:
+    """Usuário e sessão do cookie, sem a exigência das duas etapas (só para as rotas de
+    /auth que a pessoa usa justamente para ativar: eu, sair, sessões, duas etapas, senha)."""
+    lido = sessoes.autenticar(request, db)
     if lido is None:
-        raise nao_autenticado
-    usuario_id, versao = lido
-    usuario = db.get(Usuario, usuario_id)
-    if usuario is None or not usuario.ativo or usuario.versao_sessao != versao:
-        raise nao_autenticado
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Faça login para continuar.")
+    usuario, sessao = lido
     # O audit log lê quem está agindo a partir da sessão do banco.
     db.info["usuario"] = usuario
+    request.state.sessao = sessao
+    return usuario, sessao
+
+
+def usuario_atual(
+    lido: tuple[Usuario, SessaoLogin] = Depends(usuario_e_sessao),
+    db: Session = Depends(obter_db),
+) -> Usuario:
+    usuario, sessao = lido
+    # --- Segurança: perfil com as duas etapas exigidas pelo dono ---
+    if not sessao.dois_fatores and usuario.perfil.value in perfis_exigidos(db):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, MENSAGEM_EXIGE_DOIS_FATORES)
     return usuario
+
+
+MENSAGEM_EXIGE_DOIS_FATORES = (
+    "O seu perfil exige a verificação em duas etapas. Ative em Minha conta para continuar."
+)
 
 
 def exigir(*permissoes: P):

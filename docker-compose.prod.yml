@@ -1,0 +1,103 @@
+# RC Motos Digital — produção (complemento do docker-compose.yml; passo a passo no DEPLOY.md).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Para não repetir o -f a cada comando, ponha no .env do servidor:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+#
+# O que muda em relação ao docker-compose.yml:
+# - Caddy na frente, com HTTPS automático para SITE_URL, www do site e SISTEMA_URL (portas 80 e
+#   443 são as únicas abertas). A web, a API e o banco não publicam porta nenhuma.
+# - AMBIENTE=producao na API e no agendador: cookie só por HTTPS, /docs desligado e as checagens
+#   de inicialização (app/producao.py) — a API recusa subir com SEGREDO_JWT fraco, sem SITE_URL/
+#   SISTEMA_URL válidos, com DADOS_DEMO=true ou com a procedência de demonstração.
+# - Healthcheck em todos os serviços e logs com tamanho limitado (5 arquivos de 10 MB cada).
+# - Volumes: banco (dados_banco), fotos e documentos (fotos), backups e certificados (caddy_*).
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/etc/caddy/iniciar.sh"]
+    environment:
+      SITE_URL: ${SITE_URL:?Defina SITE_URL no .env}
+      SISTEMA_URL: ${SISTEMA_URL:?Defina SISTEMA_URL no .env}
+      CADDY_EMAIL: ${CADDY_EMAIL:?Defina CADDY_EMAIL no .env (e-mail da loja)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./infra/caddy/iniciar.sh:/etc/caddy/iniciar.sh:ro
+      - caddy_dados:/data # certificados: não apague (o Let's Encrypt limita emissões)
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    <<: *logs
+
+  db:
+    <<: *logs
+
+  api:
+    environment:
+      AMBIENTE: producao
+    <<: *logs
+
+  tarefas:
+    environment:
+      AMBIENTE: producao
+    healthcheck:
+      # O laço toca /tmp/tarefas-vivo a cada ciclo (TAREFAS_INTERVALO_MINUTOS); parado há mais de
+      # 1 hora = travado.
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/tarefas-vivo') > 3600)"
+      interval: 5m
+      timeout: 10s
+      retries: 3
+      start_period: 2m
+    <<: *logs
+
+  web:
+    # Só o Caddy fala com a web, pela rede interna do Docker.
+    ports: !reset []
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/robots.txt').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    <<: *logs
+
+  backup:
+    healthcheck:
+      # Último backup falhou = unhealthy até o próximo dar certo (ver infra/backup/agendar.sh).
+      test: ["CMD-SHELL", "test ! -f /backups/.ultimo-erro"]
+      interval: 10m
+      timeout: 5s
+      retries: 1
+    <<: *logs
+
+volumes:
+  caddy_dados:
+  caddy_config:

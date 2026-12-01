@@ -53,3 +53,22 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
+
+  # --- Produção: compose, Caddyfile e scripts de backup (ver DEPLOY.md) ---
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose de produção válido
+        env:
+          SITE_URL: https://rcmotos.exemplo.com.br
+          SISTEMA_URL: https://sistema.rcmotos.exemplo.com.br
+          CADDY_EMAIL: ti@exemplo.com.br
+        run: docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+      - name: Caddyfile válido
+        run: >-
+          docker run --rm -e SITE_HOST=rcmotos.exemplo.com.br -e SISTEMA_HOST=sistema.rcmotos.exemplo.com.br
+          -e CADDY_EMAIL=ti@exemplo.com.br -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Scripts (sintaxe)
+        run: for f in infra/backup/*.sh infra/caddy/iniciar.sh; do sh -n "$f"; done

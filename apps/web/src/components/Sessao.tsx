@@ -189,6 +189,14 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     if (deslogado) router.replace("/login");
   }, [deslogado, router]);
 
+  // --- Segurança: o dono exige as duas etapas para o perfil e esta sessão não passou por elas:
+  // só "Minha conta" funciona até ativar (a API recusa o resto com 403).
+  const soConta = eu?.dois_fatores_pendente === true;
+  const foraDaConta = soConta && caminho !== "/conta";
+  useEffect(() => {
+    if (foraDaConta) router.replace("/conta");
+  }, [foraDaConta, router]);
+
   if (error && !deslogado) {
     return (
       <div className="grid min-h-dvh place-items-center p-6 text-center">
@@ -203,7 +211,9 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   }
   if (!eu) return <Carregando />;
 
-  const itens = MENU.filter((i) => (i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao)));
+  const itens = MENU.filter((i) => (i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao))).filter(
+    (i) => !soConta || i.href === "/conta", // --- Segurança: duas etapas pendentes
+  );
   const ativo = (href: string) => caminho === href || caminho.startsWith(`${href}/`);
 
   async function sair() {
@@ -295,7 +305,9 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
             </p>
           )}
 
-          <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8 print:max-w-none print:p-0">{children}</main>
+          <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8 print:max-w-none print:p-0">
+            {foraDaConta ? <Carregando /> : children}
+          </main>
         </div>
 
         {/* Barra inferior (celular) */}

@@ -23,6 +23,7 @@ from app.models import (
     Comissao,
     Configuracao,
     ConfiguracaoLinha,
+    ConfiguracaoSeguranca,
     CustoVeiculo,
     DebitoVeiculo,
     EtapaRegua,
@@ -61,6 +62,10 @@ ENTIDADES: dict[type, str] = {
     EtapaTransferencia: "etapa_transferencia",
     ConfiguracaoLinha: "configuracao_linha",
     Acordo: "acordo",
+    # --- Segurança: exigência das duas etapas por perfil. As sessões (`sessoes`) e os segredos
+    # das duas etapas não entram: ativar, desligar e redefinir viram eventos próprios
+    # (entidade "seguranca"), sem segredo nenhum no histórico.
+    ConfiguracaoSeguranca: "configuracao_seguranca",
 }
 
 # Campos de controle que não interessam ao histórico.
@@ -118,6 +123,8 @@ def _rotulo(obj: Any) -> str:
         return "da linha do veículo"
     if isinstance(obj, Acordo):
         return f"acordo nº {obj.id} da venda nº {obj.venda_id}"
+    if isinstance(obj, ConfiguracaoSeguranca):
+        return "de segurança"
     return f"nº {obj.id}"
 
 

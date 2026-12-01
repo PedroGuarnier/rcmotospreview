@@ -20,3 +20,7 @@ apps/api/uploads/
 
 # Sistema / editor
 .DS_Store
+
+# Configuração do rclone (cópia externa do backup): tem credencial, fica só no servidor
+infra/backup/rclone/*
+!infra/backup/rclone/.gitkeep

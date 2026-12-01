@@ -1,0 +1,30 @@
+# Proxy reverso da produção (docker-compose.prod.yml): HTTPS automático (Let's Encrypt) para o
+# site, o www do site e o sistema, tudo repassado para a web (Next), que separa site e sistema
+# pelo cabeçalho Host. O Caddy repassa o Host original sem mudar (é o padrão dele) e põe o IP do
+# navegador em X-Forwarded-For. SITE_HOST e SISTEMA_HOST saem de SITE_URL e SISTEMA_URL
+# (infra/caddy/iniciar.sh), então os endereços ficam num lugar só: o .env.
+{
+	# Avisos do Let's Encrypt (certificado perto de vencer) vão para este e-mail da loja.
+	email {$CADDY_EMAIL}
+}
+
+(rcmotos) {
+	# Os demais cabeçalhos de segurança vêm da web (next.config.ts); o HSTS fica aqui porque só
+	# vale sobre HTTPS. Sem includeSubDomains/preload: não obriga outros subdomínios da loja.
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	encode zstd gzip
+	# Fotos de veículo vão até FOTO_TAMANHO_MAX_MB (15 MB por padrão) cada.
+	request_body {
+		max_size 50MB
+	}
+	# O webhook do Asaas (POST /api/webhooks/asaas) passa por aqui como qualquer outra rota.
+	reverse_proxy web:3000
+	log
+}
+
+{$SITE_HOST}, www.{$SITE_HOST}, {$SISTEMA_HOST} {
+	import rcmotos
+}
