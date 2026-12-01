@@ -19,6 +19,8 @@ node_modules/
 apps/api/uploads/
 # Comprovantes das despesas (privados)
 apps/api/comprovantes/
+# Documentos anexados (privados: CRLV, CNH, contratos)
+apps/api/documentos/
 
 # Sistema / editor
 .DS_Store

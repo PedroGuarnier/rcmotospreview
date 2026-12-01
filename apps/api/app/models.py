@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -171,6 +172,13 @@ class Veiculo(Base):
     # entrada é feita no sistema do RENAVE e a equipe anota aqui.
     renave_entrada_em: Mapped[date | None] = mapped_column(Date)
     renave_entrada_protocolo: Mapped[str | None] = mapped_column(String(40))
+    # ---- Avaliação FIPE (app/fipe.py): o que a equipe escolheu na consulta, como referência.
+    # `fipe_chave` ("moto:80:11239:2025-1") refaz a mesma consulta nos meses seguintes.
+    fipe_codigo: Mapped[str | None] = mapped_column(String(12))
+    fipe_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    fipe_referencia: Mapped[str | None] = mapped_column(String(30))  # "dezembro de 2026"
+    fipe_descricao: Mapped[str | None] = mapped_column(String(200))
+    fipe_chave: Mapped[str | None] = mapped_column(String(60))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -1235,3 +1243,236 @@ class AuditLog(Base):
     resumo: Mapped[str | None] = mapped_column(String(300))
     alteracoes: Mapped[dict | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Interessados, documentos e FIPE ----------
+
+
+class OrigemInteressado(enum.StrEnum):
+    loja = "loja"
+    whatsapp = "whatsapp"
+    instagram = "instagram"
+    site = "site"  # "Me avise quando chegar" (com consentimento)
+    indicacao = "indicacao"
+    outro = "outro"
+
+
+class SituacaoInteressado(enum.StrEnum):
+    novo = "novo"
+    em_contato = "em_contato"
+    negociando = "negociando"
+    comprou = "comprou"
+    desistiu = "desistiu"
+
+
+INTERESSADO_ATIVO = (
+    SituacaoInteressado.novo,
+    SituacaoInteressado.em_contato,
+    SituacaoInteressado.negociando,
+)
+
+
+class Interessado(Base):
+    """Quem procurou a loja e ainda não comprou: o que procura, quem atende e quando retornar.
+
+    Quando um veículo passa a "à venda" e combina com o interesse, sai um aviso para o
+    responsável (`AvisoInteressado`), com a mensagem pronta para o WhatsApp (`app/interessados.py`).
+    """
+
+    __tablename__ = "interessados"
+    __table_args__ = (
+        Index("ix_interessados_telefone", "telefone"),
+        Index("ix_interessados_situacao", "situacao"),
+        Index("ix_interessados_proximo_contato", "proximo_contato"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(160))
+    telefone: Mapped[str] = mapped_column(String(20))  # WhatsApp, só dígitos, com DDD
+    # Interesse (tudo opcional; o que estiver preenchido precisa bater)
+    tipo: Mapped[TipoVeiculo | None] = mapped_column(_enum(TipoVeiculo))
+    marcas: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    modelos: Mapped[list[str]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'::jsonb")
+    )
+    ano_min: Mapped[int | None] = mapped_column(Integer)
+    ano_max: Mapped[int | None] = mapped_column(Integer)
+    preco_min: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    preco_max: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    observacao: Mapped[str | None] = mapped_column(Text)
+    origem: Mapped[OrigemInteressado] = mapped_column(_enum(OrigemInteressado))
+    situacao: Mapped[SituacaoInteressado] = mapped_column(
+        _enum(SituacaoInteressado), default=SituacaoInteressado.novo
+    )
+    responsavel_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    proximo_contato: Mapped[date | None] = mapped_column(Date)
+    ultimo_contato_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Comprou: o cadastro do cliente (ligado na venda, pelo telefone, ou à mão)
+    cliente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clientes.id", ondelete="SET NULL"), index=True
+    )
+    # Pedido pelo site: quando e com qual texto a pessoa concordou (LGPD)
+    consentimento_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    consentimento_texto: Mapped[str | None] = mapped_column(String(400))
+    criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    responsavel: Mapped[Usuario | None] = relationship(foreign_keys=[responsavel_id])
+    cliente: Mapped[Cliente | None] = relationship()
+    anotacoes: Mapped[list["AnotacaoInteressado"]] = relationship(
+        back_populates="interessado",
+        cascade="all, delete-orphan",
+        order_by="AnotacaoInteressado.id.desc()",
+    )
+    veiculos: Mapped[list["InteresseVeiculo"]] = relationship(
+        back_populates="interessado",
+        cascade="all, delete-orphan",
+        order_by="InteresseVeiculo.id",
+    )
+    avisos: Mapped[list["AvisoInteressado"]] = relationship(
+        back_populates="interessado",
+        cascade="all, delete-orphan",
+        order_by="AvisoInteressado.id.desc()",
+    )
+
+    @property
+    def ativo(self) -> bool:
+        return self.situacao in INTERESSADO_ATIVO
+
+
+class AnotacaoInteressado(Base):
+    """Histórico do atendimento: cada contato, com data e autor. Só inserção."""
+
+    __tablename__ = "interessado_anotacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    interessado_id: Mapped[int] = mapped_column(
+        ForeignKey("interessados.id", ondelete="CASCADE"), index=True
+    )
+    texto: Mapped[str] = mapped_column(Text)
+    autor_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    autor_nome: Mapped[str | None] = mapped_column(String(120))  # vazio = o sistema
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    interessado: Mapped[Interessado] = relationship(back_populates="anotacoes")
+
+
+class InteresseVeiculo(Base):
+    """Veículo do estoque que o interessado quer (ou viu). Voltou "à venda": combina."""
+
+    __tablename__ = "interessado_veiculos"
+    __table_args__ = (
+        Index("uq_interessado_veiculos", "interessado_id", "veiculo_id", unique=True),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    interessado_id: Mapped[int] = mapped_column(ForeignKey("interessados.id", ondelete="CASCADE"))
+    veiculo_id: Mapped[int] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="CASCADE"), index=True
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    interessado: Mapped[Interessado] = relationship(back_populates="veiculos")
+    veiculo: Mapped[Veiculo] = relationship()
+
+
+class AvisoInteressado(Base):
+    """Chegou um veículo que combina com o interessado: aviso interno para o responsável, com a
+    mensagem pronta. Nada sai sozinho para o cliente: o vendedor envia pelo WhatsApp dele e marca
+    como avisado (o WhatsApp oficial ainda não existe). Um aviso por interessado e veículo."""
+
+    __tablename__ = "interessado_avisos"
+    __table_args__ = (Index("uq_interessado_avisos", "interessado_id", "veiculo_id", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    interessado_id: Mapped[int] = mapped_column(ForeignKey("interessados.id", ondelete="CASCADE"))
+    veiculo_id: Mapped[int] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="CASCADE"), index=True
+    )
+    mensagem: Mapped[str] = mapped_column(Text)
+    # pendente | enviado (o vendedor mandou) | descartado (não fazia sentido)
+    status: Mapped[str] = mapped_column(String(12), default="pendente")
+    resolvido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolvido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    interessado: Mapped[Interessado] = relationship(back_populates="avisos")
+    veiculo: Mapped[Veiculo] = relationship()
+
+
+class TipoDocumento(enum.StrEnum):
+    # do veículo
+    crlv = "crlv"
+    nota_compra = "nota_compra"  # nota ou recibo de compra
+    vistoria = "vistoria"
+    # do cliente
+    cnh_rg = "cnh_rg"
+    comprovante_residencia = "comprovante_residencia"
+    contrato = "contrato"  # contrato assinado
+    outro = "outro"
+
+
+DOCUMENTOS_DO_VEICULO = (
+    TipoDocumento.crlv,
+    TipoDocumento.nota_compra,
+    TipoDocumento.vistoria,
+    TipoDocumento.outro,
+)
+DOCUMENTOS_DO_CLIENTE = (
+    TipoDocumento.cnh_rg,
+    TipoDocumento.comprovante_residencia,
+    TipoDocumento.contrato,
+    TipoDocumento.outro,
+)
+
+
+class Documento(Base):
+    """Documento anexado ao veículo ou ao cliente. PRIVADO: o arquivo fica em DOCUMENTOS_DIR,
+    fora da pasta pública das fotos, com nome aleatório, e só sai pela rota com login e
+    permissão (`app/rotas/documentos.py`)."""
+
+    __tablename__ = "documentos"
+    __table_args__ = (
+        # cada documento é de um veículo OU de um cliente
+        CheckConstraint(
+            "(veiculo_id IS NULL) <> (cliente_id IS NULL)", name="ck_documentos_um_dono"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    veiculo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("veiculos.id", ondelete="CASCADE"), index=True
+    )
+    cliente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clientes.id", ondelete="CASCADE"), index=True
+    )
+    tipo: Mapped[TipoDocumento] = mapped_column(_enum(TipoDocumento))
+    descricao: Mapped[str | None] = mapped_column(String(200))
+    nome_original: Mapped[str] = mapped_column(String(200))  # nome no download
+    arquivo: Mapped[str] = mapped_column(String(255))  # relativo a DOCUMENTOS_DIR
+    formato: Mapped[str] = mapped_column(String(10))  # pdf | jpg | png
+    tamanho: Mapped[int] = mapped_column(Integer)  # bytes
+    enviado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    enviado_por: Mapped[Usuario | None] = relationship()
+
+
+class FipeCache(Base):
+    """Respostas da tabela FIPE (API Parallelum), guardadas por mês: a tabela muda uma vez por
+    mês e a API gratuita tem limite diário. Cache técnico (gravado por SQL direto, como a contagem
+    do site): não é dado de negócio e fica fora do audit log."""
+
+    __tablename__ = "fipe_cache"
+
+    chave: Mapped[str] = mapped_column(String(160), primary_key=True)  # caminho na API
+    mes: Mapped[str] = mapped_column(String(7))  # AAAA-MM em que foi buscada (fuso da loja)
+    dados: Mapped[dict | list] = mapped_column(JSONB)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

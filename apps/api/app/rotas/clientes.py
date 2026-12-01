@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import schemas
 from app.db import obter_db
-from app.models import Cliente, Usuario
-from app.permissoes import P, exigir
+from app.interessados import filtro_visiveis, resumo_interesse
+from app.models import Cliente, Interessado, Usuario, Venda
+from app.permissoes import P, exigir, pode
 from app.validacao import so_digitos
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
@@ -74,3 +75,56 @@ def atualizar(
         setattr(cliente, campo, valor)
     db.commit()
     return cliente
+
+
+# ---------- Ficha do cliente: dados, compras e interessados ligados (os documentos têm rota
+# própria, com permissão própria: app/rotas/documentos.py)
+
+
+@router.get("/{cliente_id}/ficha", response_model=schemas.ClienteFicha)
+def ficha(
+    cliente_id: int,
+    usuario: Usuario = Depends(exigir(P.clientes_ver)),
+    db: Session = Depends(obter_db),
+):
+    cliente = db.get(Cliente, cliente_id)
+    if cliente is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cliente não encontrado.")
+    consulta = (
+        select(Venda)
+        .where(Venda.cliente_id == cliente.id)
+        .options(selectinload(Venda.veiculo))
+        .order_by(Venda.data_venda.desc(), Venda.id.desc())
+    )
+    if not pode(usuario, P.vendas_ver_todas):
+        consulta = consulta.where(Venda.vendedor_id == usuario.id)  # vendedor: só as dele
+    compras = [
+        schemas.CompraDoCliente(
+            venda_id=v.id,
+            data_venda=v.data_venda,
+            valor=v.valor,
+            status=v.status,
+            veiculo=schemas.VeiculoRef(
+                id=v.veiculo.id,
+                descricao=v.veiculo.descricao,
+                tipo=v.veiculo.tipo,
+                placa=v.veiculo.placa,
+            ),
+        )
+        for v in db.scalars(consulta)
+    ]
+    ligados = []
+    if pode(usuario, P.interessados_ver):
+        ligados = [
+            schemas.InteressadoDoCliente(
+                id=i.id, nome=i.nome, situacao=i.situacao, resumo=resumo_interesse(i)
+            )
+            for i in db.scalars(
+                select(Interessado)
+                .where(Interessado.cliente_id == cliente.id, filtro_visiveis(usuario))
+                .order_by(Interessado.id.desc())
+            )
+        ]
+    return schemas.ClienteFicha(
+        cliente=schemas.ClienteOut.model_validate(cliente), compras=compras, interessados=ligados
+    )

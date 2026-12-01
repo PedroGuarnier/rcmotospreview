@@ -24,6 +24,11 @@ os.environ["ASAAS_URL"] = "https://api-sandbox.asaas.com/v3"
 os.environ["ASAAS_API_KEY"] = ""
 os.environ["ASAAS_WEBHOOK_TOKEN"] = "token-do-webhook-de-teste"
 os.environ["COBRANCA_CANAL"] = "registro"
+# Documentos anexados: pasta privada própria, fora da pasta pública das fotos. Nem a FIPE é
+# chamada de verdade (test_fipe.py injeta um transporte falso; este endereço não existe).
+os.environ["DOCUMENTOS_DIR"] = tempfile.mkdtemp(prefix="rcmotos-documentos-")
+os.environ["FIPE_URL"] = "https://fipe.invalido/fipe/api/v1"
+os.environ["SITE_URL"] = ""
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

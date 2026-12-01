@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { ConsultaFipe, type AvaliacaoFipe } from "@/components/fipe/ConsultaFipe";
+import { usePode } from "@/components/Sessao";
 import { api } from "@/lib/api";
 import { SITUACAO, SITUACOES_ESTOQUE, valorParaApi, valorParaCampo } from "@/lib/formato";
 import type { Situacao, TipoVeiculo, VeiculoDetalhe } from "@/lib/tipos";
@@ -36,6 +38,20 @@ export function FormVeiculo({
   const [valorCompra, setValorCompra] = useState(valorParaCampo(veiculo?.valor_compra));
   const [precoVenda, setPrecoVenda] = useState(valorParaCampo(veiculo?.preco_venda));
   const { ocupado, erro, executar } = useAcao();
+  // Avaliação FIPE (opcional): o que for escolhido na consulta vai junto ao salvar.
+  const pode = usePode();
+  const [fipe, setFipe] = useState<(AvaliacaoFipe & { codigo: string | null }) | null>(
+    veiculo?.fipe_valor
+      ? {
+          chave: veiculo.fipe_chave,
+          valor: veiculo.fipe_valor,
+          referencia: veiculo.fipe_referencia,
+          descricao: veiculo.fipe_descricao,
+          codigo: veiculo.fipe_codigo,
+        }
+      : null,
+  );
+  const [consultandoFipe, setConsultandoFipe] = useState(Boolean(veiculo?.fipe_valor));
 
   const campo = (nome: keyof typeof f) => ({
     value: f[nome],
@@ -61,6 +77,11 @@ export function FormVeiculo({
         observacoes: f.observacoes || null,
         valor_compra: valorParaApi(valorCompra),
         preco_venda: valorParaApi(precoVenda),
+        fipe_codigo: fipe?.codigo || null,
+        fipe_valor: fipe?.valor ?? null,
+        fipe_referencia: fipe?.referencia ?? null,
+        fipe_descricao: fipe?.descricao ?? null,
+        fipe_chave: fipe?.chave ?? null,
       };
       if (!veiculo) corpo.situacao = situacao;
       const salvo = veiculo
@@ -106,6 +127,42 @@ export function FormVeiculo({
           dica="Obrigatório para colocar à venda"
         />
       </div>
+      <fieldset className="rounded-2xl border border-borda p-4">
+        <legend className="px-1 text-sm font-semibold">Avaliação FIPE (opcional)</legend>
+        {consultandoFipe ? (
+          <ConsultaFipe
+            tipo={tipo}
+            sugestao={{ marca: f.marca, modelo: f.modelo, ano: numeroOuNulo(f.ano_modelo) }}
+            atual={fipe}
+            comparar={[
+              ...(pode("custos.ver") ? [{ rotulo: "Valor de compra", valor: valorParaApi(valorCompra) }] : []),
+              { rotulo: "Preço de venda", valor: valorParaApi(precoVenda) },
+            ]}
+            aoEscolher={(r) =>
+              setFipe(
+                r
+                  ? {
+                      chave: r.chave,
+                      valor: r.valor,
+                      referencia: r.mes_referencia,
+                      descricao: r.descricao,
+                      codigo: r.codigo_fipe,
+                    }
+                  : null,
+              )
+            }
+          />
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
+              Compare a compra e o preço com a tabela FIPE do mês. Fica guardado no veículo.
+            </p>
+            <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
+              Consultar FIPE
+            </Botao>
+          </div>
+        )}
+      </fieldset>
       {!veiculo && (
         <Selecao
           rotulo="Situação"

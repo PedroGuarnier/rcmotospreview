@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { GraficoMeses } from "@/components/GraficoMeses";
 import { PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
+import { Retornos } from "@/components/interessados/Retornos";
 import { PendenciasLinha } from "@/components/linha/Pendencias";
 import { MetasDoPainel } from "@/components/gestao/Metas";
 import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
@@ -143,6 +144,12 @@ function Conteudo() {
       {pode("metas.ver_todas") && (
         <div className="mt-4">
           <MetasDoPainel />
+        </div>
+      )}
+      {/* Interessados: retornos de hoje e atrasados, e "chegou o que procuravam" (some sem pendência) */}
+      {pode("interessados.ver") && (
+        <div className="mt-4 empty:hidden">
+          <Retornos />
         </div>
       )}
 

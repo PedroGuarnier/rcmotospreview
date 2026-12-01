@@ -73,6 +73,20 @@ class Config(BaseSettings):
     # /arquivos). Só saem por GET /despesas/{id}/comprovante, com login e permissão.
     comprovantes_dir: Path = Path("comprovantes")
     comprovante_tamanho_max_mb: int = 10
+    # ---- Interessados, documentos e FIPE
+    # Documentos anexados (CRLV, CNH, contrato...): PRIVADOS. Pasta própria, fora de UPLOADS_DIR
+    # (que é servida sem login em /arquivos). Em produção, um volume só dela, com backup.
+    documentos_dir: Path = Path("documentos")
+    documento_tamanho_max_mb: int = 10
+    # Endereço público do site (o mesmo SITE_URL da web): vai no link do anúncio da mensagem
+    # pronta para o interessado. Vazio = a mensagem sai sem o link.
+    site_url: str = ""
+    # Interessado sem compra e sem nenhum movimento há N meses é apagado (LGPD: o que a loja
+    # não precisa guardar). 0 = nunca apaga.
+    interessados_retencao_meses: int = 12
+    # Tabela FIPE: API gratuita da Parallelum (limite diário por IP; respostas em cache no banco).
+    fipe_url: str = "https://parallelum.com.br/fipe/api/v1"
+    fipe_timeout_segundos: float = 8.0
 
     @property
     def asaas_sandbox(self) -> bool:

@@ -1,4 +1,5 @@
 import enum
+import re
 import unicodedata
 from datetime import date, datetime
 from decimal import Decimal
@@ -11,6 +12,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    StrictBool,
     StringConstraints,
     model_validator,
 )
@@ -21,12 +23,14 @@ from app.models import (
     FormaDespesa,
     FormaPagamento,
     MeioPagamento,
+    OrigemInteressado,
     Perfil,
     RegraComissao,
     Semaforo,
     Situacao,
     SituacaoDebito,
     SituacaoGravame,
+    SituacaoInteressado,
     SituacaoParcela,
     StatusAcordo,
     StatusCobranca,
@@ -34,6 +38,7 @@ from app.models import (
     StatusVenda,
     TipoCusto,
     TipoDebito,
+    TipoDocumento,
     TipoPagamento,
     TipoVeiculo,
 )
@@ -140,6 +145,16 @@ class PessoaRef(Modelo):
 
 # ---------- Estoque ----------
 
+# ---- FIPE no veículo: código "811080-8", chave da consulta "moto:80:11239:2025-1"
+FipeCodigo = Annotated[str | None, StringConstraints(strip_whitespace=True, pattern=r"^\d{6}-\d$")]
+FipeChave = Annotated[
+    str | None,
+    StringConstraints(
+        strip_whitespace=True, pattern=r"^(moto|carro):\d{1,7}:\d{1,7}:\d{4,5}-\d{1,2}$"
+    ),
+]
+TextoFipe = Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=200)]
+
 SITUACOES_MANUAIS_ESTOQUE = {
     Situacao.compra,
     Situacao.documentacao,
@@ -164,6 +179,12 @@ class VeiculoCriar(BaseModel):
     preco_venda: ValorPositivo | None = None
     situacao: Situacao = Situacao.compra
     observacoes: TextoOpcional = None
+    # ---- Avaliação FIPE (opcional; ver FipeDoVeiculo)
+    fipe_codigo: FipeCodigo = None
+    fipe_valor: ValorPositivo | None = None
+    fipe_referencia: TextoFipe = None
+    fipe_descricao: TextoFipe = None
+    fipe_chave: FipeChave = None
 
 
 class VeiculoAtualizar(BaseModel):
@@ -182,6 +203,12 @@ class VeiculoAtualizar(BaseModel):
     preco_venda: ValorPositivo | None = None
     situacao: Situacao | None = None
     observacoes: TextoOpcional = None
+    # ---- Avaliação FIPE (todos nulos = tira a avaliação)
+    fipe_codigo: FipeCodigo = None
+    fipe_valor: ValorPositivo | None = None
+    fipe_referencia: TextoFipe = None
+    fipe_descricao: TextoFipe = None
+    fipe_chave: FipeChave = None
 
 
 class CustoCriar(BaseModel):
@@ -255,6 +282,12 @@ class VeiculoDetalhe(VeiculoOut):
     venda: VendaDoVeiculo | None = None
     # Venda nova: o veículo entrou no estoque na troca desta venda
     troca_da_venda: int | None = None
+    # ---- Avaliação FIPE guardada no veículo (referência pública: vê quem vê o estoque)
+    fipe_codigo: str | None = None
+    fipe_valor: Decimal | None = None
+    fipe_referencia: str | None = None
+    fipe_descricao: str | None = None
+    fipe_chave: str | None = None
 
 
 # ---------- Clientes ----------
@@ -1930,6 +1963,313 @@ class HistoricoMetas(BaseModel):
 
 class CopiarMetas(BaseModel):
     mes: Mes  # para onde copiar (a origem é o mês anterior)
+
+
+# ---------- Interessados (CRM), "me avise quando chegar", documentos e FIPE ----------
+
+# Caracteres de controle (NUL e companhia) saem antes de tudo: o Postgres recusa NUL em texto
+# (seria erro 500, inclusive na rota pública do site). Quebra de linha e tabulação ficam.
+_CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sem_controle(valor: Any) -> Any:
+    return _CONTROLE.sub("", valor) if isinstance(valor, str) else valor
+
+
+SemControle = BeforeValidator(sem_controle)
+TextoLimpo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1), SemControle]
+TelefoneObrigatorio = Annotated[str, AfterValidator(validacao.normalizar_telefone)]
+TermoInteresse = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60), SemControle
+]
+TextoLongo = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000), SemControle
+]
+ObservacaoInteresse = Annotated[
+    str | None,
+    StringConstraints(max_length=2000),
+    SemControle,
+    AfterValidator(_vazio_para_none(str.strip)),
+]
+
+
+def _data_de_retorno(dia: date | None) -> date | None:
+    """Próximo contato: data plausível (um 01/01/1900 digitado errado viraria "atrasado 46 mil
+    dias" no topo da lista de todo mundo)."""
+    if dia is not None and not date(2000, 1, 1) <= dia <= date(2100, 12, 31):
+        raise ValueError("Data do próximo contato fora do esperado.")
+    return dia
+
+
+DataRetorno = Annotated[date | None, AfterValidator(_data_de_retorno)]
+
+
+def _sem_repetir(termos: list[str]) -> list[str]:
+    vistos: set[str] = set()
+    saida = []
+    for termo in termos:
+        chave = " ".join(termo.casefold().split())
+        if chave and chave not in vistos:
+            vistos.add(chave)
+            saida.append(" ".join(termo.split()))
+    return saida
+
+
+class _Interesse(BaseModel):
+    """O que a pessoa procura. Tudo opcional; o que estiver preenchido precisa bater."""
+
+    tipo: TipoVeiculo | None = None
+    marcas: Annotated[list[TermoInteresse], Field(max_length=10)] = []
+    modelos: Annotated[list[TermoInteresse], Field(max_length=10)] = []
+    ano_min: int | None = Field(None, ge=1950, le=2100)
+    ano_max: int | None = Field(None, ge=1950, le=2100)
+    preco_min: Valor | None = None
+    preco_max: Valor | None = None
+    observacao: ObservacaoInteresse = None
+
+    @model_validator(mode="after")
+    def _conferir_faixas(self) -> Self:
+        self.marcas = _sem_repetir(self.marcas or [])
+        self.modelos = _sem_repetir(self.modelos or [])
+        if self.ano_min and self.ano_max and self.ano_min > self.ano_max:
+            raise ValueError("O ano inicial não pode ser maior que o ano final.")
+        if (
+            self.preco_min is not None
+            and self.preco_max is not None
+            and self.preco_min > self.preco_max
+        ):
+            raise ValueError("O preço mínimo não pode ser maior que o máximo.")
+        return self
+
+
+class InteressadoCriar(_Interesse):
+    nome: TextoLimpo = Field(max_length=160)
+    telefone: TelefoneObrigatorio
+    origem: OrigemInteressado = OrigemInteressado.loja
+    situacao: SituacaoInteressado = SituacaoInteressado.novo
+    # Ausente = quem está cadastrando; null = sem responsável (todos os vendedores veem)
+    responsavel_id: int | None = None
+    proximo_contato: DataRetorno = None
+    veiculo_ids: Annotated[list[int], Field(max_length=20)] = []
+    anotacao: ObservacaoInteresse = None  # primeira anotação do atendimento
+
+
+class InteressadoEditar(BaseModel):
+    """Só os campos enviados mudam (null limpa o que pode ficar vazio)."""
+
+    nome: TextoLimpo | None = Field(None, max_length=160)
+    telefone: Telefone = None
+    tipo: TipoVeiculo | None = None
+    marcas: Annotated[list[TermoInteresse], Field(max_length=10)] | None = None
+    modelos: Annotated[list[TermoInteresse], Field(max_length=10)] | None = None
+    ano_min: int | None = Field(None, ge=1950, le=2100)
+    ano_max: int | None = Field(None, ge=1950, le=2100)
+    preco_min: Valor | None = None
+    preco_max: Valor | None = None
+    observacao: ObservacaoInteresse = None
+    origem: OrigemInteressado | None = None
+    situacao: SituacaoInteressado | None = None
+    responsavel_id: int | None = None
+    proximo_contato: DataRetorno = None
+    cliente_id: int | None = None  # comprou: liga ao cadastro do cliente
+
+    @model_validator(mode="after")
+    def _limpar_listas(self) -> Self:
+        if self.marcas is not None:
+            self.marcas = _sem_repetir(self.marcas)
+        if self.modelos is not None:
+            self.modelos = _sem_repetir(self.modelos)
+        return self
+
+
+class AnotacaoCriar(BaseModel):
+    texto: TextoLongo
+    # opcionais, para registrar o contato e marcar o próximo de uma vez
+    proximo_contato: DataRetorno = None
+    situacao: SituacaoInteressado | None = None
+
+
+class AnotacaoOut(Modelo):
+    id: int
+    texto: str
+    autor_nome: str | None  # vazio = registrado pelo sistema
+    criado_em: datetime
+
+
+class VeiculoInteresse(BaseModel):
+    id: int
+    descricao: str
+    tipo: TipoVeiculo
+    situacao: Situacao
+    preco_venda: Decimal | None
+    foto_capa: str | None
+
+
+class AvisoInteressadoOut(BaseModel):
+    id: int
+    interessado_id: int
+    interessado_nome: str
+    telefone: str
+    responsavel: PessoaRef | None
+    veiculo: VeiculoInteresse
+    mensagem: str
+    link_whatsapp: str  # wa.me com a mensagem pronta
+    status: Literal["pendente", "enviado", "descartado"]
+    criado_em: datetime
+    resolvido_em: datetime | None
+
+
+class AvisoResolver(BaseModel):
+    status: Literal["enviado", "descartado"]
+
+
+class InteressadoResumo(BaseModel):
+    id: int
+    nome: str
+    telefone: str
+    tipo: TipoVeiculo | None
+    marcas: list[str]
+    modelos: list[str]
+    ano_min: int | None
+    ano_max: int | None
+    preco_min: Decimal | None
+    preco_max: Decimal | None
+    observacao: str | None
+    resumo: str  # "moto Honda Biz, até R$ 13.000" (vazio sem critério)
+    origem: OrigemInteressado
+    situacao: SituacaoInteressado
+    responsavel: PessoaRef | None
+    proximo_contato: date | None
+    dias_atraso: int | None  # retorno vencido há N dias (0 = hoje)
+    ultimo_contato_em: datetime | None
+    criado_em: datetime
+    avisos_pendentes: int
+    link_whatsapp: str
+
+
+class InteressadoDetalhe(InteressadoResumo):
+    cliente: PessoaRef | None
+    consentimento_em: datetime | None
+    consentimento_texto: str | None
+    anotacoes: list[AnotacaoOut]
+    veiculos: list[VeiculoInteresse]
+    avisos: list[AvisoInteressadoOut]
+    # à venda agora e combinando (calculado na hora; não gera aviso)
+    combinam_agora: list[VeiculoInteresse]
+    sem_criterio: bool  # interesse sem nada além do tipo: não combina com nada
+
+
+class InteressadosLista(BaseModel):
+    interessados: list[InteressadoResumo]
+    total: int  # sem o limite da página
+
+
+class RetornosOut(BaseModel):
+    hoje: date
+    retornos: list[InteressadoResumo]  # retorno marcado para hoje ou antes
+    avisos: list[AvisoInteressadoOut]  # chegou o que procuravam: falta avisar
+
+
+class InteresseVeiculoCriar(BaseModel):
+    veiculo_id: int
+
+
+class InteressadoDoVeiculo(BaseModel):
+    id: int
+    nome: str
+    situacao: SituacaoInteressado
+    responsavel: PessoaRef | None
+    resumo: str
+    motivo: Literal["marcou", "combina"]  # marcou o veículo ou o interesse combina
+    aviso_id: int | None
+    aviso_status: str | None
+
+
+class AviseMe(BaseModel):
+    """Corpo de POST /publico/avise-me (site). Qualquer outro campo é recusado."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nome: TextoLimpo = Field(max_length=120)
+    whatsapp: TelefoneObrigatorio
+    procura: TextoLimpo = Field(max_length=500)
+    # Explícito: só o booleano true vale ("true", 1 ou "sim" não contam como marcar a caixa)
+    consentimento: StrictBool
+    tipo: TipoVeiculo | None = None
+    veiculo_id: int | None = Field(None, ge=1, le=2_147_483_647)  # "quero algo parecido"
+    # Armadilha para robô: campo escondido no formulário. Gente não preenche.
+    site: Annotated[str, StringConstraints(max_length=300), SemControle] = ""
+
+    @model_validator(mode="after")
+    def _exigir_consentimento(self) -> Self:
+        if not self.consentimento:
+            raise ValueError(
+                "Para a loja avisar você, marque que concorda com o uso do seu nome e WhatsApp."
+            )
+        return self
+
+
+class AviseMeOut(BaseModel):
+    recebido: bool = True
+
+
+class DocumentoOut(BaseModel):
+    id: int
+    tipo: TipoDocumento
+    descricao: str | None
+    nome_original: str
+    formato: str
+    tamanho: int
+    criado_em: datetime
+    enviado_por: str | None
+    url: str  # /documentos/{id}/arquivo (com login e permissão)
+
+
+class CompraDoCliente(BaseModel):
+    venda_id: int
+    data_venda: date
+    valor: Decimal
+    status: StatusVenda
+    veiculo: VeiculoRef
+
+
+class InteressadoDoCliente(BaseModel):
+    id: int
+    nome: str
+    situacao: SituacaoInteressado
+    resumo: str
+
+
+class ClienteFicha(BaseModel):
+    cliente: ClienteOut
+    compras: list[CompraDoCliente]  # só as que o perfil vê (vendedor: as dele)
+    interessados: list[InteressadoDoCliente]  # só com interessados.ver (e os que ele vê)
+
+
+class ItemFipe(BaseModel):
+    codigo: str
+    nome: str
+
+
+class ListaFipe(BaseModel):
+    itens: list[ItemFipe]
+    mes: str  # AAAA-MM em que a lista foi buscada
+    desatualizado: bool  # a FIPE não respondeu: lista guardada de outro mês
+
+
+class ValorFipe(BaseModel):
+    tipo: TipoVeiculo
+    chave: str  # refaz a consulta: "moto:80:11239:2025-1"
+    codigo_fipe: str
+    valor: Decimal
+    mes_referencia: str  # "dezembro de 2026"
+    marca: str
+    modelo: str
+    ano_modelo: int | None
+    zero_km: bool
+    combustivel: str
+    descricao: str
+    desatualizado: bool  # a FIPE não respondeu: valor guardado de outro mês
 
 
 CobrancaDetalhe.model_rebuild()

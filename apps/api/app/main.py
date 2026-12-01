@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app import audit
 from app.config import obter_config
 from app.db import SessionLocal
+from app.interessados import instalar as instalar_interessados
 from app.linha import instalar as instalar_linha
 from app.rotas import (
     acordos,
@@ -17,12 +18,16 @@ from app.rotas import (
     cobranca,
     comissoes,
     configuracoes,
+    documentos,
+    fipe,
     historico,
+    interessados,
     linha,
     painel,
     procedencia,
     procura,
     publico,
+    publico_interesse,
     usuarios,
     veiculos,
     vendas,
@@ -32,6 +37,7 @@ from app.rotas import (
 cfg = obter_config()
 audit.instalar(SessionLocal)
 instalar_linha(SessionLocal)  # entrada nas etapas e baixa do gravame
+instalar_interessados(SessionLocal)  # veículo à venda que combina; interessado que comprou
 
 app = FastAPI(
     title="RC Motos Digital — API",
@@ -60,6 +66,11 @@ for modulo in (
     acordos,
     webhooks,
     publico,
+    # interessados, avise-me do site, documentos e FIPE
+    interessados,
+    documentos,
+    fipe,
+    publico_interesse,
 ):
     app.include_router(modulo.router)
 
@@ -77,6 +88,11 @@ for modulo in (despesas, resultado, relatorios, metas):
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")
+
+# Documentos anexados são privados: a pasta deles nunca fica dentro da pasta pública das fotos.
+_publica, _privada = cfg.uploads_dir.resolve(), cfg.documentos_dir.resolve()
+if _privada == _publica or _publica in _privada.parents or _privada in _publica.parents:
+    raise RuntimeError("DOCUMENTOS_DIR não pode ficar dentro de UPLOADS_DIR (nem o contrário).")
 
 
 @app.exception_handler(IntegrityError)

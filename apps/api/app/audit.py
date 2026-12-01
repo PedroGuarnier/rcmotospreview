@@ -16,8 +16,10 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Acordo,
+    AnotacaoInteressado,
     Aporte,
     AuditLog,
+    AvisoInteressado,
     CategoriaDespesa,
     Cliente,
     Cobranca,
@@ -29,9 +31,12 @@ from app.models import (
     DebitoVeiculo,
     Despesa,
     DespesaRecorrente,
+    Documento,
     EtapaRegua,
     EtapaTransferencia,
     FotoVeiculo,
+    Interessado,
+    InteresseVeiculo,
     LaudoProcedencia,
     MetaVendedor,
     Parcela,
@@ -75,7 +80,25 @@ ENTIDADES: dict[type, str] = {
     Despesa: "despesa",
     DespesaRecorrente: "despesa_recorrente",
     MetaVendedor: "meta",
+    # Interessados e documentos. O cache da FIPE (`fipe_cache`) fica de fora: é cache técnico.
+    Interessado: "interessado",
+    AnotacaoInteressado: "anotacao_interessado",
+    InteresseVeiculo: "interesse_veiculo",
+    AvisoInteressado: "aviso_interessado",
+    Documento: "documento",
 }
+
+# Dados pessoais de quem pediu aviso (o cadastro pode ser apagado a pedido, LGPD; o histórico
+# não é alterado): o histórico guarda só o final do telefone.
+MASCARADOS: dict[type, set[str]] = {Interessado: {"telefone"}}
+
+
+def _mascarar(obj: Any, chave: str, valor: Any) -> Any:
+    if valor is None or chave not in MASCARADOS.get(type(obj), ()):
+        return valor
+    texto = str(valor)
+    return f"•••{texto[-4:]}" if len(texto) > 4 else "•••"
+
 
 # Campos de controle que não interessam ao histórico.
 IGNORAR = {
@@ -147,6 +170,17 @@ def _rotulo(obj: Any) -> str:
         return f"despesa recorrente: {obj.descricao}"
     if isinstance(obj, MetaVendedor):
         return f"meta de {obj.mes:%m/%Y} do vendedor nº {obj.vendedor_id}"
+    if isinstance(obj, Interessado):
+        return f"interessado: {obj.nome}"
+    if isinstance(obj, AnotacaoInteressado):
+        return f"anotação do interessado nº {obj.interessado_id}: {obj.texto}"
+    if isinstance(obj, InteresseVeiculo):
+        return f"veículo de interesse do interessado nº {obj.interessado_id}"
+    if isinstance(obj, AvisoInteressado):
+        return f"aviso de chegada para o interessado nº {obj.interessado_id} ({obj.status})"
+    if isinstance(obj, Documento):
+        dono = f"veículo nº {obj.veiculo_id}" if obj.veiculo_id else f"cliente nº {obj.cliente_id}"
+        return f"documento ({obj.tipo}) do {dono}: {obj.nome_original}"
     return f"nº {obj.id}"
 
 
@@ -165,7 +199,7 @@ def _retrato(obj: Any) -> dict:
     for chave in _colunas(obj):
         if chave in IGNORAR or chave in SECRETOS or chave == "id":
             continue
-        valor = getattr(obj, chave)
+        valor = _mascarar(obj, chave, getattr(obj, chave))
         if valor is not None:
             dados[chave] = _json(valor)
     return dados
@@ -186,6 +220,7 @@ def _diferencas(obj: Any) -> dict:
         antes = hist.deleted[0] if hist.deleted else None
         depois = hist.added[0] if hist.added else None
         if antes != depois:
+            antes, depois = _mascarar(obj, chave, antes), _mascarar(obj, chave, depois)
             dif[chave] = {"de": _json(antes), "para": _json(depois)}
     return dif
 

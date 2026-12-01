@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { ListaEventos } from "@/components/Eventos";
 import { ParcelasDaVenda } from "@/components/cobranca/ParcelasDaVenda";
+import { Documentos } from "@/components/documentos/Documentos";
+import { InteressadosDoVeiculo } from "@/components/interessados/InteressadosDoVeiculo";
 import { LinhaDoVeiculo } from "@/components/linha/LinhaDoVeiculo";
 import { Semaforo } from "@/components/placa/Laudo";
 import { FormVeiculo } from "@/components/FormVeiculo";
@@ -39,6 +41,7 @@ import {
   placa,
   valorParaApi,
 } from "@/lib/formato";
+import { diferencaFipe } from "@/lib/relacionamento";
 import type { Evento, Laudo, ProcuraVeiculo, Situacao, TipoCusto, VeiculoDetalhe } from "@/lib/tipos";
 
 function Dado({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
@@ -423,6 +426,41 @@ function AvisoSemLaudo({ v }: { v: VeiculoDetalhe }) {
   );
 }
 
+/** Valor FIPE guardado no cadastro e a diferença para o preço (e para a compra, com custos.ver). */
+function AvaliacaoFipe({ v }: { v: VeiculoDetalhe }) {
+  if (!v.fipe_valor) return null;
+  const linhas = [
+    { rotulo: "Preço de venda", dif: diferencaFipe(v.preco_venda, v.fipe_valor) },
+    { rotulo: "Valor de compra", dif: diferencaFipe(v.valor_compra, v.fipe_valor) },
+  ].filter((l) => l.dif !== null);
+  return (
+    <div className="mt-4 rounded-xl bg-gelo px-4 py-3 text-sm">
+      <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="text-xs font-semibold uppercase tracking-wide text-suave">
+          Tabela FIPE{v.fipe_referencia ? ` · ${v.fipe_referencia}` : ""}
+        </span>
+        <b className="num text-lg">{moeda(v.fipe_valor)}</b>
+      </p>
+      {v.fipe_descricao && (
+        <p className="text-xs text-suave">
+          {v.fipe_descricao}
+          {v.fipe_codigo && ` · código ${v.fipe_codigo}`}
+        </p>
+      )}
+      {linhas.length > 0 && (
+        <ul className="num mt-2 space-y-0.5 border-t border-borda pt-2">
+          {linhas.map((l) => (
+            <li key={l.rotulo} className="flex flex-wrap justify-between gap-x-3">
+              <span className="text-suave">{l.rotulo}</span>
+              <b>{l.dif!.texto}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Visitas ao anúncio do site e cliques no WhatsApp (contagem sem dado de quem visitou). */
 function ProcuraNoSite({ v }: { v: VeiculoDetalhe }) {
   const { data, error } = useSWR<ProcuraVeiculo>(`/procura/veiculos/${v.id}`, buscar);
@@ -626,9 +664,14 @@ function Veiculo() {
             <Dado rotulo="Data da compra">{data(v.data_compra)}</Dado>
           </dl>
           {v.observacoes && <p className="mt-4 whitespace-pre-line text-sm text-suave">{v.observacoes}</p>}
+          <AvaliacaoFipe v={v} />
         </Secao>
 
         <Procedencia v={v} />
+
+        {pode("interessados.ver") && <InteressadosDoVeiculo v={v} />}
+
+        {pode("documentos.veiculo") && <Documentos dono="veiculos" id={v.id} podeEditar />}
 
         <ProcuraNoSite v={v} />
 

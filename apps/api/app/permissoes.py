@@ -53,6 +53,16 @@ class P(enum.StrEnum):
     relatorio_contador = "relatorio.contador"  # exportar o mês para o contador (.xlsx/.csv)
     metas_ver_todas = "metas.ver_todas"  # o vendedor vê só a própria meta
     metas_definir = "metas.definir"
+    # ---- Interessados e documentos
+    # Interessados: os próprios e os sem responsável (vendedor); com `gerir`, todos, atribuir a
+    # qualquer vendedor e excluir (pedido de exclusão, LGPD)
+    interessados_ver = "interessados.ver"
+    interessados_gerir = "interessados.gerir"
+    # Documentos do veículo (CRLV, nota/recibo de compra com o valor pago, vistoria)
+    documentos_veiculo = "documentos.veiculo"
+    # Documentos do cliente (CNH/RG, comprovante de residência, contrato assinado)
+    documentos_cliente_ver = "documentos.cliente_ver"
+    documentos_cliente_editar = "documentos.cliente_editar"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -76,6 +86,12 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.cobranca_negociar,
             # Venda nova
             P.vendas_troca,
+            # interessados e documentos
+            P.interessados_ver,
+            P.interessados_gerir,
+            P.documentos_veiculo,
+            P.documentos_cliente_ver,
+            P.documentos_cliente_editar,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -89,9 +105,20 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.cobranca_gerir,
             P.linha_pos_venda,
             P.cobranca_negociar,
+            # documentos do cliente (contrato assinado, comprovantes para a cobrança)
+            P.documentos_cliente_ver,
+            P.documentos_cliente_editar,
         }
     ),
-    Perfil.vendedor: frozenset({P.estoque_ver, P.vendas_registrar, P.clientes_ver}),
+    Perfil.vendedor: frozenset(
+        {
+            P.estoque_ver,
+            P.vendas_registrar,
+            P.clientes_ver,
+            # interessados: os próprios e os sem responsável
+            P.interessados_ver,
+        }
+    ),
 }
 
 

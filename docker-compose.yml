@@ -53,12 +53,18 @@ services:
       UPLOADS_DIR: /dados/uploads
       # Comprovantes das despesas: volume próprio, nunca servido em /arquivos (só com login).
       COMPROVANTES_DIR: /dados/comprovantes
+      # Documentos anexados (CRLV, CNH, contrato): privados, volume próprio fora das fotos.
+      DOCUMENTOS_DIR: /dados/documentos
+      # Link do anúncio na mensagem pronta para o interessado (o mesmo SITE_URL da web).
+      SITE_URL: ${SITE_URL:-}
+      INTERESSADOS_RETENCAO_MESES: ${INTERESSADOS_RETENCAO_MESES:-12}
       DONO_NOME: ${DONO_NOME:-}
       DONO_EMAIL: ${DONO_EMAIL:-}
       DONO_SENHA: ${DONO_SENHA:-}
     volumes:
       - fotos:/dados/uploads
       - comprovantes:/dados/comprovantes
+      - documentos:/dados/documentos
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude')"]
       interval: 10s
@@ -84,6 +90,8 @@ services:
       COBRANCA_CANAL: ${COBRANCA_CANAL:-registro}
       TAREFAS_INTERVALO_MINUTOS: ${TAREFAS_INTERVALO_MINUTOS:-15}
       CONCILIACAO_INTERVALO_MINUTOS: ${CONCILIACAO_INTERVALO_MINUTOS:-60}
+      # Prazo de guarda dos interessados que não compraram (LGPD); o agendador apaga os antigos.
+      INTERESSADOS_RETENCAO_MESES: ${INTERESSADOS_RETENCAO_MESES:-12}
 
   web:
     build: ./apps/web
@@ -102,6 +110,8 @@ services:
       LOJA_INSTAGRAM: ${LOJA_INSTAGRAM:-}
       LOJA_CNPJ: ${LOJA_CNPJ:-}
       LOJA_RAZAO_SOCIAL: ${LOJA_RAZAO_SOCIAL:-}
+      # O prazo de guarda que a página /privacidade promete (o mesmo que o agendador cumpre).
+      INTERESSADOS_RETENCAO_MESES: ${INTERESSADOS_RETENCAO_MESES:-12}
     ports:
       - "${WEB_PORTA:-3000}:3000"
 
@@ -109,3 +119,4 @@ volumes:
   dados_banco:
   fotos:
   comprovantes:
+  documentos:

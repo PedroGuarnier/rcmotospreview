@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from app import fotos, linha, procedencia, schemas, venda_pagamentos
+from app import documentos, fotos, linha, procedencia, schemas, venda_pagamentos
 from app.db import obter_db
 from app.models import (
     SITUACOES_EM_ESTOQUE,
@@ -86,6 +86,12 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
         renavam=veiculo.renavam,
         data_compra=veiculo.data_compra,
         observacoes=veiculo.observacoes,
+        # avaliação FIPE guardada (referência pública)
+        fipe_codigo=veiculo.fipe_codigo,
+        fipe_valor=veiculo.fipe_valor,
+        fipe_referencia=veiculo.fipe_referencia,
+        fipe_descricao=veiculo.fipe_descricao,
+        fipe_chave=veiculo.fipe_chave,
         fotos=[
             schemas.FotoOut(id=f.id, url=fotos.url(f.arquivo), miniatura_url=fotos.url(f.miniatura))
             for f in veiculo.fotos
@@ -304,9 +310,13 @@ def excluir(
             "Este veículo tem venda registrada e não pode ser excluído.",
         )
     arquivos = [c for f in veiculo.fotos for c in (f.arquivo, f.miniatura)]
+    # documentos anexados (privados): saem pelo ORM (histórico) e o arquivo some do disco
+    privados = documentos.excluir_do_veiculo(db, veiculo.id)
     db.delete(veiculo)
     db.commit()
     fotos.apagar_arquivos(*arquivos)
+    for relativo in privados:
+        documentos.apagar(relativo)
 
 
 # ---------- Custos ----------

@@ -14,17 +14,31 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from app import acordos, audit, cobranca, linha, procedencia, regua, schemas, servicos
+from app import (
+    acordos,
+    audit,
+    cobranca,
+    interessados,
+    linha,
+    procedencia,
+    regua,
+    schemas,
+    servicos,
+)
 from app.cobranca import somar_meses
 from app.config import obter_config
 from app.db import SessionLocal
 from app.models import (
+    AnotacaoInteressado,
     Aporte,
     Cobranca,
     CustoVeiculo,
     DebitoVeiculo,
     EtapaVeiculo,
     FormaPagamento,
+    Interessado,
+    InteresseVeiculo,
+    OrigemInteressado,
     Parcela,
     Perfil,
     PosVenda,
@@ -32,6 +46,7 @@ from app.models import (
     Situacao,
     SituacaoDebito,
     SituacaoGravame,
+    SituacaoInteressado,
     SituacaoParcela,
     StatusCobranca,
     TipoCusto,
@@ -474,6 +489,7 @@ def criar_demo(db, dono: Usuario) -> None:
         for v in veiculos:
             if v.situacao == Situacao.a_venda:
                 procedencia.consultar(db, v.placa, dono)
+    interessados_ilustrativos(db, dia, veiculos, dono, v1, v2)
     db.add(
         Aporte(
             data=dia - timedelta(days=15),
@@ -733,9 +749,152 @@ def gestao_ilustrativa(db, dono: Usuario, financeiro: Usuario, vendedores: list,
     db.commit()
 
 
+# ---------- Interessados (ilustrativos)
+
+
+def interessados_ilustrativos(
+    db, dia, veiculos: list[Veiculo], dono: Usuario, v1: Usuario, v2: Usuario
+) -> None:
+    """Interessados de exemplo: retornos de hoje e atrasados, um pedido do site e um que combina
+    com a Biz 125 à venda (aviso pendente, como se a moto tivesse acabado de chegar)."""
+    pela_placa = {v.placa: v for v in veiculos}
+    agora = datetime.now(UTC)
+    nota = "Dado ilustrativo (seed --demo)."
+    # (nome, telefone, origem, situação, responsável, retorno em dias, interesse, anotações)
+    exemplos = [
+        (
+            "João (exemplo)",
+            "86999110001",
+            OrigemInteressado.loja,
+            SituacaoInteressado.em_contato,
+            v1,
+            0,
+            dict(tipo=TipoVeiculo.moto, marcas=["Honda"], modelos=["Biz"], preco_max=13000),
+            [(6, v1, "Veio na loja, quer Biz para trabalhar. Entrada de R$ 3 mil.")],
+        ),
+        (
+            "Maria (exemplo)",
+            "86999110002",
+            OrigemInteressado.whatsapp,
+            SituacaoInteressado.negociando,
+            v2,
+            -3,
+            dict(tipo=TipoVeiculo.carro, modelos=["Onix"], ano_min=2018, preco_max=60000),
+            [
+                (10, v2, "Chamou no WhatsApp perguntando por Onix automático ou manual."),
+                (4, v2, "Mandei opções; vai ver com o marido o valor da entrada."),
+            ],
+        ),
+        (
+            "Pedro (exemplo)",
+            "86999110003",
+            OrigemInteressado.instagram,
+            SituacaoInteressado.novo,
+            None,
+            -1,
+            dict(tipo=TipoVeiculo.moto, marcas=["Yamaha"], modelos=["Lander"], ano_min=2020),
+            [],
+        ),
+        (
+            "Luciana (exemplo)",
+            "86999110004",
+            OrigemInteressado.site,
+            SituacaoInteressado.novo,
+            None,
+            0,
+            dict(tipo=TipoVeiculo.moto, marcas=["Honda"], modelos=["Pop"], preco_max=9500),
+            [],
+        ),
+        (
+            "Bruno (exemplo)",
+            "86999110005",
+            OrigemInteressado.indicacao,
+            SituacaoInteressado.em_contato,
+            v1,
+            5,
+            dict(tipo=TipoVeiculo.moto, modelos=["CG 160"], ano_min=2021, preco_max=16000),
+            [(2, v1, "Indicado pelo Cliente 1. Retornar no começo do mês, quando recebe.")],
+        ),
+        (
+            "Fernanda (exemplo)",
+            "86999110006",
+            OrigemInteressado.loja,
+            SituacaoInteressado.desistiu,
+            v2,
+            None,
+            dict(tipo=TipoVeiculo.carro, marcas=["Fiat"], preco_max=30000),
+            [(20, v2, "Comprou em outra loja.")],
+        ),
+    ]
+    criados = []
+    for nome, fone, origem, situacao, resp, retorno, interesse, anotacoes in exemplos:
+        i = Interessado(
+            nome=nome,
+            telefone=fone,
+            origem=origem,
+            situacao=situacao,
+            responsavel_id=resp.id if resp else None,
+            proximo_contato=dia + timedelta(days=retorno) if retorno is not None else None,
+            observacao=(
+                f"Pelo site: “Procuro uma Pop 110 até 9.500” — {nota}"
+                if origem == OrigemInteressado.site
+                else nota
+            ),
+            criado_por_id=resp.id if resp else None,
+            **{k: Decimal(v) if k.startswith("preco") else v for k, v in interesse.items()},
+        )
+        if origem == OrigemInteressado.site:
+            i.consentimento_em = agora - timedelta(hours=3)
+            i.consentimento_texto = "Consentimento ilustrativo (seed --demo)."
+        for dias_atras, autor, texto in anotacoes:
+            i.anotacoes.append(
+                AnotacaoInteressado(
+                    texto=texto,
+                    autor_id=autor.id,
+                    autor_nome=autor.nome,
+                    criado_em=agora - timedelta(days=dias_atras),
+                )
+            )
+            i.ultimo_contato_em = max(
+                i.ultimo_contato_em or agora - timedelta(days=999),
+                agora - timedelta(days=dias_atras),
+            )
+        db.add(i)
+        criados.append(i)
+    # Quem já comprou: ligado ao cadastro do Cliente 1 (exemplo)
+    venda = next((v.venda_ativa for v in veiculos if v.venda_ativa is not None), None)
+    if venda is not None:
+        comprou = Interessado(
+            nome=venda.cliente.nome,
+            telefone="86999110007",
+            origem=OrigemInteressado.whatsapp,
+            situacao=SituacaoInteressado.comprou,
+            responsavel_id=venda.vendedor_id,
+            tipo=venda.veiculo.tipo,
+            modelos=[venda.veiculo.modelo.split()[0]],
+            cliente_id=venda.cliente_id,
+            observacao=nota,
+        )
+        comprou.anotacoes.append(
+            AnotacaoInteressado(texto=f"Comprou {venda.veiculo.descricao} (venda nº {venda.id}).")
+        )
+        comprou.veiculos.append(InteresseVeiculo(veiculo_id=venda.veiculo_id))
+        db.add(comprou)
+    # Pedro marcou a Crosser como de interesse (está à venda)
+    crosser = pela_placa.get("PIM4N50")
+    if crosser is not None:
+        criados[2].veiculos.append(InteresseVeiculo(veiculo_id=crosser.id))
+    db.flush()
+    # A Biz 125 à venda combina com o João: o aviso que sairia quando ela chegou.
+    biz = pela_placa.get("PIA2B34")
+    if biz is not None and biz.situacao == Situacao.a_venda:
+        interessados.avisar_combinacoes(db, biz)
+
+
 def main() -> None:
     audit.instalar(SessionLocal)
     linha.instalar(SessionLocal)
+    interessados.instalar(SessionLocal)
     with SessionLocal() as db:
         dono = criar_dono(db)
         if "--demo" in sys.argv:

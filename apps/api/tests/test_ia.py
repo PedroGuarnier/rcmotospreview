@@ -295,7 +295,8 @@ def test_ferramentas_oferecidas_por_perfil(db):
     assert nomes[Perfil.dono] == todas
     assert "consultar_painel" in nomes[Perfil.gerente]
     assert "consultar_aportes" not in nomes[Perfil.gerente]
-    sem_painel = ["consultar_vendas", "consultar_estoque", "consultar_comissoes"]
+    # consultar_fipe: tabela FIPE ("quanto vale uma Biz 125 2021 na FIPE?"), quem vê o estoque
+    sem_painel = ["consultar_vendas", "consultar_estoque", "consultar_comissoes", "consultar_fipe"]
     assert nomes[Perfil.financeiro] == sem_painel
     assert nomes[Perfil.vendedor] == sem_painel
 
@@ -403,6 +404,7 @@ def test_vendedor_pergunta_e_ferramentas_respeitam_o_perfil(loja, ia, usuario_ve
         "consultar_vendas",
         "consultar_estoque",
         "consultar_comissoes",
+        "consultar_fipe",
     ]
     assert "perfil vendedor" in ia.sistema()
     vendas, aportes = ia.resultados()
