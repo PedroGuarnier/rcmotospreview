@@ -114,7 +114,9 @@ def usuario_atual(
 ) -> Usuario:
     usuario, sessao = lido
     # --- Segurança: perfil com as duas etapas exigidas pelo dono ---
-    if not sessao.dois_fatores and usuario.perfil.value in perfis_exigidos(db):
+    if not sessoes.passou_duas_etapas(usuario, sessao) and usuario.perfil.value in perfis_exigidos(
+        db
+    ):
         raise HTTPException(status.HTTP_403_FORBIDDEN, MENSAGEM_EXIGE_DOIS_FATORES)
     return usuario
 

@@ -88,7 +88,10 @@ def checar(cfg: Config) -> Resultado:
 
     site = _url("SITE_URL", cfg.site_url, r.erros)
     sistema = _url("SISTEMA_URL", cfg.sistema_url, r.erros)
-    if site and sistema:
+    if site and site.startswith("www."):
+        # O Caddy (infra/caddy/iniciar.sh) recusa: o www é que redireciona para o site.
+        r.erros.append(f"SITE_URL sem www (o www redireciona para ele): {cfg.site_url.strip()!r}.")
+    elif site and sistema:
         if site == sistema:
             r.erros.append("SITE_URL e SISTEMA_URL precisam ter endereços diferentes.")
         elif sistema == f"www.{site}":

@@ -45,7 +45,7 @@ def _eu(db: Session, usuario: Usuario, sessao: SessaoLogin) -> schemas.EuOut:
         dados_demo=obter_config().dados_demo,
         ia_ligada=ia_ligada(),
         dois_fatores_exigido=exigido,
-        dois_fatores_pendente=exigido and not sessao.dois_fatores,
+        dois_fatores_pendente=exigido and not sessoes.passou_duas_etapas(usuario, sessao),
         codigos_recuperacao_restantes=(
             dois_fatores.codigos_restantes(db, usuario) if usuario.dois_fatores_ativo else None
         ),

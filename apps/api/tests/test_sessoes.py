@@ -44,6 +44,18 @@ def test_dispositivo_e_ip_sem_guardar_o_ip_todo():
     assert sessoes.dispositivo_de("curl/8.5") == "curl/8.5"
 
 
+def test_ip_v4_dentro_de_v6_mostra_so_o_comeco():
+    """QA: IPv4 em formato IPv6 (::ffff:a.b.c.d) não pode virar "0:0:x:x"."""
+
+    class Req:
+        def __init__(self, xff: str) -> None:
+            self.headers = {"x-forwarded-for": xff}
+            self.client = None
+
+    assert sessoes.ip_parcial(Req("::ffff:200.150.12.34")) == "200.150.x.x"
+    assert sessoes.ip_parcial(Req("não é ip")) is None
+
+
 def test_lista_as_sessoes_ativas(db):
     usuario = criar_usuario(Perfil.gerente)
     celular = logar(usuario.email, CHROME_ANDROID, "200.150.12.34, 10.0.0.1")

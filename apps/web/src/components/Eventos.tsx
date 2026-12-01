@@ -1,5 +1,5 @@
-import { SITUACAO, data, dataHora, moeda } from "@/lib/formato";
-import type { Evento, Situacao } from "@/lib/tipos";
+import { PERFIL, SITUACAO, data, dataHora, moeda } from "@/lib/formato";
+import type { Evento, Perfil, Situacao } from "@/lib/tipos";
 
 const ENTIDADE: Record<string, string> = {
   veiculo: "veículo",
@@ -136,7 +136,10 @@ const VALOR: Record<string, string> = {
 function valorLegivel(campo: string, valor: unknown): string {
   if (valor === null || valor === undefined || valor === "") return "vazio";
   if (typeof valor === "boolean") return valor ? "sim" : "não";
-  if (Array.isArray(valor)) return valor.length ? valor.map((v) => VALOR[String(v)] ?? String(v)).join(", ") : "ninguém";
+  if (Array.isArray(valor))
+    return valor.length
+      ? valor.map((v) => VALOR[String(v)] ?? PERFIL[v as Perfil] ?? String(v)).join(", ")
+      : "ninguém";
   if (DINHEIRO.has(campo)) return moeda(String(valor));
   if (campo === "situacao") return SITUACAO[valor as Situacao] ?? String(valor);
   if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T/.test(valor)) return dataHora(valor);

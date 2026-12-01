@@ -403,3 +403,29 @@ def test_redefinir_pela_linha_de_comando(relogio, capsys):
     assert "redefinida" in capsys.readouterr().out
     assert sessao.get("/auth/eu").status_code == 401
     assert entrar_senha(TestClient(app), usuario.email).json()["dois_fatores_ativo"] is False
+
+
+def test_desligar_e_depois_ser_exigido_nao_passa_pela_exigencia(dono, relogio):
+    """QA: a sessão marcada "entrou com o código" não pode continuar valendo como duas etapas
+    depois que a pessoa desliga; senão a exigência ligada depois não alcança quem desligou."""
+    usuario = criar_usuario(Perfil.gerente)
+    computador = cliente_logado(usuario)
+    segredo, _ = ativar(computador, relogio)
+    # Outro aparelho que entrou com o código
+    celular = entrar_com_codigo(usuario.email, totp.codigo(segredo, relogio()))
+    relogio.avancar(30)
+    r = computador.post(
+        "/auth/dois-fatores/desativar",
+        json={"senha": SENHA, "codigo": totp.codigo(segredo, relogio())},
+    )
+    assert r.status_code == 204
+
+    r = dono.put("/seguranca/configuracao", json={"dois_fatores_perfis": ["gerente"]})
+    assert r.status_code == 200
+    for cliente in (computador, celular):
+        r = cliente.get("/veiculos")
+        assert r.status_code == 403, r.text
+        assert "duas etapas" in r.json()["detail"]
+        assert cliente.get("/auth/eu").json()["dois_fatores_pendente"] is True
+    lista = computador.get("/auth/sessoes").json()
+    assert lista and not any(s["dois_fatores"] for s in lista)

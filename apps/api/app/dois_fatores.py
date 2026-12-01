@@ -21,12 +21,18 @@ from datetime import UTC, datetime
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app import cifra, totp
 from app.config import obter_config
-from app.models import CodigoRecuperacao, ConfiguracaoSeguranca, DoisFatores, Usuario
+from app.models import (
+    CodigoRecuperacao,
+    ConfiguracaoSeguranca,
+    DoisFatores,
+    SessaoLogin,
+    Usuario,
+)
 
 QUANTOS_CODIGOS = 10
 # Sem 0/O, 1/I/L: fácil de ler no papel. 10 caracteres de 31 símbolos ≈ 49 bits por código.
@@ -181,6 +187,10 @@ def desligar(db: Session, usuario: Usuario) -> None:
     """Apaga o segredo e os códigos de recuperação. Quem chama confere permissão e faz o commit."""
     usuario.dois_fatores = None
     db.execute(delete(CodigoRecuperacao).where(CodigoRecuperacao.usuario_id == usuario.id))
+    # As sessões abertas deixam de contar como "entrou com o código" (exigência por perfil).
+    db.execute(
+        update(SessaoLogin).where(SessaoLogin.usuario_id == usuario.id).values(dois_fatores=False)
+    )
 
 
 def main(argv: list[str] | None = None) -> None:

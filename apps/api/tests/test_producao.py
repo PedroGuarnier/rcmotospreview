@@ -48,6 +48,7 @@ def test_configuracao_boa_passa_sem_avisos():
         ({"site_url": "https://rcmotos.com.br/loja"}, "SITE_URL deve ser só o endereço"),
         ({"sistema_url": "https://rcmotos.com.br"}, "endereços diferentes"),
         ({"sistema_url": "https://www.rcmotos.com.br"}, "não pode ser o www"),
+        ({"site_url": "https://www.rcmotos.com.br"}, "SITE_URL sem www"),
         ({"dados_demo": True}, "DADOS_DEMO=true"),
         ({"procedencia_provedor": "demonstracao"}, "PROCEDENCIA_PROVEDOR=demonstracao"),
     ],

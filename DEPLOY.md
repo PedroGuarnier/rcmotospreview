@@ -117,6 +117,10 @@ curl -fsSL https://get.docker.com | sh
 usermod -aG docker rcmotos
 ```
 
+> Precisa do Docker Compose **2.24 ou mais novo** (`docker compose version`): o
+> `docker-compose.prod.yml` usa `!reset` para tirar a porta da web. O script oficial acima já
+> instala uma versão atual.
+
 > O Docker publica as portas 80/443 do Caddy por conta própria (regras dele, não do ufw). Por isso
 > nenhum outro serviço do compose publica porta: não abra portas de banco ou API.
 

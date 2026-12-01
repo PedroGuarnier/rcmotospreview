@@ -53,6 +53,13 @@ jobs:
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
+      # --- Segurança: cabeçalhos em páginas, /api (sem a API no ar: 502), /og, manifesto e arquivos
+      - name: Cabeçalhos de segurança
+        run: |
+          cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/
+          (cd .next/standalone && PORT=3000 API_URL=http://localhost:1 node server.js &)
+          for i in $(seq 1 30); do curl -fs -o /dev/null http://localhost:3000/robots.txt && break; sleep 1; done
+          node scripts/conferir-cabecalhos.mjs http://localhost:3000
 
   # --- Produção: compose, Caddyfile e scripts de backup (ver DEPLOY.md) ---
   infra:

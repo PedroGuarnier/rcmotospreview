@@ -128,8 +128,9 @@ services:
     volumes:
       - fotos:/dados/uploads
       - backups:/backups
-      # rclone.conf da cópia externa (fica só no servidor; ver DEPLOY.md)
-      - ./infra/backup/rclone:/config/rclone:ro
+      # rclone.conf da cópia externa (fica só no servidor; ver DEPLOY.md). Sem ":ro": o rclone
+      # regrava o token renovado do Google Drive no próprio arquivo.
+      - ./infra/backup/rclone:/config/rclone
 
 volumes:
   dados_banco:

@@ -86,6 +86,8 @@ def ip_parcial(request: Request) -> str | None:
         ip = ipaddress.ip_address(texto)
     except ValueError:
         return None
+    if ip.version == 6 and ip.ipv4_mapped:  # ::ffff:200.150.12.34 (soquete de duas pilhas)
+        ip = ip.ipv4_mapped
     if ip.version == 4:
         a, b, *_ = str(ip).split(".")
         return f"{a}.{b}.x.x"
@@ -187,6 +189,15 @@ def derrubar_todas(db: Session, usuario: Usuario, motivo: str) -> None:
     nenhum cookie antigo do usuário vale mais."""
     encerrar_outras(db, usuario, None, motivo)
     usuario.versao_sessao += 1
+
+
+def passou_duas_etapas(usuario: Usuario, sessao: SessaoLogin) -> bool:
+    """A sessão entrou com o código (ou ativou nela) E o usuário ainda usa as duas etapas.
+
+    Conferir só a marca da sessão não basta: quem desliga as duas etapas continua com sessões
+    marcadas, e a exigência por perfil ligada depois não pode deixá-las passar.
+    """
+    return sessao.dois_fatores and usuario.dois_fatores_ativo
 
 
 def manter_apos_nova_versao(sessao: SessaoLogin, usuario: Usuario) -> None:
