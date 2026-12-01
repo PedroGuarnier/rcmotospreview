@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { useSWRConfig } from "swr";
 import { useEu } from "@/components/Sessao";
+import { DoisFatores } from "@/components/seguranca/DoisFatores";
+import { Sessoes } from "@/components/seguranca/Sessoes";
 import { Aviso, Botao, Campo, Cartao, Titulo, useAcao } from "@/components/ui";
 import { api } from "@/lib/api";
 import { PERFIL, regraDescrita } from "@/lib/formato";
 
 export default function Conta() {
   const eu = useEu();
+  const { mutate } = useSWRConfig();
   const [atual, setAtual] = useState("");
   const [nova, setNova] = useState("");
   const [repetir, setRepetir] = useState("");
@@ -25,12 +29,21 @@ export default function Conta() {
       setNova("");
       setRepetir("");
       setFeito(true);
+      await mutate("/auth/sessoes");
     });
   }
 
   return (
     <>
       <Titulo sobre={PERFIL[eu.perfil]}>Minha conta</Titulo>
+      {eu.dois_fatores_pendente && (
+        <div className="mb-4">
+          <Aviso>
+            O dono da loja exige a verificação em duas etapas para o perfil {PERFIL[eu.perfil]}. Ative abaixo para
+            voltar a usar o sistema.
+          </Aviso>
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Cartao className="p-5 sm:p-6">
           <h2 className="mb-3 text-lg font-bold">Seus dados</h2>
@@ -91,6 +104,9 @@ export default function Conta() {
             </Botao>
           </form>
         </Cartao>
+
+        <DoisFatores />
+        <Sessoes />
       </div>
       <p className="dica-instalar mt-5 text-center text-xs text-suave">
         Instale no celular: no navegador, toque em <b>Adicionar à tela inicial</b> (no iPhone, pelo

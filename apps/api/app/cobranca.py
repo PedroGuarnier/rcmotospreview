@@ -269,8 +269,27 @@ def endereco_asaas(cliente: Cliente) -> dict[str, str]:
     return {chave: valor for chave, valor in campos.items() if valor}
 
 
+def _atualizar_endereco(db: Session, cli: ClienteAsaas, cliente: Cliente, venda_id: int) -> None:
+    """Cliente que já estava no Asaas: leva o endereço que a loja tem hoje (completado na venda).
+    Falha aqui não impede o carnê: fica registrada e o carnê segue."""
+    endereco = endereco_asaas(cliente)
+    if not endereco or not cliente.asaas_id:
+        return
+    try:
+        cli.atualizar_endereco(cliente.asaas_id, endereco)
+    except ErroAsaas as exc:
+        registrar(
+            db,
+            "cliente_asaas",
+            f"Não foi possível atualizar o endereço no Asaas: {exc}",
+            venda_id=venda_id,
+            cliente_id=cliente.id,
+        )
+
+
 def _cliente_no_asaas(db: Session, cli: ClienteAsaas, cliente: Cliente, venda_id: int) -> str:
     if cliente.asaas_id:
+        _atualizar_endereco(db, cli, cliente, venda_id)
         return cliente.asaas_id
     assert cliente.cpf_cnpj
     existente = cli.buscar_cliente_por_documento(cliente.cpf_cnpj)
@@ -283,6 +302,7 @@ def _cliente_no_asaas(db: Session, cli: ClienteAsaas, cliente: Cliente, venda_id
             venda_id=venda_id,
             cliente_id=cliente.id,
         )
+        _atualizar_endereco(db, cli, cliente, venda_id)
         return cliente.asaas_id
     novo = cli.criar_cliente(
         nome=cliente.nome,

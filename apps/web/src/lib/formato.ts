@@ -108,10 +108,21 @@ export function cpfCnpj(valor: string | null): string {
 }
 
 /** Texto digitado ("14.900,50" ou "14900.5") → "14900.50" para a API; null se vazio/inválido. */
-export function valorParaApi(texto: string): string | null {
+/**
+ * Valor digitado em reais → número em texto com ponto decimal ("14.900,50" → "14900.50").
+ * Sem vírgula, ponto seguido de 3 dígitos é separador de milhar ("14.900" → "14900"); senão é
+ * o ponto decimal de um valor vindo da API ("14900.5"). Vazio → "".
+ */
+export function normalizarValor(texto: string): string {
   const limpo = texto.replace(/[R$\s]/g, "");
-  if (!limpo) return null;
-  const normal = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
+  if (limpo.includes(",")) return limpo.replace(/\./g, "").replace(",", ".");
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpo)) return limpo.replace(/\./g, "");
+  return limpo;
+}
+
+export function valorParaApi(texto: string): string | null {
+  const normal = normalizarValor(texto);
+  if (!normal) return null;
   const n = Number(normal);
   return Number.isFinite(n) ? n.toFixed(2) : null;
 }

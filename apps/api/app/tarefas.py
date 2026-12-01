@@ -19,8 +19,10 @@ gravar nada (com --gravar, grava como se os dias tivessem passado). Recusado em 
 
 import argparse
 import sys
+import tempfile
 import time
 from datetime import date
+from pathlib import Path
 
 from app import acordos, audit, cobranca, despesas, interessados, linha, regua
 from app.config import obter_config
@@ -114,7 +116,20 @@ def laco() -> None:
                     _log(f"Despesas recorrentes geradas: {feito['despesas']}.")
                 if feito.get("interessados_apagados"):
                     _log(f"Interessados apagados (guarda): {feito['interessados_apagados']}.")
+        _sinal_de_vida()  # --- Produção: healthcheck do serviço
         time.sleep(max(intervalo - (time.monotonic() - inicio), 5))
+
+
+# --- Produção: sinal de vida para o healthcheck (docker-compose.prod.yml) ---
+# O laço toca este arquivo a cada ciclo; o healthcheck confere se foi tocado há pouco tempo.
+SINAL_DE_VIDA = Path(tempfile.gettempdir()) / "tarefas-vivo"
+
+
+def _sinal_de_vida() -> None:
+    try:
+        SINAL_DE_VIDA.touch()
+    except OSError:
+        pass
 
 
 def imprimir_simulacao(disparos: list[regua.Disparo]) -> None:

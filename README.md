@@ -13,6 +13,8 @@ pela placa. Escopo completo, prazos e regras do contrato estão em [`CLAUDE.md`]
 | Histórico de ações (audit log): quem, quando, o quê | pronto |
 | Estoque de motos e carros: dados, fotos, custos, situação | pronto |
 | Baixa de venda em dois toques, lucro = venda − compra − custos | pronto |
+| Venda em partes (entradas, troca que entra no estoque, financiamento, parcelado na loja com Tabela Price), resumo antes de confirmar | pronto |
+| Contrato de compra e venda, recibo e termo de garantia para imprimir | pronto; modelos provisórios (falta o texto do advogado) |
 | Comissão pela regra de cada vendedor + relatório do mês | pronto |
 | Painel: faturamento e lucro do mês, ticket médio moto/carro, estoque, parados | pronto |
 | Imposto estimado sobre a margem de cada venda, com alíquota configurada pelo dono | pronto |
@@ -24,6 +26,9 @@ pela placa. Escopo completo, prazos e regras do contrato estão em [`CLAUDE.md`]
 | Cobrança: carnê no Asaas na venda parcelada, baixa por webhook e conciliação, régua configurável, inadimplência, a receber | pronto no sandbox; falta a conta da loja e o WhatsApp oficial |
 | Juros, multa e desconto configuráveis; renegociação com política do dono, card de aprovação e aceite | pronto no sandbox |
 | Linha do veículo: quadro por etapa, débitos da compra, transferência, gravame, RENAVE | pronto; notificação extrajudicial com modelo provisório (falta o do advogado) |
+| Despesas da loja (com recorrentes e comprovante), lucro real do mês, relatório do contador (.xlsx/.csv), metas por vendedor | pronto |
+| Interessados (retornos e "chegou o que procurava"), "me avise quando chegar" no site, clientes, documentos anexados, avaliação FIPE | pronto; aviso ao cliente pelo WhatsApp do vendedor até a Meta aprovar |
+| Verificação em duas etapas, aparelhos conectados, backup diário com restauração, produção com HTTPS ([`DEPLOY.md`](DEPLOY.md)) | pronto; falta o servidor e o domínio da loja |
 | Agente de cobrança no WhatsApp, WhatsApp/Instagram com IA, voz | a fazer (dependem da Meta e da telefonia) |
 
 O `index.html` na raiz é a prévia antiga do site mostrada ao cliente; o site de verdade é a
@@ -195,6 +200,88 @@ Código em `apps/api/app/linha.py` e `rotas/linha.py`; telas em `components/linh
   como baixado. Sem integração com B3/Tecnobank: o registro oficial continua lá.
 - **RENAVE**: entrada no estoque e saída na venda, com as pendências no quadro e no painel.
 
+## Venda
+
+Tela própria em `/vendas/nova?veiculo=ID` (o botão **Vender** abre aqui), em três etapas:
+**Comprador → Pagamento → Resumo**.
+
+- **Caminho rápido (dois toques):** já vem à vista, pelo preço anunciado e com quem está logado
+  como vendedor; basta escolher o comprador e tocar em **Confirmar à vista**.
+- **Comprador:** busca por nome, CPF ou telefone, ou cadastro novo com endereço em campos (CEP,
+  rua, número, bairro, cidade, UF). Cliente já cadastrado pode ter o cadastro completado na venda
+  (sem trocar o que já tinha); o endereço vai também para o cadastro dele no Asaas.
+- **Pagamento em partes:** entradas (Pix, dinheiro, cartão, transferência), **troca**,
+  **financiamento** e **parcelado na loja**. Uma barra mostra "falta", "sobra" ou "fechou"; só
+  segue quando as partes somam o valor da venda.
+  - **Troca** (dono e gerente, permissão `vendas.troca`): o veículo entra no estoque na etapa
+    Compra, com valor de compra = avaliação, pelo mesmo caminho do cadastro. Dá para consultar a
+    FIPE ali mesmo; a avaliação vai junto para o veículo. Não muda o lucro desta venda.
+  - **Financiamento:** banco e contrato vão para o gravame da linha do veículo.
+  - **Parcelado na loja:** parcela pela Tabela Price com a taxa do crediário configurada pelo
+    dono (padrão 0%); CPF/CNPJ obrigatório (o carnê no Asaas precisa); 1º vencimento = venda + 30
+    dias, nunca no passado.
+- **Regra dos centavos:** as partes somam exatamente o valor da venda; as parcelas do carnê são
+  iguais e arredondadas **para cima** no centavo, então o carnê nunca recebe menos que o valor
+  parcelado (detalhe em `app/venda_pagamentos.py`).
+- **Resumo:** vem de `POST /vendas/previa`, que aplica as mesmas regras da gravação sem gravar
+  nada: lucro e imposto (para quem vê custos), comissão prevista e o que vai acontecer (carnê,
+  troca no estoque, prazo da transferência, gravame, documentos).
+- **Documentos:** contrato de compra e venda, recibo (da venda e um por entrada) e termo de
+  garantia, com página de impressão (Imprimir / Salvar em PDF). Os modelos são editáveis pelo
+  dono em **Configurações** e saem marcados "MODELO PROVISÓRIO" até ele trocar pelo texto do
+  advogado. Venda toda financiada ou no carnê não tem recibo da loja (o banco e o Asaas dão o
+  deles). Dados da loja vêm de `LOJA_RAZAO_SOCIAL`, `LOJA_CNPJ`, `LOJA_ENDERECO`, `LOJA_CIDADE`.
+- **Cancelar** uma venda com troca tira o veículo da troca do estoque só se ninguém mexeu nele;
+  senão o cancelamento é recusado com a explicação.
+- Pelo assistente: "pegou uma Biz 125 2019 placa ABC1D23 na troca avaliada em 8 mil" registra a
+  troca como parte do pagamento.
+
+## Gestão: despesas, lucro real, contador e metas
+
+- **Despesas da loja** (`/despesas`): categoria, valor, competência (mês), vencimento, pagamento,
+  forma e comprovante (PDF/foto até 10 MB, guardado em `COMPROVANTES_DIR`, pasta privada fora das
+  fotos públicas; só sai com login). **Recorrentes** (aluguel dia 5…) são geradas pelo agendador
+  uma vez por mês, como "a pagar". Dono e financeiro lançam; gerente só vê; vendedor não vê.
+- **Lucro real do mês** (painel e financeiro, para dono e gerente): lucro bruto − imposto
+  estimado − comissões − despesas da competência, comparado ao mês anterior. Aportes não entram.
+- **Relatório do contador** (`/financeiro`, dono e financeiro): `rcmotos-AAAA-MM.xlsx` com Resumo,
+  Vendas, Custos dos veículos, Despesas, Comissões, Recebimentos (Asaas) e Aportes (só para quem
+  vê aportes); cada aba também em `.csv` (`;` e vírgula decimal).
+- **Metas por vendedor** (`/metas`): quantidade e/ou faturamento, opcionalmente por moto e carro.
+  O vendedor vê só a própria (em destaque na tela inicial dele).
+
+## Interessados, documentos e FIPE
+
+- **Interessados** (`/interessados`): quem procurou a loja, o que procura (marca, modelo, ano,
+  preço), retornos marcados e anotações. Quando um veículo **passa a "à venda"** por qualquer
+  caminho e combina com o que alguém procura, aparece "Chegou o que procurava" com a mensagem
+  pronta para o WhatsApp (o vendedor envia pelo próprio WhatsApp até a API oficial da Meta). Venda
+  para o mesmo WhatsApp marca o interessado como "comprou". O vendedor vê os próprios e os sem
+  responsável; dono e gerente veem todos.
+- **"Me avise quando chegar"** no site (página do veículo e vitrine vazia): exige consentimento
+  (LGPD), tem limite por conexão e campo-armadilha. Quem não comprou e está parado há
+  `INTERESSADOS_RETENCAO_MESES` meses é apagado pelo agendador; a página `/privacidade` mostra o
+  mesmo prazo. No histórico, o telefone do interessado aparece mascarado.
+- **Clientes** (`/clientes`): ficha com compras, documentos e o que procurava antes de comprar.
+- **Documentos anexados** do veículo (CRLV, nota de compra, vistoria) e do cliente (CNH,
+  comprovante de residência, contrato assinado): tipo conferido pelo conteúdo, imagens sem
+  metadados, guardados em `DOCUMENTOS_DIR` (privada) e servidos só com login e permissão.
+- **FIPE**: consulta tipo → marca → modelo → ano na API gratuita da Parallelum, com cache por mês
+  no banco (se a FIPE cair, usa o último valor e avisa). No cadastro do veículo, na troca da venda
+  e no assistente ("quanto vale uma Biz 125 2021 na FIPE?").
+
+## Segurança
+
+- **Verificação em duas etapas** (aplicativo autenticador) em **Minha conta**, com 10 códigos de
+  recuperação de uso único. O dono pode exigir por perfil em **Configurações** e redefinir a de
+  alguém em **Equipe** (ou `python -m app.dois_fatores redefinir EMAIL`, para o único dono).
+- **Aparelhos conectados** em Minha conta: sair de um ou de todos os outros. "Sair" encerra a
+  sessão no servidor; trocar a senha encerra as outras; desativar ou mudar o perfil derruba todas.
+- O segredo das duas etapas fica cifrado com `CHAVE_CIFRA` (em produção, gere uma própria e não
+  troque depois).
+- **Backup** diário (serviço `backup`): banco + fotos, comprovantes e documentos, com retenção e
+  cópia externa opcional por rclone; restauração testada. Passo a passo em [`DEPLOY.md`](DEPLOY.md).
+
 ## Procedência pela placa
 
 - Na área da equipe (**Procedência**), dono e gerente consultam qualquer placa. O laudo fica no
@@ -336,6 +423,12 @@ interface recebe a lista pronta em `/auth/eu` (não há regra duplicada no front
 
 Consultar procedência: dono e gerente. Ver o laudo já salvo de um veículo: todos.
 
+Mais permissões dos módulos novos: troca na venda (dono e gerente); despesas (dono e financeiro
+lançam, gerente vê, só o dono mexe nas categorias); relatório do contador (dono e financeiro);
+metas (o dono define, dono e gerente veem todas, o vendedor vê a dele); interessados (todos menos
+o financeiro; o vendedor só os dele e os sem responsável); documentos do veículo (dono e
+gerente); documentos do cliente (dono, gerente e financeiro).
+
 Aportes: só o dono e quem ele marcar em **Equipe → Pode ver os aportes**.
 
 ## Regras de negócio que valem saber
@@ -362,19 +455,16 @@ Aportes: só o dono e quem ele marcar em **Equipe → Pode ver os aportes**.
 
 ## Colocar em produção
 
-Pela cláusula 6 do contrato, domínio, hospedagem, banco e contas ficam **no nome da RC Motos**,
-com o desenvolvedor como administrador.
+O passo a passo completo está em [`DEPLOY.md`](DEPLOY.md): contas no nome da loja (cláusula 6),
+servidor, DNS no registro.br, HTTPS automático com Caddy (`docker-compose.prod.yml`), variáveis,
+troca do Asaas sandbox para produção, backup e restauração, atualização e checklist de go-live.
 
-1. Servidor (ou serviço de containers) com Docker, na conta da loja.
-2. `.env` com `AMBIENTE=producao`, senha forte do banco e `SEGREDO_JWT` gerado com
-   `openssl rand -hex 32`. A API se recusa a subir em produção sem esse segredo.
-3. **HTTPS obrigatório**: em produção o cookie de sessão só trafega por HTTPS. Coloque um proxy
-   com certificado (Caddy, Nginx ou o balanceador da nuvem) na frente da porta da web.
-4. `docker compose up --build -d` e `docker compose exec api python -m app.seed` para criar o dono.
-5. **Backups**: os dados vivem em dois volumes — `dados_banco` (PostgreSQL) e `fotos`. Agende
-   `pg_dump` diário e cópia do volume de fotos para fora do servidor.
+Resumo: `.env` com `AMBIENTE=producao`, `SEGREDO_JWT` e `CHAVE_CIFRA` gerados com
+`openssl rand -hex 32`, `SITE_URL`/`SISTEMA_URL` em https e `CADDY_EMAIL`; depois
+`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. Em produção a API
+recusa subir com configuração perigosa (segredo fraco, endereços inválidos, dados de demonstração).
 
-Atualizar a versão: `git pull` seguido de `docker compose up --build -d` (as migrações rodam ao subir).
+Atualizar a versão: `git pull` seguido do mesmo `up -d --build` (as migrações rodam ao subir).
 
 ## Variáveis de ambiente
 
@@ -386,7 +476,14 @@ Docker (`.env` na raiz): veja [`.env.example`](.env.example).
 | `AMBIENTE` | `desenvolvimento` ou `producao` | `desenvolvimento` |
 | `SEGREDO_JWT` | assina a sessão; obrigatório em produção (≥ 32 caracteres) | segredo de desenvolvimento |
 | `SESSAO_HORAS` | duração do login | 168 (7 dias) |
-| `UPLOADS_DIR` | pasta das fotos | `uploads` |
+| `UPLOADS_DIR` | pasta das fotos (pública em `/arquivos`) | `uploads` |
+| `COMPROVANTES_DIR` / `COMPROVANTE_TAMANHO_MAX_MB` | comprovantes das despesas (privada, fora de `UPLOADS_DIR`) | `comprovantes` / 10 |
+| `DOCUMENTOS_DIR` / `DOCUMENTO_TAMANHO_MAX_MB` | documentos anexados (privada, fora de `UPLOADS_DIR`) | `documentos` / 10 |
+| `SITE_URL` / `SISTEMA_URL` | endereços públicos: link do anúncio na mensagem ao interessado e conferência em produção | vazios |
+| `INTERESSADOS_RETENCAO_MESES` | meses sem movimento até apagar o interessado que não comprou (0 = nunca) | 12 |
+| `FIPE_URL` | API da tabela FIPE | Parallelum v1 |
+| `CHAVE_CIFRA` | cifra os segredos das duas etapas; vazia = derivada do `SEGREDO_JWT` | vazio |
+| `DOIS_FATORES_EMISSOR` / `DOIS_FATORES_MINUTOS` | nome no aplicativo autenticador / prazo para digitar o código | `RC Motos` / 5 |
 | `DADOS_DEMO` | mostra o aviso "números ilustrativos" | `false` |
 | `PROCEDENCIA_PROVEDOR` | provedor da consulta de placa: vazio (desligada), `demonstracao` ou `consultarplaca` | vazio |
 | `CONSULTARPLACA_EMAIL` / `CONSULTARPLACA_API_KEY` | conta da loja na Consultar Placa | vazio |
@@ -407,4 +504,8 @@ Docker (`.env` na raiz): veja [`.env.example`](.env.example).
 | `SITE_URL` | endereço público do site (SEO) | vazio |
 | `SISTEMA_URL` | endereço do sistema da equipe; vazio = sistema em `/login` no mesmo endereço do site | vazio |
 | `LOJA_WHATSAPP`, `LOJA_CIDADE`, `LOJA_ENDERECO`, `LOJA_HORARIO`, `LOJA_INSTAGRAM` | dados da loja mostrados no site | vazios |
-| `LOJA_CNPJ`, `LOJA_RAZAO_SOCIAL` | rodapé do site (CNPJ inválido não aparece) | vazios |
+| `LOJA_CNPJ`, `LOJA_RAZAO_SOCIAL` | rodapé do site (CNPJ inválido não aparece) e documentos da venda | vazios |
+| `INTERESSADOS_RETENCAO_MESES` | prazo de guarda mostrado na `/privacidade` (o mesmo da API) | 12 |
+
+Backup (serviço `backup`): `BACKUP_HORARIO`, `BACKUP_FUSO`, `BACKUP_MANTER_DIARIOS`,
+`BACKUP_MANTER_SEMANAIS`, `BACKUP_MANTER_MENSAIS` e `BACKUP_RCLONE_DESTINO` (ver `DEPLOY.md`).

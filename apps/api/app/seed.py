@@ -24,6 +24,7 @@ from app import (
     regua,
     schemas,
     servicos,
+    venda_pagamentos,
 )
 from app.cobranca import somar_meses
 from app.config import obter_config
@@ -898,7 +899,9 @@ def main() -> None:
     with SessionLocal() as db:
         dono = criar_dono(db)
         if "--demo" in sys.argv:
-            criar_demo(db, dono)
+            # vendas de exemplo são do passado: carnês ilustrativos com vencimento já vencido
+            with venda_pagamentos.dados_ilustrativos():
+                criar_demo(db, dono)
 
 
 if __name__ == "__main__":

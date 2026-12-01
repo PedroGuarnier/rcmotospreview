@@ -386,6 +386,33 @@ def test_parcelado_calcula_a_parcela_e_cria_o_carne_com_esse_valor(dono, asaas_f
     assert venda["lucro"] == "3400.00"
 
 
+def test_cliente_que_ja_esta_no_asaas_recebe_o_endereco_completado(dono, asaas_falso):
+    """Cliente com cadastro no Asaas e sem endereço: completado numa venda nova, o endereço vai
+    também para o Asaas (antes, só cadastros novos levavam)."""
+    sem_endereco = {"nome": "Rita (exemplo)", "telefone": "86999887766", "cpf_cnpj": CPF}
+    parcelado = [{"tipo": "parcelado_loja", "valor": "14900", "numero_parcelas": 10}]
+    v1 = novo_veiculo(dono)
+    r = vender(dono, v1["id"], parcelado, cliente_novo=sem_endereco)
+    assert r.status_code == 201, r.text
+    cliente_id = r.json()["cliente"]["id"]
+    (cadastro,) = asaas_falso.clientes.values()
+    assert "postalCode" not in cadastro
+
+    v2 = novo_veiculo(dono, placa="QWE4R56")
+    endereco = {k: COMPRADOR[k] for k in ("cep", "logradouro", "numero", "bairro", "cidade", "uf")}
+    corpo = {
+        "veiculo_id": v2["id"],
+        "cliente_id": cliente_id,
+        "cliente_completar": endereco,
+        "valor": "14900.00",
+        "pagamentos": parcelado,
+    }
+    r = dono.post("/vendas", json=corpo)
+    assert r.status_code == 201, r.text
+    (cadastro,) = asaas_falso.clientes.values()  # o mesmo cadastro, agora com endereço
+    assert cadastro["postalCode"] == "64000100" and cadastro["addressNumber"] == "120"
+
+
 def test_parcela_digitada_precisa_cobrir_o_principal(dono, asaas_falso):
     v = novo_veiculo(dono)
     partes = [
@@ -627,6 +654,47 @@ def test_documentos_preenchidos(dono, asaas_falso):
 
     garantia = dono.get(f"/vendas/{venda['id']}/documentos/garantia").json()["valores"]
     assert garantia["garantia_ate"] == (hoje() + timedelta(days=90)).strftime("%d/%m/%Y")
+
+
+def test_recibo_de_venda_toda_financiada(dono):
+    """Nada pago no ato (tudo no banco): a loja não tem recibo a dar; o contrato sai normal."""
+    v = novo_veiculo(dono)
+    venda = vender(dono, v["id"], [{"tipo": "financiamento", "valor": "14900", "banco": "BV"}])
+    venda = venda.json()
+    r = dono.get(f"/vendas/{venda['id']}/documentos/recibo")
+    assert r.status_code == 409
+    assert "Nada foi pago no ato" in r.json()["detail"]
+    assert dono.get(f"/vendas/{venda['id']}/documentos/contrato").status_code == 200
+
+
+def test_troca_leva_a_avaliacao_fipe_para_o_veiculo(dono):
+    """A avaliação FIPE consultada na troca vai para o veículo que entra no estoque."""
+    v = novo_veiculo(dono)
+    troca = {
+        "tipo": "moto",
+        "marca": "Honda",
+        "modelo": "Biz 125",
+        "ano_modelo": 2019,
+        "fipe_codigo": "811035-6",
+        "fipe_valor": "9800.00",
+        "fipe_referencia": "dezembro de 2026",
+        "fipe_descricao": "Honda Biz 125 ES 2019",
+        "fipe_chave": "moto:80:5000:2019-1",
+    }
+    venda = vender(
+        dono,
+        v["id"],
+        [
+            {"tipo": "entrada", "valor": "6900"},
+            {"tipo": "troca", "valor": "8000", "troca": troca},
+        ],
+    )
+    assert venda.status_code == 201, venda.text
+    p = next(p for p in venda.json()["pagamentos"] if p["tipo"] == "troca")
+    assert p["troca"]["fipe_valor"] == "9800.00"
+    novo = dono.get(f"/veiculos/{p['veiculo_troca_id']}").json()
+    assert novo["fipe_valor"] == "9800.00"
+    assert novo["fipe_codigo"] == "811035-6"
 
 
 def test_contrato_a_vista_nao_fala_em_entrada(dono):

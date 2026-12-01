@@ -26,6 +26,7 @@ from app.models import (
     Comissao,
     Configuracao,
     ConfiguracaoLinha,
+    ConfiguracaoSeguranca,
     ConfiguracaoVenda,
     CustoVeiculo,
     DebitoVeiculo,
@@ -86,6 +87,10 @@ ENTIDADES: dict[type, str] = {
     InteresseVeiculo: "interesse_veiculo",
     AvisoInteressado: "aviso_interessado",
     Documento: "documento",
+    # --- Segurança: exigência das duas etapas por perfil. As sessões (`sessoes`) e os segredos
+    # das duas etapas não entram: ativar, desligar e redefinir viram eventos próprios
+    # (entidade "seguranca"), sem segredo nenhum no histórico.
+    ConfiguracaoSeguranca: "configuracao_seguranca",
 }
 
 # Dados pessoais de quem pediu aviso (o cadastro pode ser apagado a pedido, LGPD; o histórico
@@ -181,6 +186,8 @@ def _rotulo(obj: Any) -> str:
     if isinstance(obj, Documento):
         dono = f"veículo nº {obj.veiculo_id}" if obj.veiculo_id else f"cliente nº {obj.cliente_id}"
         return f"documento ({obj.tipo}) do {dono}: {obj.nome_original}"
+    if isinstance(obj, ConfiguracaoSeguranca):
+        return "de segurança"
     return f"nº {obj.id}"
 
 

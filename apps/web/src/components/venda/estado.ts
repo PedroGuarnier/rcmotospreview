@@ -1,6 +1,6 @@
 /** Estado da tela de venda e o corpo que vai para a API (POST /vendas e /vendas/previa). */
 import { centavos, paraApi, parcelaPrice } from "@/lib/venda";
-import type { Cliente, MeioPagamento, TipoPagamento, TipoVeiculo } from "@/lib/tipos";
+import type { Cliente, MeioPagamento, TipoPagamento, TipoVeiculo, ValorFipe } from "@/lib/tipos";
 
 export interface DadosCliente {
   nome: string;
@@ -41,6 +41,8 @@ export interface VeiculoTroca {
   placa: string;
   chassi: string;
   renavam: string;
+  /** avaliação pela tabela FIPE (opcional): vai para o veículo que entra no estoque */
+  fipe: ValorFipe | null;
 }
 
 export interface Parte {
@@ -86,6 +88,7 @@ export function novaParte(tipo: TipoPagamento, valor: string, meio: MeioPagament
       placa: "",
       chassi: "",
       renavam: "",
+      fipe: null,
     },
     observacao: "",
     banco: "",
@@ -153,6 +156,15 @@ export function parteParaApi(p: Parte): Record<string, unknown> {
         placa: texto(t.placa),
         chassi: texto(t.chassi),
         renavam: texto(t.renavam),
+        ...(t.fipe
+          ? {
+              fipe_codigo: t.fipe.codigo_fipe,
+              fipe_valor: t.fipe.valor,
+              fipe_referencia: t.fipe.mes_referencia,
+              fipe_descricao: t.fipe.descricao,
+              fipe_chave: t.fipe.chave,
+            }
+          : {}),
       },
     };
   }

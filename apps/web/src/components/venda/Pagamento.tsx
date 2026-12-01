@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { ConsultaFipe } from "@/components/fipe/ConsultaFipe";
 import { Botao, Campo, CampoValor, Selecao } from "@/components/ui";
-import { hojeIso, moeda, percentual, somarDias } from "@/lib/formato";
+import { hojeIso, moeda, percentual, somarDias, valorParaApi } from "@/lib/formato";
 import type { MeioPagamento, TipoVeiculo } from "@/lib/tipos";
 import { MEIO, TIPO_PAGAMENTO, centavos, paraCampo } from "@/lib/venda";
 import { CampoDocumento } from "./Comprador";
@@ -48,7 +50,9 @@ function Entrada({ parte, mudar, dataVenda }: { parte: Parte; mudar: (p: Partial
 
 function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => void }) {
   const t = parte.troca;
-  const campo = (nome: keyof VeiculoTroca, limpar?: (v: string) => string) => ({
+  // A consulta à FIPE só começa quando a equipe pede (a API gratuita tem limite diário).
+  const [consultandoFipe, setConsultandoFipe] = useState(t.fipe !== null);
+  const campo = (nome: Exclude<keyof VeiculoTroca, "tipo" | "fipe">, limpar?: (v: string) => string) => ({
     value: t[nome],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
       mudar({ troca: { ...t, [nome]: limpar ? limpar(e.target.value) : e.target.value } }),
@@ -84,14 +88,25 @@ function Troca({ parte, mudar }: { parte: Parte; mudar: (p: Partial<Parte>) => v
         />
         <Campo rotulo="Chassi (opcional)" maxLength={17} autoCapitalize="characters" {...campo("chassi", (v) => v.toUpperCase())} />
       </div>
-      {/*
-        Ponto de encaixe da avaliação pela tabela FIPE: o componente <ConsultaFipe /> (outra frente)
-        entra aqui, recebendo tipo/marca/modelo/ano da troca e devolvendo o valor de referência para
-        a equipe decidir a avaliação abaixo. Nada aqui depende dele.
-      */}
-      <div className="rounded-xl border border-dashed border-borda px-4 py-3 text-sm text-suave">
-        Consulta pela tabela FIPE: em breve aqui, para ajudar na avaliação.
-      </div>
+      {/* Avaliação pela tabela FIPE: referência para decidir o valor abaixo; vai para o veículo. */}
+      {consultandoFipe ? (
+        <ConsultaFipe
+          tipo={t.tipo}
+          tipoFixo
+          sugestao={{ marca: t.marca, modelo: t.modelo, ano: Number(t.ano_modelo) || null }}
+          comparar={[{ rotulo: "Avaliação", valor: valorParaApi(parte.valor) }]}
+          aoEscolher={(fipe) => mudar({ troca: { ...t, fipe } })}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gelo px-4 py-3">
+          <p className="min-w-0 flex-1 basis-56 text-sm text-suave">
+            Compare a avaliação com a tabela FIPE do mês. Fica guardada no veículo.
+          </p>
+          <Botao tom="neutro" pequeno onClick={() => setConsultandoFipe(true)}>
+            Consultar FIPE
+          </Botao>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <CampoValor
           rotulo="Valor da avaliação"

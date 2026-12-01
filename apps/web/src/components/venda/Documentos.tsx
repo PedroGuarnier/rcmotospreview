@@ -1,23 +1,36 @@
 import Link from "next/link";
+import useSWR from "swr";
+import { buscar } from "@/lib/api";
 import { data, moeda } from "@/lib/formato";
-import type { PagamentoVenda } from "@/lib/tipos";
+import type { PagamentoVenda, Venda } from "@/lib/tipos";
 import { MEIO } from "@/lib/venda";
 
 const BOTAO =
   "inline-flex min-h-10 items-center justify-center rounded-full border border-borda bg-white px-4 text-sm font-semibold text-tinta hover:border-azul";
 
 /** Contrato, recibo e termo de garantia da venda (e um recibo por entrada), para imprimir. */
-export function DocumentosDaVenda({ vendaId, pagamentos }: { vendaId: number; pagamentos?: PagamentoVenda[] }) {
+export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId: number; pagamentos?: PagamentoVenda[] }) {
+  // Sem as partes (ex.: página do veículo), busca a venda; sem acesso, mostra os três documentos.
+  const { data: venda } = useSWR<Venda>(recebidos ? null : `/vendas/${vendaId}`, buscar, {
+    revalidateOnFocus: false,
+    shouldRetryOnError: false,
+  });
+  const pagamentos = recebidos ?? venda?.pagamentos;
   const entradas = (pagamentos ?? []).filter((p) => p.tipo === "entrada");
+  // Recibo da venda = o que foi pago no ato (entradas e troca). Venda toda financiada ou no
+  // carnê não tem recibo da loja (o banco e o Asaas dão o deles).
+  const temRecibo = !pagamentos || pagamentos.some((p) => p.tipo === "entrada" || p.tipo === "troca");
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         <Link href={`/vendas/${vendaId}/documento/contrato`} className={BOTAO}>
           Contrato
         </Link>
-        <Link href={`/vendas/${vendaId}/documento/recibo`} className={BOTAO}>
-          Recibo
-        </Link>
+        {temRecibo && (
+          <Link href={`/vendas/${vendaId}/documento/recibo`} className={BOTAO}>
+            Recibo
+          </Link>
+        )}
         <Link href={`/vendas/${vendaId}/documento/garantia`} className={BOTAO}>
           Termo de garantia
         </Link>

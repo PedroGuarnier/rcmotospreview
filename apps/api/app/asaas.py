@@ -145,6 +145,10 @@ class ClienteAsaas:
             corpo.update(endereco)
         return self._chamar("POST", "/customers", json=corpo)
 
+    def atualizar_endereco(self, cliente_id: str, endereco: dict[str, str]) -> dict:
+        """Atualiza só o endereço de um cliente que já existe no Asaas."""
+        return self._chamar("POST", f"/customers/{cliente_id}", json=endereco)
+
     # ----- cobranças e parcelamentos
 
     def criar_parcelamento(

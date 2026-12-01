@@ -9,7 +9,8 @@ SEGREDO_PADRAO_DEV = "troque-este-segredo-antes-de-ir-para-producao"
 
 
 class Config(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: erro de configuração não pode mostrar segredos no log.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     ambiente: str = "desenvolvimento"  # desenvolvimento | producao | teste
     database_url: str = "postgresql+psycopg://rcmotos:rcmotos@localhost:5432/rcmotos"
@@ -87,6 +88,19 @@ class Config(BaseSettings):
     # Tabela FIPE: API gratuita da Parallelum (limite diário por IP; respostas em cache no banco).
     fipe_url: str = "https://parallelum.com.br/fipe/api/v1"
     fipe_timeout_segundos: float = 8.0
+    # --- Segurança e produção (ver app/producao.py e DEPLOY.md) ---
+    # Endereços públicos (os mesmos da web): conferidos ao subir em produção. O SITE_URL também
+    # vai no link do anúncio da mensagem pronta para o interessado (declarado acima).
+    sistema_url: str = ""
+    # Chave que cifra os segredos da verificação em duas etapas. Vazia = derivada do SEGREDO_JWT
+    # (aí, trocar o SEGREDO_JWT invalida os aplicativos autenticadores: cada um entra com um
+    # código de recuperação ou o dono redefine). Em produção, defina uma própria:
+    # openssl rand -hex 32. NUNCA troque depois de alguém ativar as duas etapas.
+    chave_cifra: str = ""
+    # Nome que aparece no aplicativo autenticador (Google Authenticator, Authy...).
+    dois_fatores_emissor: str = "RC Motos"
+    # Tempo para digitar o código depois de acertar a senha.
+    dois_fatores_minutos: int = 5
 
     @property
     def asaas_sandbox(self) -> bool:

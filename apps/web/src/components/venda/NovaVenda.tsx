@@ -153,7 +153,14 @@ function Conteudo({ veiculoId }: { veiculoId: number }) {
     revalidateOnFocus: false,
   });
   const [registrada, setRegistrada] = useState<Venda | null>(null);
+  // Já vendido (ex.: voltou pelo navegador depois de confirmar): mostra a venda e os documentos.
+  const { data: jaVendida } = useSWR<Venda>(
+    !registrada && v?.venda ? `/vendas/${v.venda.id}` : null,
+    buscar,
+    { revalidateOnFocus: false, shouldRetryOnError: false },
+  );
   if (registrada) return <VendaRegistrada venda={registrada} />;
+  if (jaVendida?.status === "ativa") return <VendaRegistrada venda={jaVendida} />;
   if (error) {
     return <Aviso>{error instanceof ErroApi && error.status === 404 ? "Veículo não encontrado." : mensagemDe(error)}</Aviso>;
   }

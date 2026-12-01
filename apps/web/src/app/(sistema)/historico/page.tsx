@@ -21,6 +21,7 @@ const ENTIDADES = [
   { valor: "aporte", rotulo: "Aportes" },
   { valor: "usuario", rotulo: "Equipe" },
   { valor: "sessao", rotulo: "Entradas no sistema" },
+  { valor: "seguranca", rotulo: "Duas etapas" },
 ];
 
 function Conteudo() {

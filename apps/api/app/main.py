@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 
-from app import audit
+from app import audit, producao
 from app.config import obter_config
 from app.db import SessionLocal
 from app.interessados import instalar as instalar_interessados
@@ -28,6 +28,7 @@ from app.rotas import (
     procura,
     publico,
     publico_interesse,
+    seguranca,
     usuarios,
     veiculos,
     vendas,
@@ -35,6 +36,8 @@ from app.rotas import (
 )
 
 cfg = obter_config()
+# --- Segurança: em produção, recusa subir com configuração perigosa (ver app/producao.py) ---
+producao.aplicar(cfg)
 audit.instalar(SessionLocal)
 instalar_linha(SessionLocal)  # entrada nas etapas e baixa do gravame
 instalar_interessados(SessionLocal)  # veículo à venda que combina; interessado que comprou
@@ -71,6 +74,7 @@ for modulo in (
     documentos,
     fipe,
     publico_interesse,
+    seguranca,  # --- Segurança: exigir duas etapas por perfil
 ):
     app.include_router(modulo.router)
 

@@ -123,6 +123,17 @@ def documento(
         recebimento = next((p for p in venda.pagamentos if p.id == parte), None)
         if recebimento is None or recebimento.tipo != TipoPagamento.entrada:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Recebimento não encontrado.")
+    no_ato = (TipoPagamento.entrada, TipoPagamento.troca)
+    if (
+        tipo == "recibo"
+        and recebimento is None
+        and not any(p.tipo in no_ato for p in venda.pagamentos)
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Nada foi pago no ato desta venda (é toda financiada ou no carnê): o recibo é do "
+            "banco ou de cada parcela no Asaas.",
+        )
     texto, provisorio = docs.modelo(db, tipo)
     return schemas.DocumentoVendaOut(
         tipo=tipo,

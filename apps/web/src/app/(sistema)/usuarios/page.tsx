@@ -15,6 +15,62 @@ const ACESSOS: Record<Perfil, string> = {
   vendedor: "Estoque, registrar venda e as próprias comissões.",
 };
 
+// --- Segurança: o dono redefine as duas etapas de quem perdeu o celular e os códigos ---
+function RedefinirDoisFatores({ usuario, aoRedefinir }: { usuario: Usuario; aoRedefinir: () => void }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const [feito, setFeito] = useState(false);
+  const { ocupado, erro, executar } = useAcao();
+
+  function redefinir() {
+    executar(async () => {
+      await api(`/usuarios/${usuario.id}/redefinir-dois-fatores`, { metodo: "POST" });
+      setFeito(true);
+      setConfirmando(false);
+      aoRedefinir();
+    });
+  }
+
+  if (feito) {
+    return (
+      <Aviso tom="info">
+        Duas etapas redefinidas. {usuario.nome} foi desconectado e entra de novo só com a senha.
+      </Aviso>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-borda p-4 text-sm">
+      <p>
+        <b>Verificação em duas etapas ativa.</b>{" "}
+        <span className="text-suave">
+          Perdeu o celular e os códigos de recuperação? Redefina: a pessoa é desconectada e entra de novo só com a
+          senha.
+        </span>
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {confirmando ? (
+          <>
+            <Botao tom="perigo" pequeno ocupado={ocupado} onClick={redefinir}>
+              Confirmar redefinição
+            </Botao>
+            <Botao tom="neutro" pequeno onClick={() => setConfirmando(false)}>
+              Cancelar
+            </Botao>
+          </>
+        ) : (
+          <Botao tom="neutro" pequeno onClick={() => setConfirmando(true)}>
+            Redefinir duas etapas
+          </Botao>
+        )}
+      </div>
+      {erro && (
+        <div className="mt-3">
+          <Aviso>{erro}</Aviso>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFechar: () => void; aoSalvar: () => void }) {
   const eu = useEu();
   const [nome, setNome] = useState(usuario?.nome ?? "");
@@ -128,6 +184,10 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
             </span>
           </label>
         )}
+        {/* --- Segurança: redefinir as duas etapas de quem perdeu o celular */}
+        {usuario && !euMesmo && usuario.dois_fatores_ativo && (
+          <RedefinirDoisFatores usuario={usuario} aoRedefinir={aoSalvar} />
+        )}
         {usuario && !euMesmo && (
           <label className="flex items-center gap-2.5 text-sm">
             <input
@@ -186,6 +246,7 @@ function Conteudo() {
               </span>
               <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
                 {!u.ativo && <Etiqueta cor="vermelho">Desativado</Etiqueta>}
+                {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
                 {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
                 <Etiqueta cor={u.perfil === "dono" ? "azul" : "cinza"}>{PERFIL[u.perfil]}</Etiqueta>
               </span>

@@ -7,6 +7,7 @@
  * centavo, então o carnê nunca recebe menos que o valor parcelado. A sobra do arredondamento
  * (menos de 1 centavo por parcela) fica no total do carnê e não entra na soma das partes.
  */
+import { normalizarValor } from "./formato";
 import type { MeioPagamento, TipoPagamento } from "./tipos";
 
 export const TIPO_PAGAMENTO: Record<TipoPagamento, string> = {
@@ -27,9 +28,8 @@ export const MEIO: Record<MeioPagamento, string> = {
 /** "14.900,50" ou "14900.5" → centavos (inteiro); null se vazio ou inválido. */
 export function centavos(texto: string | null | undefined): number | null {
   if (texto === null || texto === undefined) return null;
-  const limpo = String(texto).replace(/[R$\s]/g, "");
-  if (!limpo) return null;
-  const normal = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
+  const normal = normalizarValor(String(texto));
+  if (!normal) return null;
   const n = Number(normal);
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }

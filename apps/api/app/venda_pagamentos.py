@@ -24,6 +24,9 @@ Regras (valem para a tela e para o assistente; `servicos.registrar_venda` é o c
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_CEILING, Decimal
@@ -50,6 +53,21 @@ from app.models import (
 )
 from app.permissoes import P, pode
 from app.tempo import hoje
+
+# Só o seed --demo liga: os carnês dele são ilustrativos (nunca vão ao Asaas) e as vendas
+# de exemplo são do passado, com 1º vencimento já vencido de propósito (a régua tem o que mostrar).
+_ILUSTRATIVO: ContextVar[bool] = ContextVar("venda_ilustrativa", default=False)
+
+
+@contextmanager
+def dados_ilustrativos() -> Iterator[None]:
+    """Vendas de exemplo do seed --demo: aceita 1º vencimento no passado."""
+    marca = _ILUSTRATIVO.set(True)
+    try:
+        yield
+    finally:
+        _ILUSTRATIVO.reset(marca)
+
 
 CENTAVO = Decimal("0.01")
 DIAS_PRIMEIRO_VENCIMENTO = 30  # padrão do 1º vencimento do carnê: data da venda + 30 dias
@@ -339,7 +357,7 @@ def conferir(
             parcelado.primeiro_vencimento = data_venda + timedelta(days=DIAS_PRIMEIRO_VENCIMENTO)
         if parcelado.primeiro_vencimento <= data_venda:
             raise _erro(422, "O 1º vencimento do carnê precisa ser depois da data da venda.")
-        if parcelado.primeiro_vencimento < hoje():
+        if parcelado.primeiro_vencimento < hoje() and not _ILUSTRATIVO.get():
             # Venda lançada com data antiga: o padrão (venda + 30 dias) pode já ter passado, e o
             # Asaas não aceita carnê com vencimento no passado (o carnê ficaria com erro).
             raise _erro(

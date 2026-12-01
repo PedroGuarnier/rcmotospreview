@@ -136,6 +136,14 @@ class AsaasFalso:
             cid = f"cus_{len(self.clientes) + 1:06d}"
             self.clientes[cid] = {"object": "customer", "id": cid, **corpo, "deleted": False}
             return httpx.Response(200, json=self.clientes[cid])
+        if request.method == "POST" and caminho.startswith("/customers/"):
+            cid = caminho.removeprefix("/customers/")
+            if cid not in self.clientes:
+                return httpx.Response(
+                    404, json={"errors": [{"description": "Cliente não encontrado"}]}
+                )
+            self.clientes[cid].update(corpo)
+            return httpx.Response(200, json=self.clientes[cid])
         if request.method == "POST" and caminho == "/installments":
             if self.falhar_criacao:
                 return httpx.Response(500, json={"errors": []})

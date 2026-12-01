@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { valorParaCampo } from "@/lib/formato";
+import { normalizarValor, valorParaCampo } from "@/lib/formato";
 
 type Tom = "primario" | "amarelo" | "neutro" | "perigo" | "fantasma";
 
@@ -252,7 +252,7 @@ export function CampoValor({
           placeholder="0,00"
           onChange={(e) => aoMudar(e.target.value.replace(/[^\d.,]/g, ""))}
           onBlur={() => {
-            const limpo = valor.includes(",") ? valor.replace(/\./g, "").replace(",", ".") : valor;
+            const limpo = normalizarValor(valor);
             if (limpo && Number.isFinite(Number(limpo))) aoMudar(valorParaCampo(limpo));
           }}
           className={`${CAMPO} num pl-10`}
@@ -268,17 +268,20 @@ export function Modal({
   aoFechar,
   children,
   largo,
+  fixo,
 }: {
   titulo: string;
   aoFechar: () => void;
   children: React.ReactNode;
   largo?: boolean;
+  /** não fecha por Esc, toque fora nem "×" (ex.: códigos que só aparecem uma vez) */
+  fixo?: boolean;
 }) {
   const id = useId();
   const caixa = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const tecla = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && !fixo && aoFechar();
     document.addEventListener("keydown", tecla);
     const anterior = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -287,12 +290,12 @@ export function Modal({
       document.removeEventListener("keydown", tecla);
       document.body.style.overflow = anterior;
     };
-  }, [aoFechar]);
+  }, [aoFechar, fixo]);
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/60 sm:items-center sm:p-4"
-      onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}
+      onMouseDown={(e) => e.target === e.currentTarget && !fixo && aoFechar()}
     >
       <div
         ref={caixa}
@@ -308,14 +311,16 @@ export function Modal({
           <h2 id={id} className="display text-2xl">
             {titulo}
           </h2>
-          <button
-            type="button"
-            onClick={aoFechar}
-            aria-label="Fechar"
-            className="-mr-1 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-xl text-suave hover:bg-gelo"
-          >
-            ×
-          </button>
+          {!fixo && (
+            <button
+              type="button"
+              onClick={aoFechar}
+              aria-label="Fechar"
+              className="-mr-1 -mt-1 grid size-9 shrink-0 place-items-center rounded-full text-xl text-suave hover:bg-gelo"
+            >
+              ×
+            </button>
+          )}
         </div>
         {children}
       </div>

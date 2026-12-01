@@ -320,6 +320,15 @@ export function ConsultaFipe({
     }
   }, [resultado, aoEscolher]);
 
+  // Mudou marca, modelo ou ano depois de um valor aparecer: o valor antigo não vale mais (quem
+  // usa o componente não pode guardar a avaliação de outro veículo).
+  useEffect(() => {
+    if (escolha && !resultado && avisado.current !== null) {
+      avisado.current = null;
+      aoEscolher(null);
+    }
+  }, [escolha, resultado, aoEscolher]);
+
   /** "Atualizar para o mês atual": a mesma consulta guardada no veículo, com o valor de hoje. */
   async function atualizarGuardado(chave: string) {
     setBuscando(true);
