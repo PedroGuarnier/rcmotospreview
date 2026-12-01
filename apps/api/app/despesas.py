@@ -51,13 +51,19 @@ def somar_meses(mes: date, quantidade: int) -> date:
     return date(total // 12, total % 12 + 1, 1)
 
 
+ANO_MIN, ANO_MAX = 2000, 2099  # fora disso as contas de mês (± meses) estouram o calendário
+
+
 def mes_de(texto: str) -> date:
-    """'AAAA-MM' → dia 1 do mês (422 se inválido)."""
+    """'AAAA-MM' → dia 1 do mês (422 se inválido ou fora de 2000–2099)."""
     try:
         ano, numero = (int(p) for p in texto.split("-"))
-        return date(ano, numero, 1)
+        mes = date(ano, numero, 1)
     except ValueError as exc:
         raise HTTPException(422, "Mês inválido. Use AAAA-MM.") from exc
+    if not ANO_MIN <= mes.year <= ANO_MAX:
+        raise HTTPException(422, f"Mês inválido: use um ano entre {ANO_MIN} e {ANO_MAX}.")
+    return mes
 
 
 def texto_mes(mes: date) -> str:
@@ -177,6 +183,9 @@ def simular(db: Session, ate: date, *, gravar: bool = False) -> list[Gerada]:
 
 TIPOS_COMPROVANTE = {"application/pdf": "pdf", "image/jpeg": "jpg"}
 LADO_MAX_IMAGEM = 2400
+# Foto de celular tem até ~50 MP; acima disso, abrir a imagem estoura a memória do servidor
+# (um PNG de 10 MB pode ter 150 MP e ocupar ~450 MB ao abrir).
+PIXELS_MAX_IMAGEM = 60_000_000
 
 
 def _pasta() -> Path:
@@ -214,6 +223,8 @@ def _como_jpeg(dados: bytes) -> bytes | None:
         img = Image.open(io.BytesIO(dados))
         if img.format not in {"JPEG", "PNG", "WEBP", "MPO"}:
             return None
+        if img.width * img.height > PIXELS_MAX_IMAGEM:
+            raise HTTPException(422, "Imagem grande demais: envie uma foto menor ou um PDF.")
         img = ImageOps.exif_transpose(img).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError):
         return None

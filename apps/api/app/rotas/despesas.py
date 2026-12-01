@@ -66,7 +66,14 @@ def _recorrente_out(r: DespesaRecorrente) -> schemas.RecorrenteOut:
     )
 
 
+def _conferir_data(dia: date | None, nome: str) -> None:
+    """Data fora de 2000–2099 é erro de digitação (e viraria competência que a tela não abre)."""
+    if dia is not None and not svc.ANO_MIN <= dia.year <= svc.ANO_MAX:
+        raise HTTPException(422, f"{nome} inválida: confira o ano.")
+
+
 def _conferir_pagamento(data_pagamento: date | None) -> None:
+    _conferir_data(data_pagamento, "Data de pagamento")
     if data_pagamento is not None and data_pagamento > hoje():
         raise HTTPException(422, "A data de pagamento não pode ser futura.")
 
@@ -370,6 +377,7 @@ def criar(
     db: Session = Depends(obter_db),
 ):
     _conferir_pagamento(dados.data_pagamento)
+    _conferir_data(dados.vencimento, "Data de vencimento")
     svc.obter_categoria(db, dados.categoria_id)
     if dados.competencia:
         competencia = svc.mes_de(dados.competencia)
@@ -430,6 +438,8 @@ def editar(
     if "data_pagamento" in enviados:
         _conferir_pagamento(dados.data_pagamento)
         despesa.data_pagamento = dados.data_pagamento
+    if "vencimento" in enviados:
+        _conferir_data(dados.vencimento, "Data de vencimento")
     for campo in ("vencimento", "forma", "observacao"):
         if campo in enviados:
             setattr(despesa, campo, getattr(dados, campo))

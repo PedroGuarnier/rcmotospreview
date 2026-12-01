@@ -107,6 +107,11 @@ def _soma(linhas: list[list], indice: int) -> Decimal:
     return sum((linha[indice] or ZERO for linha in linhas), ZERO)
 
 
+def _dia_local(momento: datetime | None) -> date | None:
+    """Data no fuso da loja (o banco guarda em UTC: 21h30 de 30/11 aqui é 01/12 em UTC)."""
+    return momento.astimezone(agora().tzinfo).date() if momento else None
+
+
 def _cpf_cnpj(valor: str | None) -> str:
     if not valor:
         return ""
@@ -333,7 +338,7 @@ def montar(db: Session, mes: date, usuario: Usuario) -> list[Aba]:
                 c.venda.valor,
                 c.valor,
                 SITUACAO_COMISSAO.get(c.status.value, c.status.value),
-                c.paga_em.date() if c.paga_em else None,
+                _dia_local(c.paga_em),
             ]
         )
     aba_comissoes.total = [

@@ -122,7 +122,7 @@ def resultado(db: Session, mes: date, hoje: date, quantidade: int = 6) -> schema
         )
     )
     por_vendedor = db.execute(
-        select(Usuario.nome, func.sum(Comissao.valor))
+        select(Usuario.id, Usuario.nome, func.sum(Comissao.valor))
         .join(Comissao.venda)
         .join(Comissao.vendedor)
         .where(
@@ -131,7 +131,7 @@ def resultado(db: Session, mes: date, hoje: date, quantidade: int = 6) -> schema
             Venda.data_venda >= mes,
             Venda.data_venda < fim,
         )
-        .group_by(Usuario.nome)
+        .group_by(Usuario.id, Usuario.nome)  # pelo id: dois vendedores com o mesmo nome
         .order_by(func.sum(Comissao.valor).desc(), Usuario.nome)
     ).all()
     return schemas.ResultadoOut(
@@ -144,6 +144,6 @@ def resultado(db: Session, mes: date, hoje: date, quantidade: int = 6) -> schema
         ],
         despesas_a_pagar=_dinheiro(a_pagar),
         comissoes_por_vendedor=[
-            schemas.LinhaResultado(nome=nome, valor=_dinheiro(v)) for nome, v in por_vendedor
+            schemas.LinhaResultado(nome=nome, valor=_dinheiro(v)) for _id, nome, v in por_vendedor
         ],
     )

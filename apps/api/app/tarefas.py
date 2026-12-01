@@ -50,7 +50,11 @@ def ciclo(conciliar_agora: bool) -> dict:
         if not obtida:
             return {"pulado": "outra execução em andamento"}
         with SessionLocal() as db:
-            feito: dict = {"carnes": cobranca.criar_carnes_pendentes(db)}
+            # ---------- Despesas recorrentes: gera a despesa de cada competência (uma vez só).
+            # Primeiro: só mexe no banco, e uma falha do Asaas ou da régua mais abaixo não pode
+            # deixar o aluguel do mês sem lançar.
+            feito: dict = {"despesas": len(despesas.gerar_recorrentes(db, hoje()))}
+            feito["carnes"] = cobranca.criar_carnes_pendentes(db)
             feito["acordos_efetivados"] = acordos.efetivar_pendentes(db)
             if conciliar_agora:
                 feito["conciliacao"] = cobranca.conciliar(db)
@@ -59,8 +63,6 @@ def ciclo(conciliar_agora: bool) -> dict:
             feito["regua"] = regua.rodar_regua(db, hoje(), momento=agora())
             # Linha do veículo: alertas de débito, lembretes e prazo da transferência.
             feito["linha"] = linha.rodar_avisos(db, hoje(), momento=agora())
-            # ---------- Despesas recorrentes: gera a despesa de cada competência (uma vez só).
-            feito["despesas"] = len(despesas.gerar_recorrentes(db, hoje()))
             return feito
 
 

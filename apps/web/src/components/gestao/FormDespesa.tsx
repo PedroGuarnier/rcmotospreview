@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { usePode } from "@/components/Sessao";
 import { AreaTexto, Aviso, Botao, Campo, CampoValor, Modal, Selecao, useAcao } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ErroApi, api, mensagemDe } from "@/lib/api";
 import { FORMA_DESPESA, baixarArquivo } from "@/lib/gestao";
 import { hojeIso, mesAtual, mesLongo, mesVizinho, valorParaApi, valorParaCampo } from "@/lib/formato";
 import type { CategoriaDespesa, Despesa, DespesaRecorrente, FormaDespesa } from "@/lib/tipos";
+
+const COMPROVANTE_MAX_MB = 10; // o mesmo limite da API (COMPROVANTE_TAMANHO_MAX_MB)
 
 const FORMAS = [
   { valor: "", rotulo: "—" },
@@ -59,6 +61,9 @@ export function FormDespesa({
   const [forma, setForma] = useState<string>(despesa?.forma ?? "");
   const [observacao, setObservacao] = useState(despesa?.observacao ?? "");
   const [arquivo, setArquivo] = useState<File | null>(null);
+  // Despesa nova já gravada quando o envio do comprovante falha: tentar de novo edita esta,
+  // em vez de lançar a mesma despesa duas vezes.
+  const [criadaId, setCriadaId] = useState<number | null>(null);
   const { ocupado, erro, executar } = useAcao();
 
   function salvar(e: React.FormEvent) {
@@ -74,10 +79,24 @@ export function FormDespesa({
       observacao: observacao || null,
     };
     executar(async () => {
-      const salva = despesa
-        ? await api<Despesa>(`/despesas/${despesa.id}`, { metodo: "PATCH", corpo })
+      if (arquivo && arquivo.size > COMPROVANTE_MAX_MB * 1024 * 1024)
+        throw new ErroApi(413, `Comprovante muito grande (máx. ${COMPROVANTE_MAX_MB} MB).`);
+      const id = despesa?.id ?? criadaId;
+      const salva = id
+        ? await api<Despesa>(`/despesas/${id}`, { metodo: "PATCH", corpo })
         : await api<Despesa>("/despesas", { corpo });
-      if (arquivo) await api(`/despesas/${salva.id}/comprovante`, { arquivo });
+      if (!despesa) setCriadaId(salva.id);
+      if (arquivo) {
+        try {
+          await api(`/despesas/${salva.id}/comprovante`, { arquivo });
+        } catch (e) {
+          await aoSalvar(); // a despesa foi lançada: aparece na lista mesmo sem o comprovante
+          throw new ErroApi(
+            e instanceof ErroApi ? e.status : 0,
+            `A despesa foi salva, mas o comprovante não foi enviado: ${mensagemDe(e)}`,
+          );
+        }
+      }
       await aoSalvar();
       aoFechar();
     });
