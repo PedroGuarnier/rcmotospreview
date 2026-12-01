@@ -17,7 +17,7 @@ import { API_URL, ROBOTS_DEMONSTRACAO, carregarCatalogo, carregarVeiculo, siteUr
 // O anúncio é o estoque do sistema: a página é montada a cada visita, nunca fica velha.
 export const dynamic = "force-dynamic";
 
-const OUTROS = 3;
+const OUTROS = 4;
 
 type Parametros = { params: Promise<{ slug: string }> };
 

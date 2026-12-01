@@ -1,15 +1,120 @@
-/** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou pôster. */
+/** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou ilustração. */
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
-import { ROTULO_LAUDO, nomeVeiculo, precoVeiculo } from "./anuncio";
+import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo, precoVeiculo } from "./anuncio";
+import { IlustracaoVeiculo } from "./ilustracao";
 
-/** As três barras de velocidade do "R" da logo. */
+/** As três barras de velocidade do "R" da logo, no tamanho do texto. */
 export function Barras() {
   return (
     <span className="barras" aria-hidden>
       <i />
       <i />
       <i />
+    </span>
+  );
+}
+
+/**
+ * As mesmas barras, grandes e "infladas": cápsulas chapadas com contorno de tinta e um contorno
+ * fino contínuo por dentro (como a costura de um inflável). Saem todas do mesmo ponto à esquerda
+ * (quem usa deixa esse lado sangrar pela borda da página) e terminam escalonadas, com a ponta
+ * redonda à mostra. Decorativas; o tamanho vem do CSS de quem usa.
+ */
+export function BarrasInfladas({ className = "", cor = "azul" }: { className?: string; cor?: "branco" | "azul" | "amarelo" | "lavanda" }) {
+  const barras = [
+    [0, 600],
+    [92, 430],
+    [184, 270],
+  ];
+  return (
+    <svg className={`infladas infladas--${cor} ${className}`} viewBox="-4 -4 608 264" aria-hidden focusable="false">
+      {barras.map(([y, w]) => (
+        <g key={y}>
+          <rect x={0} y={y} width={w} height={72} rx={36} className="infladas__corpo" />
+          <rect x={12} y={y + 12} width={w - 24} height={48} rx={24} className="infladas__costura" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Títulos de seção. São três composições, alternadas pelas páginas para a fórmula não ficar
+ * previsível (todas com a letra inteira à mostra, nada riscando o texto):
+ * - `LinhaInflada` + `Etiqueta`: a primeira linha dentro de uma barra inflada que vem da borda, a
+ *   segunda colada como etiqueta girada;
+ * - `TituloRastro`: o título em tinta e as três barras do "R" vindo da borda até a primeira letra,
+ *   como na logo;
+ * - `TituloColado`: o título em tinta com figurinhas de veículo coladas na ponta, giradas.
+ */
+
+/**
+ * Uma linha de título escrita em cima de uma barra inflada que vem da borda esquerda da página e
+ * termina, redonda, logo depois da última letra. A letra fica inteira dentro da barra: o contorno
+ * passa acima e abaixo do texto, nunca por cima dele. Quem recorta a sobra é a faixa da seção.
+ */
+export function LinhaInflada({ children, cor = "amarelo" }: { children: React.ReactNode; cor?: "amarelo" | "azul" | "branco" | "lavanda" }) {
+  return <span className={`linha-inflada linha-inflada--${cor}`}>{children}</span>;
+}
+
+/**
+ * Parte do título colada como etiqueta girada. Lê o texto para dar folga a acento sobre
+ * maiúscula (PROCEDÊNCIA, NÃO) e a cauda que desce da linha (Q, Ç): nada sai da etiqueta.
+ */
+export function Etiqueta({ children, cor = "amarela" }: { children: string; cor?: "amarela" | "branca" | "azul" }) {
+  const acento = /[ÁÀÂÃÉÊÍÓÔÕÚáàâãéêíóôõú]/.test(children);
+  const cauda = /[çÇ]/.test(children) ? "funda" : /[qQ,;]/.test(children) ? "curta" : undefined;
+  return (
+    <span
+      className={cor === "amarela" ? "etiqueta-titulo" : `etiqueta-titulo etiqueta-titulo--${cor}`}
+      data-acento={acento || undefined}
+      data-cauda={cauda}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** As três barras do "R" em tamanho de título, vindo da borda esquerda da página (decorativas). */
+export function Rastro({ cor = "azul", className = "" }: { cor?: "azul" | "amarelo"; className?: string }) {
+  return (
+    <span className={`rastro rastro--${cor} ${className}`} aria-hidden>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+/**
+ * Título em tinta, em duas linhas, com as três barras do "R" infladas vindo da borda e parando
+ * antes da primeira letra. Vai dentro do h1/h2 de quem usa.
+ */
+export function TituloRastro({ linhas, cor = "azul" }: { linhas: [string, string]; cor?: "azul" | "amarelo" }) {
+  return (
+    <span className="titulo-rastro">
+      <Rastro cor={cor} />
+      <span className="titulo-rastro__texto">
+        <span>{linhas[0]}</span> <span>{linhas[1]}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Título em tinta, em duas linhas, com uma moto e um carro colados na ponta como figurinhas. */
+export function TituloColado({ linhas }: { linhas: [string, string] }) {
+  return (
+    <span className="titulo-colado">
+      <span>{linhas[0]}</span> <span>{linhas[1]}</span>
+      <span className="titulo-colado__figurinhas" aria-hidden>
+        <span className="titulo-colado__carro">
+          <IlustracaoVeiculo tipo="carro" marca="" modelo="" cor="Azul" />
+        </span>
+        <span className="titulo-colado__moto">
+          <IlustracaoVeiculo tipo="moto" marca="" modelo="" cor="Vermelha" />
+        </span>
+      </span>
     </span>
   );
 }
@@ -42,10 +147,18 @@ export function SeloLaudo({ cor }: { cor: Cor }) {
 }
 
 /**
- * A imagem do anúncio: a primeira foto ou, enquanto não há foto, um pôster tipográfico
- * (as barras da logo no alto, marca pequena e modelo grande embaixo). O elemento pai define o tamanho.
+ * A imagem do anúncio: a primeira foto ou, enquanto não há foto, a ilustração do tipo certo na
+ * cor do veículo sobre um fundo de figurinha. O elemento pai define o tamanho.
  */
-export function Capa({ veiculo, urgente = false }: { veiculo: VeiculoPublico; urgente?: boolean }) {
+export function Capa({
+  veiculo,
+  urgente = false,
+  tamanhos = "(min-width: 1100px) 30vw, (min-width: 640px) 46vw, 92vw",
+}: {
+  veiculo: VeiculoPublico;
+  urgente?: boolean;
+  tamanhos?: string;
+}) {
   const foto = veiculo.fotos[0];
   if (foto) {
     return (
@@ -54,25 +167,30 @@ export function Capa({ veiculo, urgente = false }: { veiculo: VeiculoPublico; ur
         className="capa"
         src={foto.url}
         srcSet={`${foto.miniatura_url} 480w, ${foto.url} 1920w`}
-        sizes="(min-width: 1100px) 34vw, (min-width: 640px) 48vw, 94vw"
+        sizes={tamanhos}
         alt={`Foto: ${nomeVeiculo(veiculo)}`}
         loading={urgente ? "eager" : "lazy"}
         decoding="async"
       />
     );
   }
-  // o tamanho da letra acompanha o comprimento do modelo: nome curto enche o pôster numa linha,
-  // nome longo vai para duas — e o teto de altura (em % da caixa) é menor quando são duas
-  const letras = Math.max(veiculo.modelo.length, 6);
-  const teto = letras <= 19 ? 34 : 18;
+  return <Figurinha veiculo={veiculo} />;
+}
+
+/** Ilustração-figurinha de um veículo sem foto, sobre o fundo dele. */
+export function Figurinha({ veiculo, titulo }: { veiculo: VeiculoPublico; titulo?: string }) {
+  const fundo = fundoDaFigurinha(veiculo.id, veiculo.cor);
   return (
-    <span className="poster" style={{ "--letras": letras, "--teto": teto } as React.CSSProperties} aria-hidden>
-      <Barras />
-      <span className="poster__base">
-        <span className="poster__marca">{veiculo.marca}</span>
-        <span className="poster__modelo">{veiculo.modelo}</span>
-        <span className="poster__aviso">Fotos em breve</span>
-      </span>
+    <span className="figurinha" style={{ "--fundo": fundo } as React.CSSProperties} data-escuro={fundo === "#1610C4" || undefined}>
+      <IlustracaoVeiculo
+        tipo={veiculo.tipo}
+        marca={veiculo.marca}
+        modelo={veiculo.modelo}
+        cor={veiculo.cor}
+        className="figurinha__arte"
+        titulo={titulo}
+      />
+      <span className="figurinha__aviso">Ilustração · fotos em breve</span>
     </span>
   );
 }

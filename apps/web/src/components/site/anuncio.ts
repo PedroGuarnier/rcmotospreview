@@ -2,6 +2,7 @@
 import { moeda, numero } from "@/lib/formato";
 import { linkWhats } from "@/lib/loja";
 import type { Semaforo, TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
+import { corDaPintura } from "./ilustracao/arte";
 
 export const ROTULO_LAUDO: Record<Semaforo, string> = {
   verde: "Laudo: nada consta",
@@ -87,3 +88,39 @@ export const ORDENS: { valor: Ordem; rotulo: string }[] = [
 ];
 
 export const caminhoVitrine = (tipo?: TipoVeiculo) => (tipo ? `/?tipo=${tipo}#vitrine` : "/#vitrine");
+
+/** Faixas de preço da vitrine (/?preco=ate20): o limite de cima entra na faixa. */
+export type FaixaPreco = "ate20" | "20a50" | "acima50";
+export const FAIXAS_PRECO: { valor: FaixaPreco; rotulo: string; de: number; ate: number }[] = [
+  { valor: "ate20", rotulo: "Até R$ 20 mil", de: 0, ate: 20_000 },
+  { valor: "20a50", rotulo: "R$ 20 a 50 mil", de: 20_000, ate: 50_000 },
+  { valor: "acima50", rotulo: "Acima de R$ 50 mil", de: 50_000, ate: Infinity },
+];
+
+export function naFaixa(v: VeiculoPublico, faixa: FaixaPreco): boolean {
+  const f = FAIXAS_PRECO.find((x) => x.valor === faixa);
+  const preco = Number(v.preco);
+  return !!f && (f.de === 0 ? preco <= f.ate : preco > f.de && preco <= f.ate);
+}
+
+/** Fundos de figurinha (paleta de papel e figurinhas): a grade parece um álbum. */
+const FUNDOS = ["#ECD02F", "#E4E3FF", "#5BD6A0", "#FF6B4A", "#CFC8FF", "#FFF6CF", "#1610C4", "#F2F3FA"];
+
+function distancia(a: string, b: string): number {
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+/**
+ * Fundo da figurinha de um veículo sem foto (no site e na imagem de compartilhamento): escolhido
+ * pelo ID (sempre o mesmo para o mesmo veículo) e pulando os que se confundiriam com a pintura.
+ */
+export function fundoDaFigurinha(id: number, cor: string | null | undefined): string {
+  const pintura = corDaPintura(cor).pintura;
+  for (let passo = 0; passo < FUNDOS.length; passo++) {
+    const fundo = FUNDOS[(id * 5 + passo) % FUNDOS.length];
+    if (/^#[0-9a-f]{6}$/i.test(pintura) ? distancia(fundo, pintura) > 90 : true) return fundo;
+  }
+  return FUNDOS[0];
+}
