@@ -22,7 +22,9 @@ pela placa. Escopo completo, prazos e regras do contrato estão em [`CLAUDE.md`]
 | Assistente por mensagem: cadastra e altera veículo, registra venda e anexa fotos, sempre com confirmação | pronto |
 | Assistente de IA: responde perguntas sobre vendas, estoque, comissões e painel com os dados do sistema | pronto; Groq (gratuito) ou Claude, falta a conta da loja |
 | Cobrança: carnê no Asaas na venda parcelada, baixa por webhook e conciliação, régua configurável, inadimplência, a receber | pronto no sandbox; falta a conta da loja e o WhatsApp oficial |
-| Agente de cobrança no WhatsApp, renegociação, WhatsApp/Instagram com IA, linha do veículo, voz | a fazer |
+| Juros, multa e desconto configuráveis; renegociação com política do dono, card de aprovação e aceite | pronto no sandbox |
+| Linha do veículo: quadro por etapa, débitos da compra, transferência, gravame, RENAVE | pronto; notificação extrajudicial com modelo provisório (falta o do advogado) |
+| Agente de cobrança no WhatsApp, WhatsApp/Instagram com IA, voz | a fazer (dependem da Meta e da telefonia) |
 
 O `index.html` na raiz é a prévia antiga do site mostrada ao cliente; o site de verdade é a
 página inicial de `apps/web`.
@@ -158,8 +160,40 @@ API), `cobranca.py` (carnê e parcelas), `regua.py` (régua), `canais.py` (envio
   Integrações → Chaves de API, troque `ASAAS_URL` para `https://api.asaas.com/v3` e cadastre o
   webhook em `https://<endereço do sistema>/api/webhooks/asaas` com o mesmo token de
   `ASAAS_WEBHOOK_TOKEN`.
-- Ainda não: juros, multa e desconto enviados ao Asaas; agente de cobrança no WhatsApp;
-  renegociação; ligação automática.
+- **Juros, multa e desconto** (dono, em `/configuracoes`): multa até 2% (CDC art. 52 §1º), juros
+  de mora até 1% ao mês, desconto por pagamento antecipado. Vazio = não envia. Cada carnê guarda os
+  percentuais do dia em que foi criado; o valor atualizado mostrado é sempre o que o Asaas devolve
+  (sem ele, a tela diz "+ multa de X% e juros de Y% ao mês, calculados no pagamento").
+- **Renegociação** (`app/acordos.py`; botão "Negociar" na parcela em atraso): o dono define a
+  política (nº máximo de parcelas, entrada mínima, desconto permitido só sobre juros e multa, 1
+  acordo por contrato a cada 6 meses). O simulador diz se a proposta está dentro da alçada; fora
+  dela, vira um card para o dono aprovar, contrapropor ou recusar. O acordo só vale com o aceite
+  do cliente ("ACEITO", registrado pela equipe até o WhatsApp existir). Ao efetivar, as cobranças
+  originais são removidas no Asaas e as novas (entrada + parcelas) criadas; falha mostra "tentar
+  de novo" ou "desfazer". Parcela do acordo vencida há N dias quebra o acordo e a régua volta.
+  `simular_acordo`, `propor_ao_responsavel` e `registrar_acordo` são os serviços que o agente de
+  cobrança no WhatsApp vai chamar.
+- Ainda não: agente de cobrança no WhatsApp e ligação automática.
+
+## Linha do veículo
+
+Código em `apps/api/app/linha.py` e `rotas/linha.py`; telas em `components/linha/`.
+
+- **Quadro** (`/quadro`): veículos por etapa (compra → documentação → preparação → à venda →
+  vendido → pós-venda → concluído), dias na etapa, destaque para os parados (`DIAS_PARADO_ALERTA`)
+  e pendências em cada cartão. "Mover" troca de etapa com as mesmas regras da edição.
+- **Débitos da compra** (IPVA, licenciamento, multas): prazo limite e alertas com 15 e 7 dias e no
+  dia. Pago, vira custo do veículo (ou se liga a um custo já lançado, sem duplicar). Veículo com
+  débito aberto não vai "à venda" por nenhum caminho (tela, quadro, assistente).
+- **Transferência pelo comprador**: 30 dias a partir da venda, lembretes nos dias 10, 20 e 25
+  (textos editáveis pelo dono; saem pelo canal de envio da cobrança) e alerta ao dono no dia 30.
+  A notificação extrajudicial sai preenchida para imprimir ou salvar em PDF
+  (`/notificacao/<venda>`). O modelo atual é **provisório** e marcado como tal: o dono troca pelo
+  modelo do advogado em Configurações.
+- **Gravame**: plataforma (B3), nº do contrato, datas e situação. Quando a última parcela do
+  carnê da loja é paga (inclusive por acordo), aparece "fazer a baixa na Tecnobank" até marcarem
+  como baixado. Sem integração com B3/Tecnobank: o registro oficial continua lá.
+- **RENAVE**: entrada no estoque e saída na venda, com as pendências no quadro e no painel.
 
 ## Procedência pela placa
 
