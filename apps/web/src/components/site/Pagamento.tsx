@@ -6,7 +6,7 @@ import { linkWhats } from "@/lib/loja";
 import type { VeiculoPublico } from "@/lib/tipos";
 import { nomeComAno } from "./anuncio";
 import { contarClique } from "./contagem";
-import { IconeZap, LinhaInflada } from "./pecas";
+import { Etiqueta, IconeZap, LinhaInflada } from "./pecas";
 
 const FORMAS = [
   { valor: "avista", rotulo: "À vista", parcela: false },
@@ -127,7 +127,7 @@ export function Pagamento({
     <section id="pagamento" className="faixa-secao faixa-secao--lavanda pagar" aria-labelledby="titulo-pagamento">
       <div className="cabeca">
         <h2 id="titulo-pagamento" className="display cabeca__titulo">
-          <LinhaInflada cor="azul">Do jeito</LinhaInflada> <span className="etiqueta-titulo">que cabe.</span>
+          <LinhaInflada cor="azul">Do jeito</LinhaInflada> <Etiqueta>que cabe.</Etiqueta>
         </h2>
         <p className="cabeca__apoio">Quatro jeitos de levar. Escolha o seu e monte a proposta: a loja responde no WhatsApp.</p>
       </div>
@@ -135,6 +135,7 @@ export function Pagamento({
         <JeitosDePagar />
 
         <form
+          id="proposta"
           className="proposta"
           onSubmit={(e) => {
             e.preventDefault();

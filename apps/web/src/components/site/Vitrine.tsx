@@ -6,7 +6,7 @@ import { FAIXAS_PRECO, type FaixaPreco, ORDENS, type Ordem, naFaixa, semAcento }
 import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { IlustracaoVeiculo } from "./ilustracao";
-import { IconeZap, LinhaInflada } from "./pecas";
+import { IconeZap, TituloRastro } from "./pecas";
 
 const POR_VEZ = 12;
 
@@ -60,6 +60,22 @@ export function Vitrine({
   const [busca, setBusca] = useState(buscaInicial);
   const [faixa, setFaixa] = useState<FaixaPreco | "">(faixaInicial);
   const [limite, setLimite] = useState(POR_VEZ);
+  const conta = useRef<HTMLParagraphElement>(null);
+
+  /**
+   * Depois de tocar num filtro: se a contagem (e o primeiro veículo) ficou abaixo da tela, desce
+   * até ela, para a pessoa ver o resultado e não só o botão mudar de cor.
+   */
+  function mostrarResultado() {
+    window.requestAnimationFrame(() => {
+      const el = conta.current;
+      if (!el) return;
+      const caixa = el.getBoundingClientRect();
+      if (caixa.top >= 0 && caixa.bottom <= window.innerHeight - 140) return;
+      const parado = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "start", behavior: parado ? "auto" : "smooth" });
+    });
+  }
 
   const motos = veiculos.filter((v) => v.tipo === "moto").length;
   const carros = veiculos.length - motos;
@@ -117,7 +133,7 @@ export function Vitrine({
     <section id="vitrine" className="faixa-secao faixa-secao--creme vitrine" aria-labelledby="titulo-vitrine">
       <div className="cabeca">
         <h2 id="titulo-vitrine" className="display cabeca__titulo">
-          <LinhaInflada>Na loja</LinhaInflada> <span className="etiqueta-titulo etiqueta-titulo--branca">agora.</span>
+          <TituloRastro linhas={["Na loja", "agora."]} cor="amarelo" />
         </h2>
         <p className="cabeca__apoio">
           {veiculos.length === 0
@@ -152,6 +168,7 @@ export function Vitrine({
                       onClick={() => {
                         aoMudarTipo(valor);
                         setLimite(POR_VEZ);
+                        mostrarResultado();
                       }}
                     >
                       <span className="seletor__arte" aria-hidden>
@@ -191,6 +208,7 @@ export function Vitrine({
                         onClick={() => {
                           setFaixa(ativa ? "" : f.valor);
                           setLimite(POR_VEZ);
+                          mostrarResultado();
                         }}
                       >
                         {f.rotulo} <span>{quantos}</span>
@@ -204,7 +222,7 @@ export function Vitrine({
                     <IconeLupa />
                     <input
                       type="search"
-                      placeholder="Buscar marca ou modelo"
+                      placeholder="Marca ou modelo"
                       autoComplete="off"
                       enterKeyHint="search"
                       value={busca}
@@ -229,7 +247,7 @@ export function Vitrine({
             </div>
           )}
 
-          <p className="vitrine__conta" role="status">
+          <p ref={conta} className="vitrine__conta" role="status">
             <span>
               {filtrando
                 ? `${lista.length} de ${veiculos.length} ${veiculos.length === 1 ? "veículo" : "veículos"}`

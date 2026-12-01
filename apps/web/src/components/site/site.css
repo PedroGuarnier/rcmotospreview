@@ -147,13 +147,11 @@
   stroke: var(--tinta);
   stroke-width: 5;
 }
-/* costura de pontos redondos, perto da borda (chapada, sem transparência) */
+/* contorno fino e contínuo por dentro, como a costura de um inflável (chapado, sem pontinhos) */
 .site .infladas__costura {
   fill: none;
   stroke: var(--tinta);
-  stroke-width: 3.5;
-  stroke-dasharray: 0.1 11;
-  stroke-linecap: round;
+  stroke-width: 3;
 }
 .site .infladas--branco .infladas__corpo {
   fill: #fff;
@@ -468,7 +466,7 @@
   border-radius: 99px;
   background: #fff;
   font-weight: 700;
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -593,9 +591,20 @@
     margin-right: auto;
   }
 }
+/* Celular estreito: a marca continua escrita ao lado do selo; o botão do WhatsApp aperta. */
 @media (max-width: 389px) {
+  .site .nav__marca {
+    gap: 0.4rem;
+    padding-right: 0.2rem;
+  }
   .site .nav__nome {
-    display: none;
+    font-size: 1.15rem;
+  }
+  .site .nav__zap {
+    gap: 0.4rem;
+    padding: 0 0.8rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
   }
 }
 .site .nav__mais {
@@ -725,17 +734,39 @@
   position: relative;
   z-index: 1;
   font-size: clamp(3.2rem, 8.6vw, 7.5rem);
+  /* a maiúscula da Anton tem 0.86em: com entrelinha menor, um título que quebra sozinho
+     ("Consulte o / laudo") encostaria uma linha na outra */
+  line-height: 0.92;
   padding-top: 0.06em; /* acento da primeira linha */
 }
-/* a segunda parte do título vira uma figurinha colada por cima */
+/* no celular (onde está a maior parte do público) o título de seção continua um objeto grande */
+@media (max-width: 639px) {
+  .site .cabeca__titulo {
+    font-size: clamp(3.4rem, 15vw, 4.2rem);
+  }
+}
+/* A segunda parte do título vira uma figurinha colada por cima. Medidas da Anton (em em): a
+   maiúscula vai 0.86 acima da linha de base, o acento até 1.11, a cauda do Q desce 0.10 e a do
+   Ç 0.31. Com a entrelinha fixa em 0.82, a folga em volta da letra fica igual (~0.085em) nos
+   quatro casos; o componente Etiqueta marca quando o texto tem acento ou cauda. */
 .site .etiqueta-titulo {
   display: inline-block;
-  margin-top: 0.12em;
-  padding: 0.1em 0.14em 0.02em;
+  margin-top: 0.2em;
+  padding: 0.11em 0.14em 0.1em;
   border: 3px solid var(--tinta);
   border-radius: 0.16em;
   background: var(--amarelo);
+  line-height: 0.82;
   rotate: -2deg;
+}
+.site .etiqueta-titulo[data-acento] {
+  padding-top: 0.36em;
+}
+.site .etiqueta-titulo[data-cauda="curta"] {
+  padding-bottom: 0.2em;
+}
+.site .etiqueta-titulo[data-cauda="funda"] {
+  padding-bottom: 0.41em;
 }
 .site .etiqueta-titulo--branca {
   background: #fff;
@@ -765,8 +796,8 @@
 .site .linha-inflada::after {
   content: "";
   position: absolute;
-  inset: 0.075em 0.09em 0.075em 0;
-  border: 0.045em dotted var(--barra-costura);
+  inset: 0.07em 0.085em 0.07em 0;
+  border: 0.028em solid var(--barra-costura);
   border-left: 0;
   border-radius: 0 9em 9em 0;
   pointer-events: none;
@@ -783,6 +814,137 @@
   --barra-fundo: var(--lavanda);
   --barra-costura: #fff;
 }
+/* Título em tinta com as três barras do "R" vindo da borda esquerda da página (a faixa da seção
+   recorta a sobra) e parando antes da primeira letra, escalonadas como na logo. */
+.site .titulo-rastro {
+  display: flex;
+  align-items: center;
+  gap: 0.16em;
+}
+.site .titulo-rastro__texto > span {
+  display: block;
+}
+/* a maiúscula da Anton (0.86em) é mais alta que a entrelinha (0.82): um respiro entre as linhas */
+.site .titulo-rastro__texto > span {
+  line-height: 0.88;
+}
+.site .titulo-rastro__texto > span + span {
+  margin-top: 0.06em;
+}
+.site .rastro {
+  display: grid;
+  flex: none;
+  gap: 0.13em;
+  margin-left: -100vw;
+  /* o miolo das letras fica um pouco abaixo do meio da caixa da linha */
+  translate: 0 0.03em;
+}
+.site .rastro i {
+  position: relative;
+  display: block;
+  height: 0.42em;
+  border: 4px solid var(--tinta);
+  border-left: 0;
+  border-radius: 0 9em 9em 0;
+  background: var(--azul);
+}
+/* o mesmo contorno interno contínuo das barras infladas */
+.site .rastro i::after {
+  content: "";
+  position: absolute;
+  inset: 0.05em 0.06em 0.05em 0;
+  border: 0.022em solid #fff;
+  border-left: 0;
+  border-radius: inherit;
+}
+.site .rastro--amarelo i {
+  background: var(--amarelo);
+}
+.site .rastro i:nth-child(1) {
+  width: calc(100vw + 1.15em);
+}
+.site .rastro i:nth-child(2) {
+  width: calc(100vw + 0.8em);
+}
+.site .rastro i:nth-child(3) {
+  width: calc(100vw + 0.45em);
+}
+@media (max-width: 639px) {
+  .site .rastro i {
+    border-width: 3px;
+    border-left: 0;
+  }
+  .site .rastro i:nth-child(1) {
+    width: calc(100vw + 0.85em);
+  }
+  .site .rastro i:nth-child(2) {
+    width: calc(100vw + 0.6em);
+  }
+  .site .rastro i:nth-child(3) {
+    width: calc(100vw + 0.35em);
+  }
+}
+
+/* Título em tinta com um carro e uma moto colados na ponta do bloco, como figurinhas giradas
+   que encostam na última letra sem cobrir nenhuma. */
+.site .titulo-colado {
+  position: relative;
+  display: inline-block;
+  padding-right: 2.25em;
+}
+.site .titulo-colado > span:not(.titulo-colado__figurinhas) {
+  display: block;
+  line-height: 0.82;
+}
+.site .titulo-colado > span + span {
+  margin-top: 0.1em;
+}
+.site .titulo-colado__figurinhas {
+  position: absolute;
+  top: -0.15em;
+  right: 0;
+  width: 2.1em;
+  height: 1.95em;
+}
+.site .titulo-colado__moto,
+.site .titulo-colado__carro {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--tinta);
+}
+.site .titulo-colado__carro {
+  top: 0;
+  right: 0;
+  width: 1.5em;
+  aspect-ratio: 1.4;
+  border-radius: 0.22em;
+  background: var(--lilas);
+  rotate: 7deg;
+}
+.site .titulo-colado__moto {
+  left: 0;
+  bottom: 0;
+  width: 1.12em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--menta);
+  rotate: -9deg;
+}
+@media (max-width: 639px) {
+  .site .titulo-colado {
+    padding-right: 1.75em;
+  }
+  .site .titulo-colado__figurinhas {
+    font-size: 0.8em;
+  }
+}
+.site .titulo-colado__moto svg,
+.site .titulo-colado__carro svg {
+  width: 88%;
+  margin-top: -6%;
+}
+
 .site .cabeca__apoio {
   position: relative;
   z-index: 1;
@@ -956,6 +1118,11 @@
   gap: 0.7rem;
   margin-top: 1.6rem;
 }
+/* "Ver a {modelo}" (um veículo só na loja): nome comprido quebra em vez de vazar */
+.site .dobra__acoes .botao {
+  max-width: 100%;
+  white-space: normal;
+}
 .site .dobra__fatos {
   display: flex;
   flex-wrap: wrap;
@@ -1069,7 +1236,7 @@
   background: var(--gelo);
 }
 .site .destaque__midia .etiqueta {
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   max-width: calc(100% - 1.1rem);
   overflow: hidden;
   position: absolute;
@@ -1088,9 +1255,12 @@
   gap: 0.35rem;
   padding: 0.8rem 0.45rem 0.35rem;
 }
+/* Nome de veículo (pode quebrar em mais de uma linha e vir com acento digitado pela equipe:
+   "Econômico", "Sertão"): na Anton o acento sobe ~0.25em acima da maiúscula, então a entrelinha
+   fica em 1.1 — o acento da linha de baixo não toca a letra da linha de cima. */
 .site .destaque__nome {
   font-size: 1.75rem;
-  line-height: 0.92;
+  line-height: 1.1;
 }
 .site .destaque .ficha {
   font-size: 0.8rem;
@@ -1272,10 +1442,19 @@
     right: 4%;
     border-width: 4px;
   }
+  /* o que a loja é e onde fica: legível já na primeira olhada (pode quebrar em duas linhas) */
   .site .dobra .pilula-rotulo {
-    font-size: 0.68rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    font-size: 0.8rem;
+    line-height: 1.35;
     letter-spacing: 0.04em;
-    padding: 0.45rem 0.8rem;
+    padding: 0.45rem 0.9rem;
+    border-radius: 1.4rem;
+  }
+  .site .dobra .dobra__ponto {
+    display: none;
   }
   .site .dobra {
     padding-top: calc(var(--nav) + 1rem);
@@ -1647,20 +1826,106 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-@media (max-width: 639px) {
+/* Até 1279px a busca e a ordem ganham uma linha só delas, alinhada à esquerda com os chips (na
+   mesma linha das faixas de preço, a busca encolheria até cortar o texto). */
+@media (max-width: 1279px) {
   .site .filtros__campos {
     flex-basis: 100%;
-    flex-wrap: wrap;
     justify-content: flex-start;
   }
   .site .campo--busca {
-    flex-basis: 100%;
+    max-width: 32rem;
+  }
+}
+
+/* Celular: a vitrine compacta. Seletor de tipo numa linha baixa, faixas de preço numa fita que
+   rola de lado, busca e ordem lado a lado: depois de tocar num filtro, a contagem e o começo do
+   primeiro veículo cabem na mesma tela. */
+@media (max-width: 639px) {
+  .site .vitrine .cabeca {
+    margin-bottom: 1.5rem;
+  }
+  .site .vitrine .cabeca__titulo {
+    font-size: clamp(2.5rem, 11vw, 3rem);
+  }
+  .site .vitrine .cabeca__apoio {
+    margin-top: 0.9rem;
+    font-size: 1rem;
+  }
+  .site .filtros {
+    gap: 0.85rem;
+    margin-bottom: 0.75rem;
+  }
+  .site .seletor {
+    gap: 0.5rem;
+  }
+  .site .seletor__opcao {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.5rem;
+    padding: 0.4rem 0.5rem;
+    border-radius: 1.2rem;
+  }
+  .site .seletor__arte {
+    display: none;
+  }
+  .site .seletor__rotulo {
+    padding-left: 0;
+    font-size: 1.45rem;
+    line-height: 1;
+    padding-top: 0.08em;
+  }
+  .site .seletor__n {
+    top: -0.6rem;
+    right: -0.4rem;
+    min-width: 1.9rem;
+    height: 1.9rem;
+    font-size: 0.8rem;
+  }
+  .site .filtros__linha {
+    gap: 0.75rem;
+  }
+  /* a fita sangra até a borda da tela: dá para ver que continua de lado */
+  .site .faixas-preco {
+    flex-wrap: nowrap;
+    width: calc(100% + 2 * var(--lateral));
+    margin-inline: calc(-1 * var(--lateral));
+    padding: 4px var(--lateral);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .site .faixas-preco::-webkit-scrollbar {
+    display: none;
+  }
+  .site .faixas-preco .chip {
+    flex: none;
+  }
+  .site .filtros__campos {
+    flex-wrap: nowrap;
   }
   .site .campo--busca {
+    flex: 1 1 auto;
     max-width: none;
   }
+  .site .campo--ordem {
+    padding-left: 0.85rem;
+    padding-right: 0.4rem;
+  }
   .site .campo--ordem select {
-    max-width: 8.5rem;
+    max-width: 8rem;
+    font-size: 0.92rem;
+  }
+  /* o texto digitado fica em 16px (abaixo disso o iPhone dá zoom no campo); só a dica encolhe */
+  .site .campo--busca {
+    padding-inline: 0.85rem 0.6rem;
+  }
+  .site .campo--busca input::placeholder {
+    font-size: 0.88rem;
+  }
+  .site .vitrine__conta {
+    margin-bottom: 0.9rem;
   }
 }
 
@@ -1748,7 +2013,7 @@
 }
 .site .cartao__nome {
   font-size: clamp(1.75rem, 2.3vw, 2.1rem);
-  line-height: 0.92;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 .site .cartao__marca {
@@ -1973,6 +2238,7 @@
 
 /* cartão-formulário (proposta e "me avise") */
 .site .proposta {
+  scroll-margin-top: calc(var(--nav) + 0.5rem);
   display: grid;
   gap: 1.15rem;
   padding: clamp(1.25rem, 3.5vw, 2.25rem);
@@ -2477,18 +2743,51 @@
   padding-top: calc(var(--nav) + clamp(1rem, 2.5vw, 1.75rem));
   padding-bottom: clamp(3rem, 7vw, 5rem);
 }
+/* As barras do "R" coladas por cima do canto do cartão de informações, como figurinha: vêm da
+   borda direita da página (a faixa recorta a sobra) e param escalonadas dentro do respiro do
+   cartão, antes de qualquer texto. Grossas, na escala do nome do veículo. */
+.site .produto__rastro {
+  position: absolute;
+  z-index: 2;
+  top: -2rem;
+  left: calc(100% - 3rem);
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  margin: 0;
+  font-size: 1rem;
+  rotate: -3deg;
+  transform-origin: left center;
+}
+.site .produto__rastro i {
+  height: 2.5rem;
+  border-width: 3px;
+  border-right: 0;
+  border-left: 3px solid var(--tinta);
+  border-radius: 9em 0 0 9em;
+}
+.site .produto__rastro i::after {
+  inset: 0.28rem 0 0.28rem 0.32rem;
+  border-width: 2px;
+  border-left: 2px solid #fff;
+  border-right: 0;
+  border-radius: 9em 0 0 9em;
+}
+.site .produto__rastro i:nth-child(1) {
+  width: 100vw;
+}
+.site .produto__rastro i:nth-child(2) {
+  width: 100vw;
+  margin-left: 1rem;
+}
+.site .produto__rastro i:nth-child(3) {
+  width: 100vw;
+  margin-left: 2rem;
+}
 @media (max-width: 999px) {
-  .site .produto__barras {
+  .site .produto__rastro {
     display: none;
   }
-}
-/* as barras do "R" vêm da borda direita, na altura da trilha, e se escondem atrás do painel */
-.site .produto__barras {
-  position: absolute;
-  top: calc(var(--nav) + 0.6rem);
-  right: -3rem;
-  width: min(22vw, 17rem);
-  scale: -1 1;
 }
 .site .trilha {
   position: relative;
@@ -2691,7 +2990,7 @@
 }
 .site .produto__nome {
   font-size: clamp(2.8rem, 4.6vw, 4.4rem);
-  line-height: 0.9;
+  line-height: 1.1;
   overflow-wrap: anywhere;
 }
 .site .produto__marca {
@@ -2742,6 +3041,58 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+}
+@media (max-width: 999px) {
+  .site .produto__painel {
+    position: relative;
+  }
+}
+
+/* Celular e tablet: preço e "Quero essa" numa barra fixa embaixo enquanto os botões do painel
+   estão fora da tela. Entra deslizando (parada com movimento reduzido). */
+.site .barra-compra {
+  position: fixed;
+  z-index: 40;
+  left: var(--margem);
+  right: var(--margem);
+  bottom: calc(0.6rem + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.4rem 0.4rem 1.1rem;
+  border: var(--contorno);
+  border-radius: 99px;
+  background: #fff;
+  translate: 0 calc(100% + 1.5rem);
+  visibility: hidden;
+  transition:
+    translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 0.28s;
+}
+.site .barra-compra[data-visivel] {
+  translate: 0 0;
+  visibility: visible;
+  transition: translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.site .barra-compra__preco {
+  font-size: 1.9rem;
+  white-space: nowrap;
+}
+.site .barra-compra .botao {
+  min-height: 3rem;
+}
+@media (min-width: 1000px) {
+  .site .barra-compra {
+    display: none;
+  }
+}
+/* no tablet ela encolhe para o tamanho do conteúdo, na direita, como uma figurinha */
+@media (min-width: 640px) {
+  .site .barra-compra {
+    left: auto;
+    gap: 1.1rem;
+  }
 }
 .site .produto__acoes .botao {
   flex: 1 1 12rem;
@@ -2845,9 +3196,15 @@
 .site .avise-secao .cabeca {
   margin-bottom: 0;
 }
+/* Vêm até 4 anúncios: em 4 e em 2 colunas, todos; em 3 colunas e em 1 (celular), só 3 —
+   nenhuma linha fica com coluna vazia. */
+@media (max-width: 559px), (min-width: 900px) and (max-width: 1239px) {
+  .site .outros .grade > :nth-child(4) {
+    display: none;
+  }
+}
 @media (min-width: 560px) and (max-width: 899px) {
-  /* em duas colunas, o terceiro cartão ficaria sozinho na linha de baixo */
-  .site .outros .grade > :nth-child(3) {
+  .site .outros .grade[data-total="3"] > :nth-child(3) {
     display: none;
   }
 }
@@ -3016,6 +3373,12 @@
   margin-top: 1.25rem;
   font-size: clamp(4rem, 15vw, 8.5rem);
   line-height: 0.86;
+}
+@media (max-width: 639px) {
+  /* "Seus dados" inteiro numa linha, ao lado das barras */
+  .site .privacidade__titulo {
+    font-size: clamp(3rem, 13.5vw, 4rem);
+  }
 }
 .site .privacidade__topo .pilula-rotulo {
   display: flex;

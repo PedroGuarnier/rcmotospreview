@@ -10,7 +10,7 @@ import { Dobra } from "./Dobra";
 import { Faixa } from "./Faixa";
 import { Moldura } from "./Moldura";
 import { Pagamento } from "./Pagamento";
-import { IconeZap, LinhaInflada } from "./pecas";
+import { IconeZap, TituloRastro } from "./pecas";
 import { Procedencia } from "./Procedencia";
 import { Vitrine } from "./Vitrine";
 
@@ -58,7 +58,9 @@ export function Site({
     evento.preventDefault();
     setTipo(novo); // a vitrine põe o filtro no endereço
     const parado = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("vitrine")?.scrollIntoView({ behavior: parado ? "auto" : "smooth" });
+    // direto nos filtros: no celular o resultado (contagem e primeiro veículo) já aparece junto
+    const alvo = document.querySelector("#vitrine .filtros") ?? document.getElementById("vitrine");
+    alvo?.scrollIntoView({ behavior: parado ? "auto" : "smooth" });
   }
 
   // a faixa só repete o que o site já diz (e o que a loja configurou)
@@ -99,8 +101,7 @@ export function Site({
         <div className="loja__grade">
           <div className="loja__texto">
             <h2 id="titulo-loja" className="display cabeca__titulo">
-              <LinhaInflada cor="azul">Venha ver</LinhaInflada>{" "}
-              <span className="etiqueta-titulo etiqueta-titulo--branca">de perto.</span>
+              <TituloRastro linhas={["Venha ver", "de perto."]} />
             </h2>
             <p className="cabeca__apoio">
               Foto ajuda, laudo ajuda, mas nada substitui dar a partida. Passe na loja, ou chame antes para saber se

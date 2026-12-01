@@ -8,7 +8,7 @@ import { type FormatoPlaca, PlacaMercosul, placaCompleta } from "@/components/pl
 import type { ProcedenciaPublica } from "@/lib/tipos";
 import { caminhoVeiculo, fichaVeiculo, linkVeiculo, nomeVeiculo, queroEsse } from "./anuncio";
 import { contarClique } from "./contagem";
-import { Preco } from "./pecas";
+import { Etiqueta, Preco } from "./pecas";
 
 type Estado =
   | { fase: "espera" }
@@ -82,7 +82,7 @@ export function Procedencia({ whatsapp, linkLoja }: { whatsapp: string | null; l
       <div className="garantia__grade">
         <div className="garantia__texto">
           <h2 id="titulo-procedencia" className="display cabeca__titulo">
-            Consulte o laudo <span className="etiqueta-titulo etiqueta-titulo--azul">pela placa.</span>
+            Consulte o laudo <Etiqueta cor="azul">pela placa.</Etiqueta>
           </h2>
           <p className="cabeca__apoio">
             A consulta de procedência confere a placa nas bases abaixo. Cada anúncio mostra o laudo quando ele já foi

@@ -45,7 +45,7 @@ export default function NaoEncontrada() {
         <div>
           <h1 className="display text-[clamp(3.2rem,9vw,7.5rem)] leading-[0.9] uppercase">
             Essa página{" "}
-            <span className="mt-[0.06em] inline-block -rotate-2 rounded-[0.16em] border-[3px] border-tinta bg-white px-[0.14em] pt-[0.1em] pb-[0.02em]">
+            <span className="mt-[0.06em] inline-block -rotate-2 rounded-[0.16em] border-[3px] border-tinta bg-white px-[0.14em] pt-[0.36em] pb-[0.1em] leading-[0.82]">
               não existe.
             </span>
           </h1>

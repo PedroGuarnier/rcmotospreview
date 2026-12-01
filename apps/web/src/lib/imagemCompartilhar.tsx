@@ -46,7 +46,7 @@ const AZUL = "#1610C4";
 
 /**
  * As barras de velocidade do "R", grandes e infladas (as mesmas do site): cápsulas azuis com
- * contorno de tinta e uma costura de pontos brancos por dentro. Saem do mesmo ponto e terminam
+ * contorno de tinta e um contorno branco fino e contínuo por dentro. Saem do mesmo ponto e terminam
  * escalonadas; `espelhar` faz saírem da direita (a ponta redonda fica à esquerda).
  */
 function barrasInfladas(espelhar = false): string {
@@ -59,7 +59,7 @@ function barrasInfladas(espelhar = false): string {
       const x = espelhar ? 600 - w : 0;
       return (
         `<rect x="${x}" y="${y}" width="${w}" height="72" rx="36" fill="${AZUL}" stroke="${TINTA}" stroke-width="6"/>` +
-        `<rect x="${x + 11}" y="${y + 11}" width="${w - 22}" height="50" rx="25" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="0.1 12" stroke-linecap="round"/>`
+        `<rect x="${x + 12}" y="${y + 12}" width="${w - 24}" height="48" rx="24" fill="none" stroke="#fff" stroke-width="3"/>`
       );
     })
     .join("");
@@ -76,7 +76,7 @@ function barraDeTitulo(largura: number, altura: number): string {
   return dataSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${largura} ${altura}">` +
       `<rect x="-${altura}" y="3" width="${largura + altura - 3}" height="${altura - 6}" rx="${r - 3}" fill="${AZUL}" stroke="${TINTA}" stroke-width="6"/>` +
-      `<rect x="-${altura}" y="${c}" width="${largura + altura - c}" height="${altura - 2 * c}" rx="${r - c}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="0.1 14" stroke-linecap="round"/>` +
+      `<rect x="-${altura}" y="${c}" width="${largura + altura - c}" height="${altura - 2 * c}" rx="${r - c}" fill="none" stroke="#fff" stroke-width="4"/>` +
       `</svg>`,
   );
 }

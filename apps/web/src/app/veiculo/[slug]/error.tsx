@@ -1,7 +1,7 @@
 "use client";
 
 import { IlustracaoVeiculo } from "@/components/site/ilustracao";
-import { BarrasInfladas } from "@/components/site/pecas";
+import { BarrasInfladas, Etiqueta } from "@/components/site/pecas";
 import "@/components/site/site.css";
 
 /** A vitrine (API) não respondeu: a página avisa e deixa tentar de novo, sem inventar anúncio. */
@@ -17,7 +17,7 @@ export default function Erro({ retry }: { error: unknown; retry: () => void }) {
         </div>
         <div className="aviso-pagina__texto">
           <h1 className="display aviso-pagina__titulo">
-            A vitrine não respondeu <span className="etiqueta-titulo etiqueta-titulo--branca">agora.</span>
+            A vitrine não respondeu <Etiqueta cor="branca">agora.</Etiqueta>
           </h1>
           <p>Não deu para carregar este anúncio. Tente de novo em instantes.</p>
           <div className="aviso-pagina__acoes">

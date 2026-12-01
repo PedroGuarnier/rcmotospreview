@@ -22,7 +22,7 @@ import { Faixa } from "./Faixa";
 import { Galeria } from "./Galeria";
 import { Moldura } from "./Moldura";
 import { JeitosDePagar } from "./Pagamento";
-import { Barras, BarrasInfladas, Figurinha, IconeZap, LinhaInflada, Preco, SeloLaudo } from "./pecas";
+import { Barras, Etiqueta, Figurinha, IconeZap, LinhaInflada, Preco, Rastro, SeloLaudo, TituloColado } from "./pecas";
 
 const parado = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -132,10 +132,37 @@ export function Produto({
   useEffect(() => contarVisita(veiculo.id), [veiculo.id]);
 
   const linkQuero = linkVeiculo(loja.whatsapp, veiculo, pagina);
+  // direto no formulário da proposta, com o veículo já escolhido (não nos cartões de "Como pagar")
+  const linkProposta = `/?veiculo=${veiculo.id}#proposta`;
+
+  // No celular e no tablet, quando os botões do painel saem da tela, uma barra fixa embaixo
+  // mantém o preço e o "Quero essa" à mão (some de novo quando os botões voltam à vista).
+  const acoes = useRef<HTMLDivElement>(null);
+  const [barra, setBarra] = useState(false);
+  useEffect(() => {
+    const el = acoes.current;
+    if (!el || !("IntersectionObserver" in window)) return;
+    const estreita = window.matchMedia("(max-width: 999px)");
+    const rodape = document.querySelector(".rodape");
+    let acoesFora = false;
+    let rodapeVisivel = false;
+    const observador = new IntersectionObserver((itens) => {
+      for (const item of itens) {
+        if (item.target === el) acoesFora = !item.isIntersecting;
+        else rodapeVisivel = item.isIntersecting;
+      }
+      // no rodapé ela sai: lá embaixo o WhatsApp da loja já está à vista e nada fica coberto
+      setBarra(estreita.matches && acoesFora && !rodapeVisivel);
+    });
+    observador.observe(el);
+    if (rodape) observador.observe(rodape);
+    return () => observador.disconnect();
+  }, []);
   const ano = anoVeiculo(veiculo);
   const artigo = veiculo.tipo === "moto" ? "a" : "o";
 
-  const ficha: [string, React.ReactNode][] = [["Tipo", ROTULO_TIPO[veiculo.tipo]]];
+  // o tipo já está no selo logo acima do nome: a ficha começa pelo ano
+  const ficha: [string, React.ReactNode][] = [];
   if (ano) ficha.push(["Ano", ano]); // "2021/2022" = fabricação/modelo
   if (veiculo.km !== null) ficha.push(["Quilometragem", `${numero(veiculo.km)} km`]);
   if (veiculo.cor) ficha.push(["Cor", veiculo.cor]);
@@ -155,7 +182,6 @@ export function Produto({
   return (
     <Moldura loja={loja} linkZap={linkQuero} aoClicarZap={contarZap}>
       <article className="faixa-secao faixa-secao--amarelo produto" aria-labelledby="titulo-veiculo">
-        <BarrasInfladas className="produto__barras" />
         <nav className="trilha" aria-label="Você está em">
           {/* a seta anda junto do item seguinte: nunca fica sozinha no fim da linha */}
           <Link href={caminhoVitrine()}>Vitrine</Link>
@@ -183,6 +209,8 @@ export function Produto({
           </div>
 
           <div className="produto__painel">
+            {/* as barras do R coladas no canto do cartão, vindo da borda direita da página */}
+            <Rastro className="produto__rastro" />
             <p className="produto__selos">
               <span className="chip chip--estatico">{ROTULO_TIPO[veiculo.tipo]}</span>
               {chegouEstaSemana(veiculo) && <span className="etiqueta">Chegou esta semana</span>}
@@ -192,6 +220,16 @@ export function Produto({
             </h1>
             <Preco valor={veiculo.preco} className="produto__preco" />
 
+            {/* a ação de compra fica junto do preço; a ficha vem depois */}
+            <div ref={acoes} className="produto__acoes">
+              <a className="botao botao--grande" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+                <IconeZap /> {queroEsse(veiculo.tipo)}
+              </a>
+              <Link className="botao botao--linha botao--grande" href={linkProposta}>
+                Montar proposta
+              </Link>
+            </div>
+
             <dl className="produto__ficha">
               {ficha.map(([rotulo, valor]) => (
                 <div key={rotulo}>
@@ -200,15 +238,6 @@ export function Produto({
                 </div>
               ))}
             </dl>
-
-            <div className="produto__acoes">
-              <a className="botao botao--grande" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
-                <IconeZap /> {queroEsse(veiculo.tipo)}
-              </a>
-              <Link className="botao botao--linha botao--grande" href={`/?veiculo=${veiculo.id}#pagamento`}>
-                Montar proposta
-              </Link>
-            </div>
 
             {laudo?.semaforo && (
               <a className="produto__laudo" href="#laudo">
@@ -233,9 +262,9 @@ export function Produto({
       <section className="faixa-secao faixa-secao--lavanda pagar pagar--curto" aria-labelledby="titulo-como-pagar">
         <div className="cabeca cabeca--linha">
           <h2 id="titulo-como-pagar" className="display cabeca__titulo">
-            <LinhaInflada cor="azul">Como</LinhaInflada> <span className="etiqueta-titulo">pagar.</span>
+            <LinhaInflada cor="azul">Como</LinhaInflada> <Etiqueta>pagar.</Etiqueta>
           </h2>
-          <Link className="botao botao--linha" href={`/?veiculo=${veiculo.id}#pagamento`}>
+          <Link className="botao botao--linha" href={linkProposta}>
             Montar proposta com {artigo} {veiculo.modelo}
           </Link>
         </div>
@@ -247,7 +276,7 @@ export function Produto({
           <div className="laudo-anuncio__cartao">
             <div>
               <h2 id="titulo-laudo" className="display laudo-anuncio__titulo">
-                Laudo de <span className="etiqueta-titulo">procedência.</span>
+                Laudo de <Etiqueta>procedência.</Etiqueta>
               </h2>
               <p className="laudo-anuncio__texto">
                 A consulta pela placa confere roubo e furto, leilão, restrição judicial e dados cadastrais.
@@ -284,7 +313,7 @@ export function Produto({
         <div className="avise-secao__grade">
           <div className="cabeca">
             <h2 id="titulo-avise" className="display cabeca__titulo">
-              Quer algo <span className="etiqueta-titulo etiqueta-titulo--azul">parecido?</span>
+              Quer algo <Etiqueta cor="azul">parecido?</Etiqueta>
             </h2>
             <p className="cabeca__apoio">
               Conte o que você procura. Quando chegar {veiculo.tipo === "moto" ? "uma moto parecida" : "um carro parecido"},
@@ -303,13 +332,13 @@ export function Produto({
         <section className="faixa-secao faixa-secao--gelo outros" aria-labelledby="titulo-outros">
           <div className="cabeca cabeca--linha">
             <h2 id="titulo-outros" className="display cabeca__titulo">
-              <LinhaInflada>Outros na</LinhaInflada> <span className="etiqueta-titulo etiqueta-titulo--branca">vitrine.</span>
+              <TituloColado linhas={["Outros na", "vitrine."]} />
             </h2>
             <Link className="botao botao--linha" href={caminhoVitrine()}>
               Ver a vitrine toda
             </Link>
           </div>
-          <div className="grade">
+          <div className="grade" data-total={outros.length}>
             {outros.map((v) => (
               <Cartao key={v.id} veiculo={v} whatsapp={loja.whatsapp} />
             ))}
@@ -318,6 +347,13 @@ export function Produto({
       )}
 
       {aberta !== null && <Galeria veiculo={veiculo} inicial={aberta} aoFechar={fechar} />}
+
+      <div className="barra-compra" data-visivel={barra || undefined} aria-hidden={!barra || undefined} inert={!barra}>
+        <Preco valor={veiculo.preco} className="barra-compra__preco" />
+        <a className="botao" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+          <IconeZap /> {queroEsse(veiculo.tipo)}
+        </a>
+      </div>
     </Moldura>
   );
 }

@@ -16,10 +16,10 @@ export function Barras() {
 }
 
 /**
- * As mesmas barras, grandes e "infladas": cápsulas chapadas com contorno de tinta e uma costura
- * de pontos por dentro (como um inflável). Saem todas do mesmo ponto à esquerda (quem usa deixa
- * esse lado sangrar pela borda da página) e terminam escalonadas, com a ponta redonda à mostra.
- * Decorativas; o tamanho vem do CSS de quem usa.
+ * As mesmas barras, grandes e "infladas": cápsulas chapadas com contorno de tinta e um contorno
+ * fino contínuo por dentro (como a costura de um inflável). Saem todas do mesmo ponto à esquerda
+ * (quem usa deixa esse lado sangrar pela borda da página) e terminam escalonadas, com a ponta
+ * redonda à mostra. Decorativas; o tamanho vem do CSS de quem usa.
  */
 export function BarrasInfladas({ className = "", cor = "azul" }: { className?: string; cor?: "branco" | "azul" | "amarelo" | "lavanda" }) {
   const barras = [
@@ -32,12 +32,22 @@ export function BarrasInfladas({ className = "", cor = "azul" }: { className?: s
       {barras.map(([y, w]) => (
         <g key={y}>
           <rect x={0} y={y} width={w} height={72} rx={36} className="infladas__corpo" />
-          <rect x={11} y={y + 11} width={w - 22} height={50} rx={25} className="infladas__costura" />
+          <rect x={12} y={y + 12} width={w - 24} height={48} rx={24} className="infladas__costura" />
         </g>
       ))}
     </svg>
   );
 }
+
+/**
+ * Títulos de seção. São três composições, alternadas pelas páginas para a fórmula não ficar
+ * previsível (todas com a letra inteira à mostra, nada riscando o texto):
+ * - `LinhaInflada` + `Etiqueta`: a primeira linha dentro de uma barra inflada que vem da borda, a
+ *   segunda colada como etiqueta girada;
+ * - `TituloRastro`: o título em tinta e as três barras do "R" vindo da borda até a primeira letra,
+ *   como na logo;
+ * - `TituloColado`: o título em tinta com figurinhas de veículo coladas na ponta, giradas.
+ */
 
 /**
  * Uma linha de título escrita em cima de uma barra inflada que vem da borda esquerda da página e
@@ -46,6 +56,67 @@ export function BarrasInfladas({ className = "", cor = "azul" }: { className?: s
  */
 export function LinhaInflada({ children, cor = "amarelo" }: { children: React.ReactNode; cor?: "amarelo" | "azul" | "branco" | "lavanda" }) {
   return <span className={`linha-inflada linha-inflada--${cor}`}>{children}</span>;
+}
+
+/**
+ * Parte do título colada como etiqueta girada. Lê o texto para dar folga a acento sobre
+ * maiúscula (PROCEDÊNCIA, NÃO) e a cauda que desce da linha (Q, Ç): nada sai da etiqueta.
+ */
+export function Etiqueta({ children, cor = "amarela" }: { children: string; cor?: "amarela" | "branca" | "azul" }) {
+  const acento = /[ÁÀÂÃÉÊÍÓÔÕÚáàâãéêíóôõú]/.test(children);
+  const cauda = /[çÇ]/.test(children) ? "funda" : /[qQ,;]/.test(children) ? "curta" : undefined;
+  return (
+    <span
+      className={cor === "amarela" ? "etiqueta-titulo" : `etiqueta-titulo etiqueta-titulo--${cor}`}
+      data-acento={acento || undefined}
+      data-cauda={cauda}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** As três barras do "R" em tamanho de título, vindo da borda esquerda da página (decorativas). */
+export function Rastro({ cor = "azul", className = "" }: { cor?: "azul" | "amarelo"; className?: string }) {
+  return (
+    <span className={`rastro rastro--${cor} ${className}`} aria-hidden>
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+/**
+ * Título em tinta, em duas linhas, com as três barras do "R" infladas vindo da borda e parando
+ * antes da primeira letra. Vai dentro do h1/h2 de quem usa.
+ */
+export function TituloRastro({ linhas, cor = "azul" }: { linhas: [string, string]; cor?: "azul" | "amarelo" }) {
+  return (
+    <span className="titulo-rastro">
+      <Rastro cor={cor} />
+      <span className="titulo-rastro__texto">
+        <span>{linhas[0]}</span> <span>{linhas[1]}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Título em tinta, em duas linhas, com uma moto e um carro colados na ponta como figurinhas. */
+export function TituloColado({ linhas }: { linhas: [string, string] }) {
+  return (
+    <span className="titulo-colado">
+      <span>{linhas[0]}</span> <span>{linhas[1]}</span>
+      <span className="titulo-colado__figurinhas" aria-hidden>
+        <span className="titulo-colado__carro">
+          <IlustracaoVeiculo tipo="carro" marca="" modelo="" cor="Azul" />
+        </span>
+        <span className="titulo-colado__moto">
+          <IlustracaoVeiculo tipo="moto" marca="" modelo="" cor="Vermelha" />
+        </span>
+      </span>
+    </span>
+  );
 }
 
 export function IconeZap() {

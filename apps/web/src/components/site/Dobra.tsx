@@ -66,6 +66,8 @@ export function Dobra({
   const motos = veiculos.filter((v) => v.tipo === "moto").length;
   const carros = veiculos.length - motos;
   const vazia = veiculos.length === 0;
+  // com um veículo só, a vitrine repetiria o mesmo cartão: os links vão direto para a página dele
+  const unico = veiculos.length === 1 ? veiculos[0] : null;
 
   return (
     <section id="topo" className="dobra" aria-labelledby="titulo-site" data-vazia={vazia || undefined}>
@@ -75,7 +77,8 @@ export function Dobra({
           No desktop a grade põe os veículos na coluna da direita. */}
       <div className="dobra__grade" data-total={destaques.length}>
         <p className="pilula-rotulo dobra__local">
-          Motos e carros seminovos <span aria-hidden>·</span> {local}
+          <span>Motos e carros seminovos</span> <span className="dobra__ponto" aria-hidden>·</span>{" "}
+          <span>{local}</span>
         </p>
         <h1 id="titulo-site" className="display dobra__titulo">
           <LinhaInflada cor="azul">Escolha</LinhaInflada>{" "}
@@ -92,12 +95,21 @@ export function Dobra({
           <div className="dobra__vitrine">
             <p className="dobra__rotulo">
               <span>{veiculos.length === 1 ? "Chegou por último" : "Chegaram por último"}</span>
-              <a href="#vitrine">
-                Ver {veiculos.length === 1 ? "o veículo" : `todos os ${veiculos.length}`}
-                <span className="seta" aria-hidden>
-                  →
-                </span>
-              </a>
+              {unico ? (
+                <Link href={caminhoVeiculo(unico)} prefetch={false}>
+                  Ver o anúncio
+                  <span className="seta" aria-hidden>
+                    →
+                  </span>
+                </Link>
+              ) : (
+                <a href="#vitrine">
+                  Ver todos os {veiculos.length}
+                  <span className="seta" aria-hidden>
+                    →
+                  </span>
+                </a>
+              )}
             </p>
             <div className="pilha" data-total={destaques.length}>
               {destaques.map((v, i) => (
@@ -113,10 +125,16 @@ export function Dobra({
             : "Seminovos revisados, com preço no site. Escolheu, chama a loja no WhatsApp."}
         </p>
         <div className="dobra__acoes">
-          {!vazia && (
-            <a className="botao botao--grande" href="#vitrine">
-              Ver a vitrine
-            </a>
+          {unico ? (
+            <Link className="botao botao--grande" href={caminhoVeiculo(unico)} prefetch={false}>
+              Ver {unico.tipo === "moto" ? "a" : "o"} {unico.modelo}
+            </Link>
+          ) : (
+            !vazia && (
+              <a className="botao botao--grande" href="#vitrine">
+                Ver a vitrine
+              </a>
+            )
           )}
           <a
             className={vazia ? "botao botao--grande" : "botao botao--linha botao--grande"}

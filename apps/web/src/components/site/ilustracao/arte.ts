@@ -524,30 +524,31 @@ function carroceria(cima: string, traseira: number, dianteira: number, base: num
 }
 
 /**
- * Onix, HB20, Gol, Argo, Mobi: compacto (bem mais curto que o sedã), duas janelas, coluna de trás
- * inclinada e tampa traseira quase de pé logo depois da roda; balanços curtos, rodas grandes.
+ * Onix, HB20, Gol, Argo, Mobi: compacto e baixo (bem mais baixo que o SUV), teto que cai para trás
+ * e tampa traseira inclinada logo depois da roda; balanço traseiro curto, rodas menores e sem
+ * moldura nos arcos — o que separa o hatch do SUV mesmo em 120px.
  */
 const carroHatch: Desenho = ({ pintura }) => {
-  const rodas: Ponto[] = [[120, 208], [288, 208]];
+  const rodas: Ponto[] = [[118, 210], [290, 210]];
   return [
-    carroceria("L72,148Q72,132 82,126L100,116Q106,112 116,112L204,112Q216,112 226,119L262,146L322,155Q340,159 342,178", 70, 342, 210, rodas, 37, pintura),
-    // vidros: janela de trás (coluna inclinada) e da porta da frente
-    forma("M88,144L104,124Q108,120 116,120L160,120L160,144Z", VIDRO),
-    forma("M172,120L204,120Q214,120 222,125L246,144L172,144Z", VIDRO),
+    carroceria("L66,164Q66,154 72,150L102,128Q110,123 122,123L204,123Q216,123 226,130L262,154L320,162Q340,166 342,184", 66, 342, 212, rodas, 34, pintura),
+    // vidros: o de trás acompanha a tampa inclinada; o da porta da frente desce até o capô
+    forma("M88,152L108,134Q113,130 122,130L158,130L158,152Z", VIDRO),
+    forma("M170,130L203,130Q213,130 221,135L244,152L170,152Z", VIDRO),
     // porta e maçanetas
-    traco([[166, 148], [166, 202]], NAVY, 4),
-    traco([[130, 158], [142, 158]], NAVY, 5),
-    traco([[200, 158], [212, 158]], NAVY, 5),
-    // farol e lanterna (alta, na tampa)
-    forma("M316,156L338,162Q342,168 338,174L316,170Z", BRANCO),
-    forma("M72,150L86,150L86,174L70,174Z", CORAL),
+    traco([[164, 156], [164, 204]], NAVY, 4),
+    traco([[128, 164], [140, 164]], NAVY, 5),
+    traco([[196, 164], [208, 164]], NAVY, 5),
+    // farol e lanterna
+    forma("M314,163L338,169Q342,174 338,179L314,175Z", BRANCO),
+    forma("M66,164L80,160L80,180L66,180Z", CORAL),
     // para-choques
-    forma("M322,194L344,192Q346,204 336,210L322,210Z", ESCURO),
-    forma("M68,194L88,194L88,210L78,210Q68,204 68,194Z", ESCURO),
+    forma("M322,196L344,194Q346,206 336,212L322,212Z", ESCURO),
+    forma("M64,196L84,196L84,212L74,212Q64,206 64,196Z", ESCURO),
     // retrovisor
-    forma("M232,134L248,132L252,146L236,148Z", pintura),
-    ...rodaCarro(...rodas[0], 29),
-    ...rodaCarro(...rodas[1], 29),
+    forma("M230,141L246,139L250,152L234,154Z", pintura),
+    ...rodaCarro(...rodas[0], 26),
+    ...rodaCarro(...rodas[1], 26),
   ];
 };
 
