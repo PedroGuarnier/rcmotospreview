@@ -2,8 +2,9 @@
 
 Cada ferramenta reaproveita a consulta da tela correspondente (as funções das rotas e
 `vendas.serializar`), então devolve exatamente o que o perfil de quem pergunta vê na tela:
-o vendedor só enxerga as próprias vendas e comissões, custos e lucro só com `custos.ver`,
-painel só com `painel.ver` e aportes só com `aportes.ver`. A permissão é conferida aqui
+o vendedor só enxerga as próprias vendas, comissões e meta, custos e lucro só com `custos.ver`,
+painel só com `painel.ver`, aportes só com `aportes.ver`, despesas só com `despesas.ver` e o
+lucro real do mês só com `custos.ver` + `despesas.ver`. A permissão é conferida aqui
 também, não só na lista de ferramentas oferecidas ao modelo.
 
 Os resultados vão para o modelo em JSON enxuto, com valores já formatados (R$ 1.234,56 e
@@ -22,6 +23,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import despesas as svc_despesas
+from app import metas as svc_metas
+from app import resultado as svc_resultado
 from app import schemas
 from app.config import obter_config
 from app.models import (
@@ -37,6 +41,8 @@ from app.models import (
 from app.permissoes import P, pode
 from app.rotas import aportes as rotas_aportes
 from app.rotas import comissoes as rotas_comissoes
+from app.rotas import despesas as rotas_despesas
+from app.rotas import metas as rotas_metas
 from app.rotas import painel as rotas_painel
 from app.rotas import veiculos as rotas_veiculos
 from app.rotas import vendas as rotas_vendas
@@ -446,6 +452,148 @@ def consultar_aportes(db: Session, usuario: Usuario, entrada: dict) -> dict:
     )
 
 
+# ---- Despesas da loja, lucro real do mês e metas
+
+
+def consultar_despesas(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    if not pode(usuario, P.despesas_ver):
+        raise ErroFerramenta("Este perfil não tem acesso a essa informação.")
+    mes = _mes(entrada)
+    dados = rotas_despesas.listar(mes=mes, categoria_id=None, _=usuario, db=db)  # a tela
+    itens = dados.itens
+    categoria = str(entrada.get("categoria") or "").strip().lower()
+    if categoria:
+        itens = [d for d in itens if categoria in d.categoria.nome.lower()]
+        if not itens:
+            nomes = ", ".join(t.categoria.nome for t in dados.por_categoria) or "nenhuma"
+            raise ErroFerramenta(
+                f"Nenhuma despesa de “{categoria}” em {_mes_br(mes)}. Categorias com despesa "
+                f"no mês: {nomes}."
+            )
+    soma = sum((d.valor for d in itens), ZERO)
+    return _limpo(
+        {
+            "mes": _mes_br(mes),
+            "categoria": categoria or None,
+            "quantidade": len(itens),
+            "total": reais(soma),
+            "pago": reais(sum((d.valor for d in itens if d.paga), ZERO)),
+            "a_pagar": reais(sum((d.valor for d in itens if not d.paga), ZERO)),
+            "vencido_sem_pagar": reais(sum((d.valor for d in itens if d.vencida), ZERO)),
+            "por_categoria": None
+            if categoria
+            else [
+                {"categoria": t.categoria.nome, "total": reais(t.total), "quantidade": t.quantidade}
+                for t in dados.por_categoria
+            ],
+            "ultimos_6_meses": None
+            if categoria
+            else [{"mes": _mes_br(m.mes), "total": reais(m.total)} for m in dados.por_mes],
+            "lista": [
+                {
+                    "descricao": d.descricao,
+                    "categoria": d.categoria.nome,
+                    "valor": reais(d.valor),
+                    "vencimento": data_br(d.vencimento) if d.vencimento else None,
+                    "situacao": "paga" if d.paga else ("vencida" if d.vencida else "a pagar"),
+                }
+                for d in itens[:MAX_LISTA]
+            ],
+            "lista_incompleta": len(itens) > MAX_LISTA or None,
+        }
+    )
+
+
+def consultar_resultado(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    if not (pode(usuario, P.custos_ver) and pode(usuario, P.despesas_ver)):
+        raise ErroFerramenta("Este perfil não tem acesso a essa informação.")
+    mes = _mes(entrada)
+    r = svc_resultado.resultado(db, svc_despesas.mes_de(mes), hoje(), 6)  # a conta da tela
+
+    def mes_out(m: schemas.ResultadoMes) -> dict:
+        return {
+            "mes": _mes_br(m.mes),
+            "vendas": m.vendas,
+            "faturamento": reais(m.faturamento),
+            "lucro_bruto": reais(m.lucro_bruto),
+            "imposto_estimado": reais(m.imposto),
+            "comissoes": reais(m.comissoes),
+            "despesas": reais(m.despesas),
+            "lucro_real": reais(m.resultado),
+        }
+
+    return _limpo(
+        {
+            "conta": "lucro real = lucro bruto − imposto estimado − comissões − despesas do mês "
+            "(aportes não entram)",
+            "mes": mes_out(r.atual),
+            "mes_anterior": mes_out(r.anterior),
+            # já calculada: o modelo copia, não faz conta
+            "diferenca_do_lucro_real_para_o_mes_anterior": reais(
+                r.atual.resultado - r.anterior.resultado
+            ),
+            "despesas_por_categoria": [
+                {"categoria": linha.nome, "valor": reais(linha.valor)}
+                for linha in r.despesas_por_categoria
+            ],
+            "despesas_ainda_a_pagar_no_mes": reais(r.despesas_a_pagar),
+            "comissoes_por_vendedor": [
+                {"vendedor": linha.nome, "valor": reais(linha.valor)}
+                for linha in r.comissoes_por_vendedor
+            ],
+            "ultimos_meses": [
+                {"mes": _mes_br(m.mes), "lucro_real": reais(m.resultado)} for m in r.serie
+            ],
+        }
+    )
+
+
+def consultar_metas(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    mes = _mes(entrada)
+    alvo = svc_despesas.mes_de(mes)
+    if pode(usuario, P.metas_ver_todas):
+        metas = rotas_metas._do_mes(db, alvo).metas  # a mesma consulta da tela de Metas
+    else:  # o vendedor vê só a própria
+        metas = svc_metas.metas_do_mes(db, alvo, usuario.id)
+    total, passados = svc_metas.dias(alvo, hoje())
+
+    def meta_out(m: schemas.MetaOut) -> dict:
+        definida = {
+            "quantidade": m.quantidade,
+            "faturamento": reais(m.faturamento),
+            "quantidade_moto": m.quantidade_moto,
+            "quantidade_carro": m.quantidade_carro,
+            "faturamento_moto": reais(m.faturamento_moto),
+            "faturamento_carro": reais(m.faturamento_carro),
+        }
+        return _limpo(
+            {
+                "vendedor": m.vendedor.nome,
+                "meta": _limpo(definida),
+                "realizado": {
+                    "veiculos": m.realizado.quantidade,
+                    "faturamento": reais(m.realizado.faturamento),
+                    "motos": m.realizado_moto.quantidade,
+                    "carros": m.realizado_carro.quantidade,
+                },
+                "percentual_da_meta_mais_atrasada": f"{m.percentual:.0f}%"
+                if m.percentual is not None
+                else None,
+                "batida": m.batida,
+            }
+        )
+
+    return _limpo(
+        {
+            "mes": _mes_br(mes),
+            "dias_do_mes": total,
+            "dias_passados": passados,
+            "metas": [meta_out(m) for m in metas],
+            "aviso": None if metas else "Nenhuma meta definida para este mês.",
+        }
+    )
+
+
 # ---- Tabela FIPE ("quanto vale uma Biz 125 2021 na FIPE?"): cache do mês ou API Parallelum
 
 
@@ -499,7 +647,14 @@ class Ferramenta:
     parametros: dict
     obrigatorios: tuple[str, ...]
     executar: Callable[[Session, Usuario, dict], dict]
-    permissao: P | None = None  # None: todo perfil usa, com o recorte da tela
+    # None: todo perfil usa, com o recorte da tela; várias: precisa de todas
+    permissao: P | tuple[P, ...] | None = None
+
+    def liberada(self, usuario: Usuario) -> bool:
+        if self.permissao is None:
+            return True
+        exigidas = self.permissao if isinstance(self.permissao, tuple) else (self.permissao,)
+        return all(pode(usuario, p) for p in exigidas)
 
     def esquema(self) -> dict:
         """JSON Schema dos parâmetros; cada provedor embrulha no próprio formato."""
@@ -583,6 +738,37 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         P.aportes_ver,
     ),
     Ferramenta(
+        "consultar_despesas",
+        "Despesas da loja de um mês (pela competência; não inclui custo de veículo nem "
+        "aportes): total, pago, a pagar, vencido, total por categoria, os últimos 6 meses e a "
+        "lista. Filtro opcional por categoria (ex.: energia, aluguel, salários).",
+        {
+            "mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"},
+            "categoria": {"type": "string", "description": "nome ou parte do nome da categoria"},
+        },
+        (),
+        consultar_despesas,
+        P.despesas_ver,
+    ),
+    Ferramenta(
+        "consultar_resultado",
+        "Lucro real de um mês: lucro bruto das vendas − imposto estimado − comissões − "
+        "despesas da loja, com o mês anterior para comparar, despesas por categoria, comissões "
+        "por vendedor e o lucro real dos últimos meses.",
+        {"mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"}},
+        (),
+        consultar_resultado,
+        (P.custos_ver, P.despesas_ver),
+    ),
+    Ferramenta(
+        "consultar_metas",
+        "Metas de venda do mês por vendedor (quantidade e/ou faturamento, total e por "
+        "moto/carro) e o realizado até agora. Quem não vê todas as metas recebe só a própria.",
+        {"mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"}},
+        (),
+        consultar_metas,
+    ),
+    Ferramenta(
         "consultar_fipe",
         "Valor da tabela FIPE de um veículo (referência de mercado, não é o preço da loja): "
         "tipo, marca, modelo e ano do modelo. Devolve o nome do veículo na FIPE, o valor, o mês "
@@ -604,7 +790,7 @@ _POR_NOME = {f.nome: f for f in FERRAMENTAS}
 
 def disponiveis(usuario: Usuario) -> list[Ferramenta]:
     """As ferramentas que o perfil pode usar (as outras nem são mostradas ao modelo)."""
-    return [f for f in FERRAMENTAS if f.permissao is None or pode(usuario, f.permissao)]
+    return [f for f in FERRAMENTAS if f.liberada(usuario)]
 
 
 def executar(db: Session, usuario: Usuario, nome: str, entrada: Any) -> tuple[str, bool]:

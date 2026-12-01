@@ -295,10 +295,65 @@ def test_ferramentas_oferecidas_por_perfil(db):
     assert nomes[Perfil.dono] == todas
     assert "consultar_painel" in nomes[Perfil.gerente]
     assert "consultar_aportes" not in nomes[Perfil.gerente]
+    assert "consultar_resultado" in nomes[Perfil.gerente]  # custos + despesas
     # consultar_fipe: tabela FIPE ("quanto vale uma Biz 125 2021 na FIPE?"), quem vê o estoque
-    sem_painel = ["consultar_vendas", "consultar_estoque", "consultar_comissoes", "consultar_fipe"]
-    assert nomes[Perfil.financeiro] == sem_painel
-    assert nomes[Perfil.vendedor] == sem_painel
+    # consultar_metas: todo perfil (quem não vê todas recebe só a própria)
+    base = ["consultar_vendas", "consultar_estoque", "consultar_comissoes"]
+    # o financeiro vê despesas, mas não o lucro real (não vê custos)
+    assert nomes[Perfil.financeiro] == [
+        *base,
+        "consultar_despesas",
+        "consultar_metas",
+        "consultar_fipe",
+    ]
+    assert nomes[Perfil.vendedor] == [*base, "consultar_metas", "consultar_fipe"]
+
+
+def test_despesas_resultado_e_metas_respeitam_o_perfil(loja, db):
+    """Despesas: dono/gerente/financeiro; lucro real: quem vê custos e despesas; metas: o
+    vendedor vê só a própria."""
+    dono = loja
+    criar_usuario(Perfil.financeiro, email="financeiro-ia@teste.com")
+    categorias = {c["nome"]: c["id"] for c in dono.get("/despesas/categorias").json()}
+    mes = "2026-10"
+    for descricao, categoria, valor in [
+        ("Conta de energia", "Energia", "487.33"),
+        ("Aluguel do galpão", "Aluguel", "3000.00"),
+    ]:
+        corpo = {
+            "categoria_id": categorias[categoria],
+            "descricao": descricao,
+            "valor": valor,
+            "competencia": mes,
+        }
+        r = dono.post("/despesas", json=corpo)
+        assert r.status_code == 201, r.text
+
+    quem = {p: usuario(db, p) for p in (Perfil.dono, Perfil.financeiro, Perfil.vendedor)}
+    despesas, erro = rodar(db, quem[Perfil.financeiro], "consultar_despesas", {"mes": mes})
+    assert erro is False and despesas["total"] == "R$ 3.487,33"
+    energia, _ = rodar(
+        db, quem[Perfil.dono], "consultar_despesas", {"mes": mes, "categoria": "energ"}
+    )
+    assert energia["total"] == "R$ 487,33" and energia["quantidade"] == 1
+    assert rodar(db, quem[Perfil.vendedor], "consultar_despesas", {"mes": mes})[1] is True
+
+    resultado, erro = rodar(db, quem[Perfil.dono], "consultar_resultado", {"mes": mes})
+    assert erro is False
+    assert resultado["mes"]["despesas"] == "R$ 3.487,33"
+    assert resultado["mes"]["vendas"] == 2  # as duas vendas de outubro da loja
+    assert "diferenca_do_lucro_real_para_o_mes_anterior" in resultado
+    assert rodar(db, quem[Perfil.financeiro], "consultar_resultado", {"mes": mes})[1] is True
+
+    vendedor = quem[Perfil.vendedor]
+    assert dono.put(f"/metas/{vendedor.id}/{mes}", json={"quantidade": 3}).status_code == 200
+    outro = criar_usuario(Perfil.vendedor, email="outro-meta@teste.com")
+    assert dono.put(f"/metas/{outro.id}/{mes}", json={"quantidade": 5}).status_code == 200
+    todas, _ = rodar(db, quem[Perfil.dono], "consultar_metas", {"mes": mes})
+    assert len(todas["metas"]) == 2
+    minha, _ = rodar(db, vendedor, "consultar_metas", {"mes": mes})
+    assert [m["vendedor"] for m in minha["metas"]] == [vendedor.nome]
+    assert minha["metas"][0]["realizado"]["veiculos"] == 1  # a CG vendida em outubro
 
 
 # ---------------------------------------------------------------------------------------
@@ -404,6 +459,7 @@ def test_vendedor_pergunta_e_ferramentas_respeitam_o_perfil(loja, ia, usuario_ve
         "consultar_vendas",
         "consultar_estoque",
         "consultar_comissoes",
+        "consultar_metas",
         "consultar_fipe",
     ]
     assert "perfil vendedor" in ia.sistema()

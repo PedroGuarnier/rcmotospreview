@@ -46,7 +46,8 @@ SEM_RESPOSTA = (
     "com o período e o que você quer saber (por exemplo: “quantas motos vendemos em outubro?”)."
 )
 RECUSA = (
-    "Não posso ajudar com isso. Pergunte sobre vendas, estoque, comissões ou financeiro da loja."
+    "Não posso ajudar com isso. "
+    "Pergunte sobre vendas, estoque, comissões, metas ou financeiro da loja."
 )
 AVISO_DEMO = "(Dados ilustrativos: este é o ambiente de demonstração.)"
 _ADMINISTRADOR = (
@@ -75,7 +76,7 @@ _DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta
          "sábado", "domingo")  # fmt: skip
 
 # Parte fixa do prompt: igual para todo mundo (fica no cache do provedor, quando há).
-SISTEMA = """Você é o assistente da RC Motos, loja de motos e carros no Piauí, dentro do sistema da equipe. Você responde perguntas sobre vendas, estoque, comissões e financeiro da loja usando só os dados que as ferramentas devolvem.
+SISTEMA = """Você é o assistente da RC Motos, loja de motos e carros no Piauí, dentro do sistema da equipe. Você responde perguntas sobre vendas, estoque, comissões, metas, despesas, lucro e financeiro da loja usando só os dados que as ferramentas devolvem.
 
 Regras:
 - Antes de citar qualquer número, consulte a ferramenta certa. Nunca invente, estime nem complete número, nome, data ou veículo. Se a ferramenta não trouxer o dado, diga que essa informação não está no sistema.
