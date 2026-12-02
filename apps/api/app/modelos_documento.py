@@ -311,6 +311,11 @@ _LACUNAS = (
     re.compile(r"«[^«»\n]{1,80}»"),
     re.compile(r"(?<![A-Za-z])[Xx]{3,}+(?![A-Za-z])"),
     re.compile(r"\b(?:fulan[oa]|beltran[oa]|sicran[oa])(?: de tal)?\b", re.IGNORECASE),
+    # máscara inteira: "XXX.XXX.XXX-XX" (CPF), "XX.XXX.XXX/0001-XX" (CNPJ), "XX/XX/XXXX"
+    re.compile(
+        r"(?<![A-Za-z0-9])(?=[\d./\-]*[Xx]{2})(?:[Xx]{2,}|\d{1,4})"
+        r"(?:[./\-](?:[Xx]{2,}|\d{1,4}))+(?![A-Za-z0-9])"
+    ),
 )
 _RISCO = re.compile(r"(?<!_)_{2,}+")  # cada sequência de "_" (possessivo: sem voltar atrás)
 _SUBLINHADO = re.compile(r"_{3,}+")

@@ -279,6 +279,19 @@ def test_analise_aponta_lacunas_do_texto_do_advogado():
     assert biblioteca.sugerir_campo("recibo", "<<VALOR POR EXTENSO>>") == "valor_recibo_extenso"
 
 
+def test_mascara_com_x_e_uma_lacuna_so():
+    # "XXX.XXX.XXX-XX" é um CPF só: trocar só o primeiro "XXX" deixaria ".XXX.XXX-XX" no texto
+    texto = (
+        "Comprador <<NOME>>, CPF nº XXX.XXX.XXX-XX, residente na cidade.\n"
+        "Loja inscrita no CNPJ XX.XXX.XXX/0001-XX, placa XXX-0X00.\n"
+    )
+    achadas = [(x.trecho, x.campo) for x in biblioteca.analisar("contrato", texto).lacunas]
+    assert ("XXX.XXX.XXX-XX", "cpf") in achadas
+    assert ("XX.XXX.XXX/0001-XX", "cnpj") in achadas
+    assert ("XXX-0X00", "placa") in achadas
+    assert not any(t == "XXX" for t, _ in achadas)
+
+
 def test_sugestao_pelo_contexto_usa_a_palavra_mais_perto():
     # a lacuna vem logo depois de outra pista na mesma frase: vale a palavra mais perto
     texto = "Comprador CPF <<CPF>>, placa XXXXXXX, chassi ________ e cor ____ conforme vistoria.\n"
