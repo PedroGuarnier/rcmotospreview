@@ -31,7 +31,7 @@ from app.models import (
     Venda,
 )
 from app.permissoes import P, exigir, pode
-from app.rotas.documentos_venda import opcoes_out
+from app.rotas.documentos_venda import campos_da_emissao, opcoes_out
 from app.servicos import recalcular_venda_do_veiculo
 from app.tempo import hoje
 
@@ -493,17 +493,20 @@ def gravame(
 @router.get("/linha/vendas/{venda_id}/notificacao", response_model=schemas.NotificacaoOut)
 def notificacao(
     venda_id: int,
-    modelo_id: int | None = Query(None, description="outro modelo ativo da notificação"),
+    modelo_id: int | None = Query(None, description="outro modelo da notificação"),
     provisorio: bool = Query(False, description="usar o provisório do sistema"),
-    _: Usuario = Depends(exigir(P.linha_pos_venda)),
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
     db: Session = Depends(obter_db),
 ):
     """Notificação extrajudicial da transferência não feita: modelo + valores da venda. A
     página de impressão completa com os dados da loja (LOJA_*) e marca o que faltar. Sem
-    `modelo_id`, vale o padrão da biblioteca (ou o provisório do sistema)."""
+    `modelo_id`, sai com o texto da última via emitida ou, sem ela, com o padrão da
+    biblioteca (ou o provisório do sistema)."""
     venda = _venda_ativa(db, venda_id)
     dia = hoje()
-    escolhido = biblioteca.escolher(db, "notificacao", modelo_id, usar_provisorio=provisorio)
+    escolhido, registro = biblioteca.escolher_da_venda(
+        db, usuario, venda.id, "notificacao", modelo_id, provisorio
+    )
     pos = db.scalar(select(PosVenda).where(PosVenda.venda_id == venda.id))
     prazo = linha.prazo_transferencia(venda)
     return schemas.NotificacaoOut(
@@ -513,13 +516,31 @@ def notificacao(
         provisorio=escolhido.provisorio,
         modelo_id=escolhido.modelo_id,
         modelo_nome=escolhido.nome,
-        opcoes=opcoes_out(db, "notificacao"),
+        opcoes=opcoes_out(db, "notificacao", usuario, registro.modelo_id if registro else None),
+        **campos_da_emissao(db, "notificacao", escolhido, registro),
         valores=linha.valores_notificacao(venda, dia),
         variaveis=linha.VARIAVEIS_NOTIFICACAO,
         prazo=prazo,
         vencido=dia > prazo,
         transferido_em=pos.transferido_em if pos else None,
     )
+
+
+@router.post("/linha/vendas/{venda_id}/notificacao/emissao", status_code=204)
+def registrar_emissao_notificacao(
+    venda_id: int,
+    modelo_id: int | None = Query(None, description="o modelo escolhido na tela"),
+    provisorio: bool = Query(False, description="o provisório do sistema"),
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    """Imprimiu ou baixou o Word: guarda com que modelo a notificação saiu (2ª via igual)."""
+    venda = _venda_ativa(db, venda_id)
+    escolhido, _ = biblioteca.escolher_da_venda(
+        db, usuario, venda.id, "notificacao", modelo_id, provisorio
+    )
+    biblioteca.registrar_emissao(db, usuario, venda.id, "notificacao", escolhido)
+    db.commit()
 
 
 # ---------- quadro e pendências

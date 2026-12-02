@@ -6,7 +6,7 @@ Quem está agindo vem de `session.info["usuario"]` (preenchido em `usuario_atual
 """
 
 import enum
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Any
 
@@ -34,6 +34,7 @@ from app.models import (
     DespesaRecorrente,
     DevolucaoVenda,
     Documento,
+    DocumentoEmitido,
     EtapaRegua,
     EtapaTransferencia,
     FotoVeiculo,
@@ -97,6 +98,9 @@ ENTIDADES: dict[type, str] = {
     # e devolução da venda cancelada
     ModeloDocumento: "modelo_documento",
     DevolucaoVenda: "devolucao_venda",
+    # Com que modelo cada documento da venda saiu (o texto do modelo fica na própria linha e
+    # no histórico do modelo; aqui entra só qual modelo foi usado)
+    DocumentoEmitido: "documento_emitido",
 }
 
 # Dados pessoais de quem pediu aviso (o cadastro pode ser apagado a pedido, LGPD; o histórico
@@ -128,12 +132,18 @@ IGNORAR = {
     "gerada_ate",  # controle da despesa recorrente (a despesa gerada já entra no histórico)
 }
 SECRETOS = {"senha_hash"}
+# Por entidade: campos que não entram no histórico dela.
+IGNORAR_EM: dict[type, set[str]] = {DocumentoEmitido: {"texto"}}
+
+
+def _ignorar(obj: Any, chave: str) -> bool:
+    return chave in IGNORAR or chave in IGNORAR_EM.get(type(obj), ())
 
 
 def _json(valor: Any) -> Any:
     if isinstance(valor, Decimal):
         return str(valor.quantize(Decimal("0.01")))  # todo Decimal do sistema é dinheiro
-    if isinstance(valor, datetime | date):
+    if isinstance(valor, datetime | date | time):
         return valor.isoformat()
     if isinstance(valor, enum.Enum):
         return valor.value
@@ -210,6 +220,9 @@ def _rotulo(obj: Any) -> str:
         return f"modelo de documento ({_TIPO_MODELO.get(tipo, tipo)}): {obj.nome}"
     if isinstance(obj, DevolucaoVenda):
         return f"devolução da venda nº {obj.venda_id}"
+    if isinstance(obj, DocumentoEmitido):
+        tipo = getattr(obj.tipo, "value", obj.tipo)
+        return f"{_TIPO_MODELO.get(tipo, tipo)} da venda nº {obj.venda_id}"
     return f"nº {obj.id}"
 
 
@@ -226,7 +239,7 @@ def _colunas(obj: Any) -> list[str]:
 def _retrato(obj: Any) -> dict:
     dados = {}
     for chave in _colunas(obj):
-        if chave in IGNORAR or chave in SECRETOS or chave == "id":
+        if _ignorar(obj, chave) or chave in SECRETOS or chave == "id":
             continue
         valor = _mascarar(obj, chave, getattr(obj, chave))
         if valor is not None:
@@ -238,7 +251,7 @@ def _diferencas(obj: Any) -> dict:
     estado = sa_inspect(obj)
     dif = {}
     for chave in _colunas(obj):
-        if chave in IGNORAR:
+        if _ignorar(obj, chave):
             continue
         hist = estado.attrs[chave].history
         if not hist.has_changes():

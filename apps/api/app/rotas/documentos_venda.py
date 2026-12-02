@@ -12,8 +12,15 @@ from app import documentos_venda as docs
 from app import modelos_documento as biblioteca
 from app import schemas, venda_pagamentos
 from app.db import obter_db
-from app.models import StatusVenda, TipoPagamento, Usuario
-from app.permissoes import P, exigir, usuario_atual
+from app.models import (
+    DocumentoEmitido,
+    StatusVenda,
+    TipoPagamento,
+    Usuario,
+    Venda,
+    VendaPagamento,
+)
+from app.permissoes import P, exigir, pode, usuario_atual
 from app.rotas.vendas import _obter as obter_venda
 from app.tempo import hoje
 
@@ -58,32 +65,78 @@ def editar_configuracao(
     return _config_out(db)
 
 
-def opcoes_out(db: Session, tipo: str) -> list[schemas.OpcaoModeloOut]:
+def opcoes_out(
+    db: Session, tipo: str, usuario: Usuario | None = None, incluir: int | None = None
+) -> list[schemas.OpcaoModeloOut]:
+    """As opções do seletor "Modelo". Só quem gerencia os modelos (dono e gerente) escolhe:
+    para os outros perfis, a lista vem vazia e o documento sai com o modelo em uso."""
+    if usuario is not None and not pode(usuario, P.documentos_modelos):
+        return []
     return [
-        schemas.OpcaoModeloOut(id=o.id, nome=o.nome, padrao=o.padrao, provisorio=o.provisorio)
-        for o in biblioteca.opcoes(db, tipo)
+        schemas.OpcaoModeloOut(
+            id=o.id, nome=o.nome, padrao=o.padrao, provisorio=o.provisorio, arquivado=o.arquivado
+        )
+        for o in biblioteca.opcoes(db, tipo, incluir=incluir)
     ]
 
 
-@router.get("/vendas/{venda_id}/documentos/{tipo}", response_model=schemas.DocumentoVendaOut)
-def documento(
-    venda_id: int,
-    tipo: docs.TipoDocumento,
-    parte: int | None = None,
-    modelo_id: int | None = Query(None, description="outro modelo ativo do tipo"),
-    provisorio: bool = Query(False, description="usar o provisório do sistema"),
-    usuario: Usuario = Depends(usuario_atual),
-    db: Session = Depends(obter_db),
-):
-    """Documento da venda pronto para imprimir: modelo + valores da venda. Quem vê a venda
-    imprime (o vendedor, só as dele); nada de custo ou lucro sai nos documentos. Sem
-    `modelo_id`, vale o padrão do tipo (ou o provisório do sistema, se não houver padrão)."""
+def emissao_out(registro: DocumentoEmitido | None) -> schemas.EmissaoOut | None:
+    if registro is None:
+        return None
+    return schemas.EmissaoOut(
+        modelo_id=registro.modelo_id,
+        modelo_nome=registro.modelo_nome,
+        emitido_em=registro.emitido_em,
+        emitido_por=registro.emitido_por.nome if registro.emitido_por else None,
+    )
+
+
+def campos_da_emissao(
+    db: Session, tipo: str, escolhido: biblioteca.Escolhido, registro: DocumentoEmitido | None
+) -> dict:
+    """O que a tela mostra sobre o modelo: a última via, o modelo em uso hoje e se o texto
+    mostrado é outro ("emitido com X; o modelo em uso hoje é Y")."""
+    nome_em_uso, texto_em_uso = biblioteca.texto_em_uso(db, tipo)
+    return {
+        "emitido": emissao_out(registro),
+        "usa_emitido": escolhido.emitido,
+        "em_uso_nome": nome_em_uso,
+        "difere_do_em_uso": escolhido.texto != texto_em_uso,
+    }
+
+
+def _tipos(db: Session, venda: Venda) -> list[str]:
+    """Os documentos que esta venda tem."""
+    no_ato = (TipoPagamento.entrada, TipoPagamento.troca)
+    tipos = ["contrato"]
+    if any(p.tipo in no_ato for p in venda.pagamentos):
+        tipos.append("recibo")
+    if docs.tem_garantia(docs.configuracao(db)):
+        tipos.append("garantia")
+    tipos.append("responsabilidade")
+    if venda.status == StatusVenda.cancelada:
+        tipos.append("devolucao")
+    return tipos
+
+
+def _venda_do_documento(
+    db: Session, venda_id: int, tipo: str, parte: int | None, usuario: Usuario
+) -> tuple[Venda, VendaPagamento | None]:
+    """A venda (que o usuário vê) e, no recibo de uma entrada, a entrada; recusa o documento
+    que a venda não tem."""
     venda = obter_venda(db, venda_id, usuario)
     if tipo in docs.SO_DA_CANCELADA and venda.status != StatusVenda.cancelada:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "O termo de devolução é da venda cancelada. Cancele a venda antes (Vendas → "
             "Cancelar venda), informando os dados da devolução.",
+        )
+    if tipo == "garantia" and not docs.tem_garantia(docs.configuracao(db)):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "A loja não dá garantia contratual (Configurações → Venda): não há termo de "
+            "garantia. O contrato diz que vale a garantia legal do Código de Defesa do "
+            "Consumidor.",
         )
     recebimento = None
     if parte is not None:
@@ -103,7 +156,27 @@ def documento(
             "Nada foi pago no ato desta venda (é toda financiada ou no carnê): o recibo é do "
             "banco ou de cada parcela no Asaas.",
         )
-    escolhido = biblioteca.escolher(db, tipo, modelo_id, usar_provisorio=provisorio)
+    return venda, recebimento
+
+
+@router.get("/vendas/{venda_id}/documentos/{tipo}", response_model=schemas.DocumentoVendaOut)
+def documento(
+    venda_id: int,
+    tipo: docs.TipoDocumento,
+    parte: int | None = None,
+    modelo_id: int | None = Query(None, description="outro modelo do tipo (dono e gerente)"),
+    provisorio: bool = Query(False, description="usar o provisório do sistema"),
+    usuario: Usuario = Depends(usuario_atual),
+    db: Session = Depends(obter_db),
+):
+    """Documento da venda pronto para imprimir: modelo + valores da venda. Quem vê a venda
+    imprime (o vendedor, só as dele); nada de custo ou lucro sai nos documentos. Sem
+    `modelo_id`, sai com o texto da última via emitida (a 2ª via igual à 1ª) ou, se ainda não
+    saiu nenhuma, com o modelo em uso (o provisório do sistema, se não houver)."""
+    venda, recebimento = _venda_do_documento(db, venda_id, tipo, parte, usuario)
+    escolhido, registro = biblioteca.escolher_da_venda(
+        db, usuario, venda.id, tipo, modelo_id, provisorio
+    )
     return schemas.DocumentoVendaOut(
         tipo=tipo,
         titulo=docs.TITULOS[tipo],
@@ -115,7 +188,27 @@ def documento(
         provisorio=escolhido.provisorio,
         modelo_id=escolhido.modelo_id,
         modelo_nome=escolhido.nome,
-        opcoes=opcoes_out(db, tipo),
+        opcoes=opcoes_out(db, tipo, usuario, registro.modelo_id if registro else None),
+        **campos_da_emissao(db, tipo, escolhido, registro),
+        tipos=_tipos(db, venda),
         valores=docs.valores(db, venda, hoje(), recebimento),
         variaveis=docs.variaveis(tipo),
     )
+
+
+@router.post("/vendas/{venda_id}/documentos/{tipo}/emissao", status_code=status.HTTP_204_NO_CONTENT)
+def registrar_emissao(
+    venda_id: int,
+    tipo: docs.TipoDocumento,
+    parte: int | None = None,
+    modelo_id: int | None = Query(None, description="o modelo escolhido na tela"),
+    provisorio: bool = Query(False, description="o provisório do sistema"),
+    usuario: Usuario = Depends(usuario_atual),
+    db: Session = Depends(obter_db),
+):
+    """A tela imprimiu ou baixou o Word: guarda com que modelo o documento saiu, para a 2ª
+    via sair igual (mesmo que o modelo em uso mude depois)."""
+    venda, _ = _venda_do_documento(db, venda_id, tipo, parte, usuario)
+    escolhido, _ = biblioteca.escolher_da_venda(db, usuario, venda.id, tipo, modelo_id, provisorio)
+    biblioteca.registrar_emissao(db, usuario, venda.id, tipo, escolhido)
+    db.commit()

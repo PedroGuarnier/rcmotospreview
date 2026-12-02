@@ -3,9 +3,10 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, object_session, selectinload
 
 from app import cobranca, schemas, servicos, venda_pagamentos
+from app import documentos_venda as docs
 from app.db import obter_db
 from app.models import (
     Cobranca,
@@ -119,6 +120,8 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
         "devolucao": schemas.DevolucaoOut.model_validate(venda.devolucao, from_attributes=True)
         if venda.devolucao is not None
         else None,
+        "valor_pago": docs.valor_pago(venda),
+        "tem_garantia": docs.tem_garantia(docs.configuracao(object_session(venda))),
         "aviso": aviso,
     }
     if pode(usuario, P.custos_ver):

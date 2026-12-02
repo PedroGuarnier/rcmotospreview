@@ -13,6 +13,10 @@ Segurança (o arquivo vem de fora):
 - tamanho máximo do arquivo e de cada XML descompactado (lido em pedaços até o limite: um
   "zip bomb" é recusado sem encher a memória);
 - XML com DOCTYPE/ENTITY é recusado antes do parser (nada de entidade externa nem expansão);
+  o XML tem de estar em UTF-8 (o filtro lê os bytes como UTF-8: outra codificação, como
+  UTF-16 sem BOM, passaria por ele sem ser vista);
+- números lidos do XML (início da numeração, nível da lista) só valem numa faixa pequena: um
+  "w:start" de 2 bilhões não vira um rótulo de milhões de letras.
 - o que não for zip de .docx (.doc antigo, PDF, .odt, arquivo corrompido) é recusado com a
   explicação de como salvar do jeito certo.
 """
@@ -34,6 +38,14 @@ TXT_MAXIMO = 1024 * 1024
 
 _MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
 _ENTIDADE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)", re.IGNORECASE)
+_CODIFICACAO = re.compile(rb"""^\s*<\?xml[^>]*\bencoding\s*=\s*["']([^"']+)["']""")
+
+# Numeração automática: início aceito (fora disso, começa em 1), maior número formatado em
+# letra ou romano (acima, sai em algarismos) e tamanho máximo do rótulo ("CLÁUSULA 12ª –").
+INICIO_MAXIMO = 9999
+NUMERO_MAXIMO = 9999
+ROTULO_MAXIMO = 40
+NIVEL_MAXIMO = 8  # o Word usa os níveis 0 a 8
 
 
 class ErroImportacao(ValueError):
@@ -129,13 +141,21 @@ def _ler(zf: zipfile.ZipFile, nome: str, limite: int) -> bytes | None:
 
 
 def _xml(conteudo: bytes) -> ET.Element:
+    # Só UTF-8 (com ou sem BOM): é o que o Word grava, e é como o filtro abaixo lê os bytes.
+    inicio = conteudo[:200]
+    declarada = _CODIFICACAO.match(inicio.removeprefix(b"\xef\xbb\xbf"))
+    codificacao = declarada.group(1).lower().replace(b"_", b"-") if declarada else b"utf-8"
+    if (
+        b"\x00" in inicio
+        or conteudo.startswith((b"\xff\xfe", b"\xfe\xff"))
+        or codificacao not in (b"utf-8", b"utf8")
+    ):
+        raise ErroImportacao("Codificação do .docx não suportada. Salve de novo pelo Word.")
     if _ENTIDADE.search(conteudo):
         raise ErroImportacao(
             "O .docx tem uma estrutura que o sistema não aceita (declaração de entidade no "
             "XML). Abra no Word, salve de novo como .docx e importe outra vez."
         )
-    if conteudo.startswith((b"\xff\xfe", b"\xfe\xff")):
-        raise ErroImportacao("Codificação do .docx não suportada. Salve de novo pelo Word.")
     try:
         return ET.fromstring(conteudo)
     except ET.ParseError as exc:
@@ -175,7 +195,7 @@ def _importar_docx(dados: bytes) -> Importado:
         _xml(estilos) if estilos else None,
         _xml(numeracao) if numeracao else None,
     )
-    linhas = leitor.ler()
+    linhas = _espaco_para_assinar(leitor.ler())
     avisos = leitor.avisos()
     if any(n.startswith(("word/header", "word/footer")) for n in nomes):
         avisos.append(
@@ -205,7 +225,19 @@ _ROMANOS = (
 )
 
 
+def _inteiro(valor: str | None, padrao: int, minimo: int, maximo: int) -> int:
+    """Número lido do XML; inválido ou fora da faixa vale `padrao` (arquivo malformado não
+    derruba a importação nem monta rótulo gigante)."""
+    try:
+        n = int(valor) if valor is not None else padrao
+    except ValueError:
+        return padrao
+    return n if minimo <= n <= maximo else padrao
+
+
 def _romano(n: int) -> str:
+    if not 0 < n <= NUMERO_MAXIMO:
+        return str(n)
     saida = ""
     for valor, letra in _ROMANOS:
         while n >= valor:
@@ -215,8 +247,11 @@ def _romano(n: int) -> str:
 
 
 def _letra(n: int) -> str:
-    # Word: a…z, depois aa…zz
+    # Word: a…z, depois aa…zz (acima de "zzz", algarismos: um número enorme não vira uma
+    # string enorme)
     n = max(n, 1)
+    if n > 26 * 3:
+        return str(n)
     return chr(ord("a") + (n - 1) % 26) * ((n - 1) // 26 + 1)
 
 
@@ -265,7 +300,6 @@ class _Leitor:
         self._num_vistos: set[str] = set()
         self.usou_numeracao = False
         self._ultimo_numerado = False
-        self._paragrafos: list[tuple[list[str], bool]] = []
         self.usou_tabela = False
         self.ignorou_desenho = False
         self.tinha_revisao = False
@@ -305,7 +339,7 @@ class _Leitor:
             num = ppr.find(f"{w}numPr") if ppr is not None else None
             if num is not None:
                 num_id = self._val(num.find(f"{w}numId"))
-                nivel = int(self._val(num.find(f"{w}ilvl")) or 0)
+                nivel = _inteiro(self._val(num.find(f"{w}ilvl")), 0, 0, NIVEL_MAXIMO)
                 if num_id:
                     numeracao[sid] = (num_id, nivel)
 
@@ -330,13 +364,11 @@ class _Leitor:
                 continue
             niveis: dict[int, _Nivel] = {}
             for lvl in abstrato.iter(f"{w}lvl"):
-                try:
-                    i = int(lvl.get(f"{w}ilvl") or 0)
-                    inicio = int(self._val(lvl.find(f"{w}start")) or 1)
-                except ValueError:
+                i = _inteiro(lvl.get(f"{w}ilvl"), -1, 0, NIVEL_MAXIMO)
+                if i < 0:
                     continue
                 niveis[i] = _Nivel(
-                    inicio=inicio,
+                    inicio=_inteiro(self._val(lvl.find(f"{w}start")), 1, 0, INICIO_MAXIMO),
                     formato=self._val(lvl.find(f"{w}numFmt")) or "decimal",
                     texto=self._val(lvl.find(f"{w}lvlText")) or "",
                     sufixo=self._val(lvl.find(f"{w}suff")) or "tab",
@@ -350,12 +382,11 @@ class _Leitor:
             self._num_abstrato[nid] = aid
             for override in num.iter(f"{w}lvlOverride"):
                 inicio = self._val(override.find(f"{w}startOverride"))
-                if inicio is not None:
-                    try:
-                        nivel = int(override.get(f"{w}ilvl") or 0)
-                        self._reinicio.setdefault(nid, {})[nivel] = int(inicio)
-                    except ValueError:
-                        continue
+                nivel = _inteiro(override.get(f"{w}ilvl"), -1, 0, NIVEL_MAXIMO)
+                if inicio is not None and nivel >= 0:
+                    self._reinicio.setdefault(nid, {})[nivel] = _inteiro(
+                        inicio, 1, 0, INICIO_MAXIMO
+                    )
 
     def _rotulo(self, num_id: str, nivel: int) -> str:
         """O texto da numeração automática deste parágrafo ("3.", "b)", "CLÁUSULA 2ª –")."""
@@ -385,7 +416,8 @@ class _Leitor:
                 n = contadores.get(i, d.inicio)
                 return _formatar_numero(n, d.formato)
 
-            rotulo = re.sub(r"%(\d)", trocar, definicao.texto)
+            rotulo = re.sub(r"%(\d)", trocar, definicao.texto[:ROTULO_MAXIMO])
+        rotulo = rotulo[:ROTULO_MAXIMO]
         if not rotulo.strip():
             return ""
         self.usou_numeracao = True
@@ -397,47 +429,70 @@ class _Leitor:
         corpo = self.documento.find(f"{self.w}body")
         if corpo is None:
             raise ErroImportacao("O .docx não tem corpo de texto.")
-        linhas: list[str] = []
-        self._paragrafos: list[tuple[list[str], bool]] = []  # (linhas, numerado) de cada <w:p>
-        self._bloco(corpo, linhas)
-        if not self._espacar():
-            return linhas
-        # Documento sem nenhum parágrafo vazio: o espaço entre os parágrafos vinha do estilo
-        # do Word ("espaçamento depois"). Aqui um parágrafo é uma linha, então o espaço vira
-        # uma linha vazia entre eles (menos entre itens seguidos de uma lista numerada).
-        saida: list[str] = []
-        anterior_numerado = False
-        for linhas_p, numerado in self._paragrafos:
-            if saida and not (numerado and anterior_numerado):
-                saida.append("")
-            saida.extend(linhas_p)
-            anterior_numerado = numerado
-        return saida
+        itens: list[_Item] = []
+        self._bloco(corpo, itens)
+        return _juntar(itens, espacar=_espacar(itens))
 
-    def _espacar(self) -> bool:
-        com_texto = [p for p, _ in self._paragrafos if any(x.strip() for x in p)]
-        return (
-            len(com_texto) >= 4 and len(com_texto) == len(self._paragrafos) and not self.usou_tabela
-        )
-
-    def _bloco(self, elemento: ET.Element, linhas: list[str]) -> None:
+    def _bloco(self, elemento: ET.Element, itens: list[_Item]) -> None:
+        """Parágrafos e tabelas de um bloco (o corpo ou uma célula), na ordem."""
         w = self.w
         for filho in elemento:
             tag = filho.tag
             if tag == f"{w}p":
                 linhas_p = self._paragrafo(filho)
-                linhas.extend(linhas_p)
-                self._paragrafos.append((linhas_p, self._ultimo_numerado))
+                itens.append(_Item(linhas_p, numerado=self._ultimo_numerado))
             elif tag == f"{w}tbl":
                 self.usou_tabela = True
-                for linha_tabela in filho.iter(f"{w}tr"):
-                    for celula in linha_tabela.findall(f"{w}tc"):
-                        self._bloco(celula, linhas)
-                    linhas.append("")
+                itens.append(_Item(self._tabela(filho), tabela=True))
             elif tag in (f"{w}sdt", f"{w}sdtContent", f"{w}customXml", f"{w}ins", f"{w}moveTo"):
-                self._bloco(filho, linhas)
+                self._bloco(filho, itens)
             elif tag in (f"{w}del", f"{w}moveFrom"):
                 self.tinha_revisao = True
+
+    def _filhos(self, elemento: ET.Element, tag: str):
+        """Os filhos diretos `tag`, inclusive os que estão dentro de um controle de conteúdo
+        (w:sdt/w:sdtContent) ou de w:customXml, comuns em formulário. Não desce em outra
+        tabela: a tabela dentro de uma célula é lida pela célula."""
+        w = self.w
+        for filho in elemento:
+            if filho.tag == tag:
+                yield filho
+            elif filho.tag in (f"{w}sdt", f"{w}sdtContent", f"{w}customXml"):
+                yield from self._filhos(filho, tag)
+
+    def _tabela(self, tabela: ET.Element) -> list[str]:
+        """Cada linha da tabela: células de uma linha só ficam lado a lado, separadas por
+        tabulação ("Placa\tABC-1D23"); com célula de várias linhas (assinatura com nome e
+        CPF), uma célula depois da outra, com uma linha vazia entre elas."""
+        w = self.w
+        linhas: list[str] = []
+        bloco_anterior = False  # a linha anterior da tabela tinha célula de várias linhas
+        for linha_tabela in self._filhos(tabela, f"{w}tr"):
+            celulas: list[list[str]] = []
+            for celula in self._filhos(linha_tabela, f"{w}tc"):
+                itens: list[_Item] = []
+                self._bloco(celula, itens)
+                conteudo = _juntar(itens, espacar=False)
+                while conteudo and not conteudo[-1].strip():
+                    conteudo.pop()
+                while conteudo and not conteudo[0].strip():
+                    conteudo.pop(0)
+                celulas.append(conteudo)
+            com_texto = [c for c in celulas if c]
+            if not com_texto:
+                continue
+            if all(len(c) == 1 for c in com_texto):
+                if linhas and bloco_anterior:
+                    linhas.append("")
+                linhas.append("\t".join(c[0] for c in com_texto))
+                bloco_anterior = False
+                continue
+            for c in com_texto:
+                if linhas:
+                    linhas.append("")
+                linhas.extend(c)
+            bloco_anterior = True
+        return linhas
 
     def _runs(self, elemento: ET.Element):
         w = self.w
@@ -499,7 +554,8 @@ class _Leitor:
         if num is not None:
             num_id = self._val(num.find(f"{w}numId"))
             if num_id:
-                numeracao = (num_id, int(self._val(num.find(f"{w}ilvl")) or 0))
+                nivel = _inteiro(self._val(num.find(f"{w}ilvl")), 0, 0, NIVEL_MAXIMO)
+                numeracao = (num_id, nivel)
         elif estilo and estilo in self._estilos_numeracao:
             numeracao = self._estilos_numeracao[estilo]
         self._ultimo_numerado = numeracao is not None
@@ -516,7 +572,11 @@ class _Leitor:
                 "A numeração automática do Word virou texto: confira os números das cláusulas."
             )
         if self.usou_tabela:
-            avisos.append("Tabelas viraram linhas de texto, uma célula depois da outra.")
+            avisos.append(
+                "Tabelas viraram linhas de texto: células curtas lado a lado (separadas por "
+                "tabulação), as de várias linhas uma depois da outra. Confira o bloco das "
+                "assinaturas."
+            )
         if self.ignorou_desenho:
             avisos.append("Imagens e caixas de texto do Word não entram (só o texto corrido).")
         if self.tinha_revisao:
@@ -527,10 +587,84 @@ class _Leitor:
         return avisos
 
 
+@dataclass
+class _Item:
+    """Um parágrafo (as linhas dele) ou uma tabela inteira, de um bloco do documento."""
+
+    linhas: list[str]
+    numerado: bool = False
+    tabela: bool = False
+
+
+_SO_TRACO = re.compile(r"^[\s_]*_{5,}[\s_]*$")  # linha de assinatura ("______", "____\t____")
+
+
+def _espacar(itens: list[_Item]) -> bool:
+    """Documento sem nenhum parágrafo vazio (contando só os parágrafos fora das tabelas): o
+    espaço entre os parágrafos vinha do estilo do Word ("espaçamento depois")."""
+    paragrafos = [i.linhas for i in itens if not i.tabela]
+    com_texto = [p for p in paragrafos if any(x.strip() for x in p)]
+    return len(com_texto) >= 4 and len(com_texto) == len(paragrafos)
+
+
+def _juntar(itens: list[_Item], *, espacar: bool) -> list[str]:
+    """As linhas do bloco. Tabela tem sempre uma linha vazia antes e depois. Com `espacar`,
+    cada parágrafo ganha uma linha vazia antes (o espaço do estilo do Word vira linha), menos
+    entre itens seguidos de uma lista numerada e logo depois de uma linha de assinatura (o
+    "VENDEDORA" embaixo do traço continua junto dele)."""
+    saida: list[str] = []
+    anterior: _Item | None = None
+    for item in itens:
+        if anterior is not None and saida:
+            if item.tabela or anterior.tabela:
+                separar = True
+            elif espacar:
+                ultima = next((x for x in reversed(anterior.linhas) if x.strip()), "")
+                seguidos = item.numerado and anterior.numerado
+                separar = not seguidos and not _SO_TRACO.match(ultima)
+            else:
+                separar = False
+            if separar and saida[-1].strip():
+                saida.append("")
+        saida.extend(item.linhas)
+        anterior = item
+    return saida
+
+
+def _espaco_para_assinar(linhas: list[str]) -> list[str]:
+    """Pelo menos duas linhas vazias antes de cada linha de assinatura que vem depois de
+    texto ("Teresina, ___ de ____ de 20___." colado no traço não deixa espaço para assinar)."""
+    saida: list[str] = []
+    for linha in linhas:
+        if _SO_TRACO.match(linha):
+            vazias = 0
+            while vazias < len(saida) and not saida[-1 - vazias].strip():
+                vazias += 1
+            antes = saida[-1 - vazias] if vazias < len(saida) else None
+            if antes is not None and not _SO_TRACO.match(antes):
+                saida.extend([""] * max(0, 2 - vazias))
+        saida.append(linha)
+    return saida
+
+
+# Título: a MESMA regra da impressão e do Word (apps/web/src/lib/modeloTexto.ts, TITULO): a
+# linha inteira só de maiúsculas, espaço e ( ) / – — -, de 4 a 80 caracteres, sem número nem
+# ponto. Mudou lá, mude aqui.
+_TITULO = re.compile(r"^[A-ZÀ-Ý()/–—\- ]{4,80}$")
+_DUAS_MAIUSCULAS = re.compile(r"[A-ZÀ-Ý]{2}")
+
+
+def e_titulo(linha: str) -> bool:
+    """A linha (sem os **) sai como título centralizado na impressão e no Word."""
+    limpa = linha.strip()
+    return bool(_TITULO.match(limpa) and _DUAS_MAIUSCULAS.search(limpa))
+
+
 def _linhas(pedacos: list[tuple[str, bool]]) -> list[str]:
     """Pedaços (texto, negrito) de um parágrafo → linhas no formato do modelo. Quebra de
-    linha dentro do parágrafo vira linha nova; parágrafo todo em negrito e em maiúsculas vira
-    título (linha só de maiúsculas), sem os asteriscos."""
+    linha dentro do parágrafo vira linha nova. Parágrafo todo em negrito que a impressão já
+    mostra como título (`e_titulo`) fica sem os asteriscos; o resto do negrito fica `**…**`
+    ("CLÁUSULA 1ª – DO OBJETO", "1. DO PREÇO": saem em negrito, como no Word)."""
     linhas: list[list[tuple[str, bool]]] = [[]]
     for texto, negrito in pedacos:
         for i, trecho in enumerate(texto.split("\n")):
@@ -547,8 +681,7 @@ def _linhas(pedacos: list[tuple[str, bool]]) -> list[str]:
     for linha in linhas:
         visiveis = [(t, n) for t, n in linha if t.strip()]
         texto_puro = "".join(t for t, _ in linha)
-        letras = [c for c in texto_puro if c.isalpha()]
-        if visiveis and all(n for _, n in visiveis) and letras and texto_puro.upper() == texto_puro:
+        if visiveis and all(n for _, n in visiveis) and e_titulo(texto_puro):
             saida.append(texto_puro.rstrip())
             continue
         partes = []

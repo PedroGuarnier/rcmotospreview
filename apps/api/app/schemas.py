@@ -1,7 +1,7 @@
 import enum
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self
 
@@ -512,12 +512,18 @@ class DevolucaoEditar(BaseModel):
     como linha para preencher à mão. No PUT, o corpo inteiro substitui o que estava."""
 
     data_devolucao: date | None = None
+    hora_devolucao: time | None = None  # horário da loja
     km_devolucao: int | None = Field(None, ge=0, le=2_000_000)
     valor_devolvido: Valor | None = None
     forma_devolucao: FormaDevolucao | None = None
     valor_retido: Valor | None = None
     motivo_retencao: TextoOpcional = Field(None, max_length=300)
     observacoes: TextoOpcional = Field(None, max_length=2000)
+    # venda financiada: como fica o financiamento (quem quita com o banco, baixa do gravame)
+    financiamento_situacao: TextoOpcional = Field(None, max_length=300)
+    # devolvido + retido diferente do que o comprador pagou: só grava com a confirmação de
+    # quem preenche (a tela mostra a conta). Não é guardado.
+    confirmar_diferenca: bool = False
 
     @model_validator(mode="after")
     def _conferir(self) -> Self:
@@ -528,12 +534,14 @@ class DevolucaoEditar(BaseModel):
 
 class DevolucaoOut(BaseModel):
     data_devolucao: date | None
+    hora_devolucao: time | None = None
     km_devolucao: int | None
     valor_devolvido: Decimal | None
     forma_devolucao: FormaDevolucao | None
     valor_retido: Decimal | None
     motivo_retencao: str | None
     observacoes: str | None
+    financiamento_situacao: str | None = None
     atualizado_em: datetime
 
 
@@ -636,6 +644,11 @@ class VendaOut(BaseModel):
     km_entrega: int | None = None
     # venda cancelada: dados da devolução (termo de devolução), se já informados
     devolucao: DevolucaoOut | None = None
+    # quanto o comprador pagou à loja em dinheiro (entradas e parcelas pagas): a referência
+    # para preencher a devolução
+    valor_pago: Decimal | None = None
+    # a loja dá garantia contratual (Configurações → Venda)? Sem ela, não há termo de garantia
+    tem_garantia: bool = True
     # aviso para a tela depois da ação (ex.: cobranças que ficaram no Asaas no cancelamento)
     aviso: str | None = None
 
@@ -1759,6 +1772,15 @@ class LinhaVeiculoOut(BaseModel):
     aviso: str | None = None
 
 
+class EmissaoOut(BaseModel):
+    """A última via emitida (impressa ou baixada em Word) deste documento da venda."""
+
+    modelo_id: int | None  # None = provisório do sistema
+    modelo_nome: str
+    emitido_em: datetime
+    emitido_por: str | None
+
+
 class OpcaoModeloOut(BaseModel):
     """Um modelo que dá para escolher na emissão do documento."""
 
@@ -1766,6 +1788,7 @@ class OpcaoModeloOut(BaseModel):
     nome: str
     padrao: bool  # é o que sai sem escolher (o provisório, quando não há padrão)
     provisorio: bool  # texto com a faixa "MODELO PROVISÓRIO"
+    arquivado: bool = False  # só aparece quando é o da última via emitida
 
 
 class NotificacaoOut(BaseModel):
@@ -1775,7 +1798,13 @@ class NotificacaoOut(BaseModel):
     provisorio: bool  # ainda é o modelo provisório (o do advogado não chegou)
     modelo_id: int | None  # o modelo usado (None = provisório do sistema)
     modelo_nome: str
-    opcoes: list[OpcaoModeloOut]  # padrão primeiro; o provisório sempre por último
+    # padrão primeiro; o provisório sempre por último. Vazio para quem não escolhe modelo
+    # (só dono e gerente escolhem; os outros perfis emitem com o modelo em uso)
+    opcoes: list[OpcaoModeloOut]
+    emitido: EmissaoOut | None = None  # a última via emitida
+    usa_emitido: bool = False  # o texto é o da última via emitida (não o do modelo hoje)
+    em_uso_nome: str = ""  # o modelo em uso hoje (ou o provisório)
+    difere_do_em_uso: bool = False  # o texto mostrado não é o do modelo em uso hoje
     valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
     variaveis: dict[str, str]
     prazo: date
@@ -2443,7 +2472,14 @@ class DocumentoVendaOut(BaseModel):
     provisorio: bool  # sai com a faixa "MODELO PROVISÓRIO"
     modelo_id: int | None  # o modelo usado (None = provisório do sistema)
     modelo_nome: str
-    opcoes: list[OpcaoModeloOut]  # padrão primeiro; o provisório sempre por último
+    # padrão primeiro; o provisório sempre por último. Vazio para quem não escolhe modelo
+    # (só dono e gerente escolhem; os outros perfis emitem com o modelo em uso)
+    opcoes: list[OpcaoModeloOut]
+    emitido: EmissaoOut | None = None  # a última via emitida
+    usa_emitido: bool = False  # o texto é o da última via emitida (não o do modelo hoje)
+    em_uso_nome: str = ""  # o modelo em uso hoje (ou o provisório)
+    difere_do_em_uso: bool = False  # o texto mostrado não é o do modelo em uso hoje
+    tipos: list[TipoDocumentoVenda] = []  # os documentos que esta venda tem
     valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
     variaveis: dict[str, str]
 
@@ -2456,8 +2492,11 @@ TextoModelo = Annotated[str, StringConstraints(min_length=1, max_length=100_000)
 
 class LacunaOut(BaseModel):
     linha: int  # 1, 2, 3… (linha do texto)
+    coluna: int  # onde o trecho começa na linha (0, 1, 2…)
     trecho: str  # "[NOME DO COMPRADOR]", "<<CPF>>", "XXXXX", "______"
     campo: str | None  # campo sugerido para trocar (None: não dá para adivinhar)
+    antes: str  # palavras antes do trecho na linha ("…residente em "), para conferir
+    depois: str  # palavras depois (", telefone…")
 
 
 class AnaliseModeloOut(BaseModel):
@@ -2479,8 +2518,10 @@ class ModeloOut(BaseModel):
     origem: OrigemModelo  # escrito | word | texto
     arquivo_nome: str | None
     baseado_em_id: int | None
+    baseado_em_nome: str | None = None  # cópia de qual modelo ("Duplicar")
     foi_padrao_em: datetime | None
-    pode_excluir: bool  # nunca foi padrão
+    texto_alterado_em: datetime | None = None  # última mudança do nome ou do texto
+    pode_excluir: bool  # nunca foi padrão nem saiu em documento
     criado_por: PessoaRef | None
     criado_em: datetime
     atualizado_em: datetime

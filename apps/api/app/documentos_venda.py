@@ -16,7 +16,7 @@ Recibo: o da venda (o que o comprador pagou no ato: entradas e troca) e um por e
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -27,6 +27,7 @@ from app import linha
 from app.config import obter_config
 from app.models import (
     ConfiguracaoVenda,
+    DevolucaoVenda,
     FormaDevolucao,
     SituacaoParcela,
     StatusVenda,
@@ -58,12 +59,13 @@ SO_DA_CANCELADA: frozenset[str] = frozenset({"devolucao"})
 AVISO_MODELO_PROVISORIO = "MODELO PROVISÓRIO — revisar com o advogado da loja"
 GARANTIA_DIAS_PADRAO = 90  # até o dono configurar (confirmar com o advogado da loja)
 
+# Já com a preposição: "devolve R$ 100,00 por Pix", "em dinheiro".
 FORMA_DEVOLUCAO: dict[FormaDevolucao, str] = {
-    FormaDevolucao.pix: "Pix",
-    FormaDevolucao.dinheiro: "dinheiro",
-    FormaDevolucao.transferencia: "transferência bancária",
-    FormaDevolucao.estorno_cartao: "estorno no cartão",
-    FormaDevolucao.outro: "outra forma (ver observações)",
+    FormaDevolucao.pix: "por Pix",
+    FormaDevolucao.dinheiro: "em dinheiro",
+    FormaDevolucao.transferencia: "por transferência bancária",
+    FormaDevolucao.estorno_cartao: "por estorno no cartão",
+    FormaDevolucao.outro: "de outra forma (ver observações)",
 }
 
 # Variáveis dos documentos da venda. As da loja vêm do ambiente do site (LOJA_*), preenchidas
@@ -94,19 +96,30 @@ VARIAVEIS: dict[str, str] = {
     "desconto": "desconto ou acréscimo sobre o anunciado (frase)",
     "forma_pagamento": "as partes do pagamento, uma depois da outra",
     "troca": "cláusula da troca (veículo recebido e avaliação)",
-    "gravame": "cláusula da alienação (banco ou carnê da loja)",
+    "gravame": "cláusula da alienação (banco ou carnê da loja, com juros e total)",
+    "taxa_juros_mes": "juros do crediário da loja ao mês (ex.: 2,50% ao mês)",
+    "taxa_juros_ano": "taxa efetiva anual do crediário (ex.: 34,49% ao ano)",
+    "total_parcelado": "total a pagar no crediário (nº de parcelas × parcela, R$)",
+    "total_parcelado_extenso": "total a pagar no crediário por extenso",
+    "multa_atraso": "multa por atraso da parcela (ex.: 2,00%)",
+    "juros_atraso": "juros de mora da parcela em atraso (ex.: 1,00% ao mês)",
     "prazo_transferencia": "fim do prazo de 30 dias para a transferência (DD/MM/AAAA)",
     "garantia_texto": "prazo da garantia (dias e/ou km)",
-    "garantia_ate": "último dia da garantia (DD/MM/AAAA)",
+    "garantia_ate": "último dia da garantia, contado da entrega (DD/MM/AAAA)",
+    "garantia_km_ate": "km no hodômetro em que a garantia acaba",
+    "garantia_clausula": "cláusula da garantia (prazo, até quando; ou “não há garantia "
+    "contratual”)",
     "garantia_cobertura": "o que a garantia cobre (Configurações)",
     "valor_recibo": "valor do recibo (R$)",
     "valor_recibo_extenso": "valor do recibo por extenso",
-    "referente": "a que se refere o recibo",
+    "referente": "a que se refere o recibo, já com “ao”/“à” (escreva “referente {referente}”)",
+    "recebimento_recibo": "o que foi recebido, com o dinheiro e o veículo da troca separados",
     "forma_recibo": "como foi pago o valor do recibo",
     "data_recibo": "data do recebimento (DD/MM/AAAA)",
     "data_entrega": "data da entrega do veículo ao comprador (DD/MM/AAAA)",
     "hora_entrega": "hora da entrega do veículo ao comprador (ex.: 14h30)",
     "km_entrega": "quilometragem na entrega",
+    "troca_responsabilidade": "cláusula do veículo da troca recebido pela loja na entrega",
 }
 
 # Só no termo de devolução (venda cancelada).
@@ -114,12 +127,19 @@ VARIAVEIS_DEVOLUCAO: dict[str, str] = {
     "data_cancelamento": "data do cancelamento da venda (DD/MM/AAAA)",
     "motivo_cancelamento": "motivo do cancelamento",
     "data_devolucao": "data da devolução do veículo (DD/MM/AAAA)",
+    "hora_devolucao": "hora da devolução do veículo (ex.: 14h30)",
     "km_devolucao": "quilometragem na devolução",
+    "valor_pago": "quanto o comprador pagou à loja (entradas e parcelas, R$)",
+    "valor_pago_extenso": "quanto o comprador pagou, por extenso",
     "valor_devolvido": "valor devolvido ao comprador (R$)",
     "valor_devolvido_extenso": "valor devolvido por extenso",
-    "forma_devolucao": "como a loja devolveu o valor (Pix, dinheiro…)",
+    "forma_devolucao": "como a loja devolveu o valor, já com a preposição (“por Pix”, "
+    "“em dinheiro”)",
     "valor_retido": "valor retido pela loja (R$; “nenhum” se não reteve)",
+    "valor_retido_extenso": "valor retido por extenso",
     "motivo_retencao": "motivo da retenção",
+    "devolucao_valores": "cláusula dos valores: o que foi pago, devolvido e retido",
+    "quitacao": "cláusula da quitação (com a ressalva do financiamento, se houver)",
     "troca_devolvida": "cláusula do veículo da troca devolvido ao comprador",
     "situacao_pagamentos": "cláusula do que foi pago (entradas, financiamento, carnê cancelado)",
     "observacoes_devolucao": "estado do veículo e observações da devolução",
@@ -169,16 +189,16 @@ examinado e aprovado pelo(a) COMPRADOR(A).
 
 **3. TROCA.** {troca}
 
-**4. ENTREGA.** O veículo é entregue nesta data. A partir da entrega, o(a) COMPRADOR(A) \
-responde por multas, tributos e fatos ligados ao uso do veículo, como detalha o termo de \
-responsabilidade assinado na entrega.
+**4. ENTREGA.** A entrega do veículo ao(à) COMPRADOR(A) fica registrada, com data e hora, \
+no termo de responsabilidade assinado na entrega. A partir dela, o(a) COMPRADOR(A) responde \
+por multas, tributos e fatos ligados ao uso do veículo, como detalha esse termo.
 
 **5. TRANSFERÊNCIA.** O(A) COMPRADOR(A) fará a transferência do veículo para o seu nome no \
 órgão de trânsito em até 30 (trinta) dias, até {prazo_transferencia}.
 
 **6. ALIENAÇÃO.** {gravame}
 
-**7. GARANTIA.** {garantia_texto}, nos termos do termo de garantia entregue com este contrato.
+**7. GARANTIA.** {garantia_clausula}
 
 **8. FORO.** Fica eleito o foro da comarca de {cidade_loja}.
 
@@ -191,8 +211,7 @@ RECIBO
 
 **Valor: {valor_recibo}**
 
-Recebemos de {comprador}, CPF/CNPJ {cpf}, a quantia de {valor_recibo} \
-({valor_recibo_extenso}), referente a {referente}.
+Recebemos de {comprador}, CPF/CNPJ {cpf}, {recebimento_recibo}, referente {referente}.
 
 Forma de pagamento: {forma_recibo}.
 
@@ -212,9 +231,10 @@ CNPJ {cnpj}
 TERMO DE GARANTIA
 
 {loja}, CNPJ {cnpj}, garante ao(à) comprador(a) {comprador}, CPF/CNPJ {cpf}, o veículo \
-{veiculo}, cor {cor}, placa {placa}, chassi {chassi}, vendido em {data_venda} com {km} km.
+{veiculo}, cor {cor}, placa {placa}, chassi {chassi}, vendido em {data_venda} e entregue com \
+{km_entrega} km.
 
-**PRAZO:** {garantia_texto}, contados da entrega (até {garantia_ate}).
+**PRAZO:** {garantia_clausula}
 
 **COBERTURA:** {garantia_cobertura}.
 
@@ -249,7 +269,8 @@ TERMO DE RESPONSABILIDADE NA ENTREGA DO VEÍCULO
 **VEÍCULO:** {veiculo}, cor {cor}, placa {placa}, chassi {chassi}, RENAVAM {renavam}, com \
 {km_entrega} km na entrega. Venda nº {numero_venda}, de {data_venda}.
 
-**1. ENTREGA.** O(A) COMPRADOR(A) recebe o veículo em {data_entrega}, às {hora_entrega}.
+**1. ENTREGA.** O(A) COMPRADOR(A) recebe o veículo em {data_entrega}, no horário de \
+{hora_entrega}.
 
 **2. RESPONSABILIDADE.** A partir da data e da hora da entrega, o(a) COMPRADOR(A) assume a \
 responsabilidade pelo veículo e pelo seu uso: multas e pontuação na habilitação por infrações \
@@ -257,14 +278,21 @@ de trânsito, tributos e encargos que recaírem sobre o veículo a partir da ent
 responsabilidade civil e criminal por fatos ligados ao veículo, inclusive acidentes e danos a \
 terceiros.
 
-**3. TRANSFERÊNCIA.** O(A) COMPRADOR(A) se compromete a transferir o veículo para o seu nome \
+**3. INDICAÇÃO DO CONDUTOR.** Enquanto o veículo estiver em nome da VENDEDORA, o(a) \
+COMPRADOR(A) se compromete a assinar a indicação de condutor e a entregar cópia da sua CNH \
+quando a VENDEDORA receber notificação de autuação de infração cometida a partir da entrega, \
+dentro do prazo da notificação, para que a pontuação vá para a habilitação dele(a).
+
+**4. TRANSFERÊNCIA.** O(A) COMPRADOR(A) se compromete a transferir o veículo para o seu nome \
 no órgão de trânsito em até 30 (trinta) dias da compra, até {prazo_transferencia} (Código de \
 Trânsito Brasileiro, art. 123, § 1º).
 
-**4. COMUNICAÇÃO DE VENDA.** O(A) COMPRADOR(A) está ciente de que a VENDEDORA pode fazer a \
+**5. COMUNICAÇÃO DE VENDA.** O(A) COMPRADOR(A) está ciente de que a VENDEDORA pode fazer a \
 comunicação de venda do veículo ao órgão de trânsito (Código de Trânsito Brasileiro, art. 134).
 
-**5. VISTORIA E ITENS RECEBIDOS.** O(A) COMPRADOR(A) declara que recebeu o veículo \
+**6. VEÍCULO DA TROCA.** {troca_responsabilidade}
+
+**7. VISTORIA E ITENS RECEBIDOS.** O(A) COMPRADOR(A) declara que recebeu o veículo \
 vistoriado, no estado em que se encontra, e os itens marcados abaixo:
 
 (   ) CRLV (documento do veículo)
@@ -286,15 +314,13 @@ TERMO DE DEVOLUÇÃO DE VEÍCULO E DISTRATO
 
 **1. OBJETO.** As partes desfazem a compra e venda nº {numero_venda}, de {data_venda}, do \
 veículo {veiculo}, cor {cor}, placa {placa}, chassi {chassi}, RENAVAM {renavam}, pelo valor de \
-{valor}. Motivo: {motivo_cancelamento}.
+{valor} ({valor_extenso}). Motivo: {motivo_cancelamento}.
 
 **2. DEVOLUÇÃO DO VEÍCULO.** O(A) COMPRADOR(A) devolve o veículo à VENDEDORA em \
-{data_devolucao}, com {km_devolucao} km. Estado do veículo e observações: \
-{observacoes_devolucao}.
+{data_devolucao}, no horário de {hora_devolucao}, com {km_devolucao} km. Estado do veículo e \
+observações: {observacoes_devolucao}.
 
-**3. VALORES.** A VENDEDORA devolve ao(à) COMPRADOR(A) {valor_devolvido} \
-({valor_devolvido_extenso}), por {forma_devolucao}. Valor retido pela VENDEDORA: \
-{valor_retido}. Motivo da retenção: {motivo_retencao}.
+**3. VALORES.** {devolucao_valores}
 
 **4. VEÍCULO DA TROCA.** {troca_devolvida}
 
@@ -302,12 +328,12 @@ veículo {veiculo}, cor {cor}, placa {placa}, chassi {chassi}, RENAVAM {renavam}
 
 **6. PERÍODO DE USO.** O(A) COMPRADOR(A) continua responsável pelas multas, pela pontuação, \
 pelos tributos e pelos demais encargos ligados ao uso do veículo entre a entrega \
-({data_entrega}) e a devolução ({data_devolucao}), ainda que cobrados depois desta data.
+({data_entrega}, no horário de {hora_entrega}) e a devolução ({data_devolucao}, no horário de \
+{hora_devolucao}), ainda que cobrados depois da devolução.
 
-**7. QUITAÇÃO.** Cumprido o que está neste termo, as partes dão uma à outra quitação quanto à \
-compra e venda desfeita, nada mais tendo a reclamar uma da outra por ela.
+**7. QUITAÇÃO.** {quitacao}
 
-{cidade_loja}, {data_hoje}.
+{cidade_loja}, {data_devolucao}.
 """
     + _ASSINATURAS,
 }
@@ -407,6 +433,53 @@ def texto_garantia(cfg: ConfiguracaoVenda | None) -> str | None:
     return partes[0]
 
 
+def tem_garantia(cfg: ConfiguracaoVenda | None) -> bool:
+    """A loja dá garantia contratual (dias e/ou km)? Sem ela, não há termo de garantia."""
+    return texto_garantia(cfg) is not None
+
+
+def _percentual(valor: Decimal) -> str:
+    return f"{valor:.2f}".replace(".", ",") + "%"
+
+
+def _garantia(cfg: ConfiguracaoVenda | None, venda: Venda) -> dict[str, str | None]:
+    """Prazo da garantia contado da ENTREGA (a data e o km da entrega). Sem a entrega
+    informada, o último dia fica para preencher (o sistema não conta da data da venda)."""
+    dias = cfg.garantia_dias if cfg is not None else GARANTIA_DIAS_PADRAO
+    km = cfg.garantia_km if cfg is not None else None
+    entregue = venda.entregue_em.astimezone(_fuso()).date() if venda.entregue_em else None
+    ate = _data(entregue + timedelta(days=dias)) if dias and entregue else None
+    km_ate = _km(venda.km_entrega + km) if km and venda.km_entrega is not None else None
+    texto = texto_garantia(cfg)
+    if texto is None:
+        clausula = (
+            "Não há garantia contratual. Vale a garantia legal do Código de Defesa do Consumidor."
+        )
+    else:
+        limites = []
+        if dias:
+            limites.append(f"até {ate}" if ate else None)
+        if km:
+            limites.append(f"até {km_ate} km no hodômetro" if km_ate else None)
+        conhecidos = [x for x in limites if x]
+        quando = (
+            f" ({' ou '.join(conhecidos)})"
+            if conhecidos and len(conhecidos) == len(limites)
+            else ""
+        )
+        rodados = " rodados" if km and not dias else ""
+        clausula = (
+            f"{texto}{rodados}, contados da entrega{quando}, nos termos do termo de garantia "
+            "entregue com o veículo."
+        )
+    return {
+        "garantia_texto": texto,
+        "garantia_ate": ate,
+        "garantia_km_ate": km_ate,
+        "garantia_clausula": clausula,
+    }
+
+
 def _documento(valor: str | None) -> str | None:
     return linha._documento(valor)
 
@@ -421,21 +494,97 @@ def _telefone(numero: str | None) -> str | None:
     return numero
 
 
-def _clausula_troca(partes: list[VendaPagamento]) -> str:
+def as_hora(momento: datetime) -> str:
+    """ "às 14h30", "à 1h05", "à 0h30" (com a crase certa)."""
+    texto = hora(momento)
+    return f"à {texto}" if momento.astimezone(_fuso()).hour <= 1 else f"às {texto}"
+
+
+def _momento_entrega(venda: Venda) -> str | None:
+    """ "em 29/11/2026, às 14h30" (None: entrega não informada)."""
+    if not venda.entregue_em:
+        return None
+    dia = venda.entregue_em.astimezone(_fuso()).date()
+    return f"em {_data(dia)}, {as_hora(venda.entregue_em)}"
+
+
+def _clausula_troca(venda: Venda, partes: list[VendaPagamento]) -> str:
     trocas = [p for p in partes if p.tipo == TipoPagamento.troca]
     if not trocas:
         return "Não houve veículo recebido na troca."
     itens = "; ".join(
         f"{descrever_troca(p.troca or {})}, avaliado em {moeda(p.valor)}" for p in trocas
     )
+    quando = _momento_entrega(venda)
+    ate = (
+        f"até a entrega dele à VENDEDORA, {quando}"
+        if quando
+        else "até a entrega dele à VENDEDORA, registrada com data e hora no termo de "
+        "responsabilidade"
+    )
     return (
         f"Como parte do pagamento, a VENDEDORA recebe do(a) COMPRADOR(A): {itens}. O(A) "
         "COMPRADOR(A) declara que o veículo da troca é seu, está livre de ônus, e responde por "
-        "multas, tributos e débitos dele até esta data."
+        f"multas, tributos e débitos dele {ate}."
     )
 
 
-def _clausula_gravame(partes: list[VendaPagamento]) -> str:
+def _troca_na_entrega(partes: list[VendaPagamento]) -> str:
+    """Termo de responsabilidade: na mesma data e hora, a loja recebe o veículo da troca."""
+    trocas = [p for p in partes if p.tipo == TipoPagamento.troca]
+    if not trocas:
+        return "Não houve veículo recebido na troca."
+    itens = "; ".join(descrever_troca(p.troca or {}) for p in trocas)
+    plural = len(trocas) > 1
+    return (
+        f"Na mesma data e hora da entrega, a VENDEDORA recebe "
+        f"{'os veículos' if plural else 'o veículo'} da troca ({itens}) e passa a responder "
+        f"{'por eles' if plural else 'por ele'}: multas, tributos e encargos de antes da "
+        "entrega continuam por conta do(a) COMPRADOR(A)."
+    )
+
+
+def _crediario(venda: Venda, partes: list[VendaPagamento]) -> dict[str, str | None]:
+    """Juros, total e encargos do crediário da loja (CDC art. 52: taxa efetiva anual, juros de
+    mora e soma total a pagar). Sem crediário na venda: "não se aplica"."""
+    parte = next((p for p in partes if p.tipo == TipoPagamento.parcelado_loja), None)
+    if parte is None:
+        nada = "não se aplica"
+        return dict.fromkeys(
+            (
+                "taxa_juros_mes",
+                "taxa_juros_ano",
+                "total_parcelado",
+                "total_parcelado_extenso",
+                "multa_atraso",
+                "juros_atraso",
+            ),
+            nada,
+        )
+    taxa = parte.taxa_mes if parte.taxa_mes is not None else Decimal("0")
+    anual = ((1 + taxa / 100) ** 12 - 1) * 100
+    total = (
+        parte.valor_parcela * parte.numero_parcelas
+        if parte.valor_parcela and parte.numero_parcelas
+        else None
+    )
+    carne = venda.cobranca
+    multa = carne.multa_percentual if carne is not None else None
+    juros = carne.juros_mes_percentual if carne is not None else None
+    return {
+        "taxa_juros_mes": f"{_percentual(taxa)} ao mês",
+        "taxa_juros_ano": f"{_percentual(anual)} ao ano",
+        "total_parcelado": moeda(total) if total else None,
+        "total_parcelado_extenso": por_extenso(total) if total else None,
+        # carnê sem multa ou sem juros configurados (Configurações → Cobrança): não há
+        "multa_atraso": _percentual(multa) if multa else ("sem multa" if carne else None),
+        "juros_atraso": f"{_percentual(juros)} ao mês"
+        if juros
+        else ("sem juros de mora" if carne else None),
+    }
+
+
+def _clausula_gravame(venda: Venda, partes: list[VendaPagamento]) -> str:
     for p in partes:
         if p.tipo == TipoPagamento.financiamento:
             contrato = f", contrato nº {p.contrato}" if p.contrato else ""
@@ -445,11 +594,27 @@ def _clausula_gravame(partes: list[VendaPagamento]) -> str:
                 "veículo fica alienado fiduciariamente a esse credor até a quitação."
             )
         if p.tipo == TipoPagamento.parcelado_loja and p.numero_parcelas and p.valor_parcela:
+            c = _crediario(venda, partes)
+            taxa = p.taxa_mes or Decimal("0")
+            juros = (
+                f"com juros de {c['taxa_juros_mes']} ({c['taxa_juros_ano']})"
+                if taxa > 0
+                else "sem juros"
+            )
+            carne = venda.cobranca
+            encargos = []
+            if carne is not None and carne.multa_percentual:
+                encargos.append(f"multa de {c['multa_atraso']}")
+            if carne is not None and carne.juros_mes_percentual:
+                encargos.append(f"juros de mora de {c['juros_atraso']}")
+            atraso = f" Em atraso, a parcela tem {' e '.join(encargos)}." if encargos else ""
             return (
-                f"O saldo de {moeda(p.valor)} é pago em {p.numero_parcelas} parcelas mensais de "
-                f"{moeda(p.valor_parcela)}, pelo carnê emitido pela VENDEDORA, com 1º vencimento "
-                f"em {_data(p.primeiro_vencimento)}. O veículo fica alienado fiduciariamente à "
-                "VENDEDORA até a quitação da última parcela."
+                f"O saldo de {moeda(p.valor)} é financiado pela VENDEDORA {juros}, em "
+                f"{p.numero_parcelas} parcelas mensais de {moeda(p.valor_parcela)}, total de "
+                f"{c['total_parcelado']} ({c['total_parcelado_extenso']}), pelo carnê emitido "
+                f"pela VENDEDORA, com 1º vencimento em {_data(p.primeiro_vencimento)}.{atraso} O "
+                "veículo fica alienado fiduciariamente à VENDEDORA até a quitação da última "
+                "parcela."
             )
     return "Não há alienação fiduciária: o pagamento é feito na entrega."
 
@@ -476,11 +641,6 @@ def valores(
     notificacao = linha.valores_notificacao(venda, dia)
     cfg = configuracao(db)
     partes = list(venda.pagamentos)
-    garantia = texto_garantia(cfg)
-    dias_garantia = cfg.garantia_dias if cfg is not None else GARANTIA_DIAS_PADRAO
-    garantia_ate = (
-        _data(venda.data_venda + timedelta(days=dias_garantia)) if dias_garantia else None
-    )
     dados: dict[str, str | None] = {
         "numero_venda": str(venda.id),
         "data_venda": _data(venda.data_venda),
@@ -503,13 +663,14 @@ def valores(
         "desconto": _desconto(venda),
         "forma_pagamento": "; ".join(descrever(p, a_vista=so_no_ato(partes)) for p in partes)
         or None,
-        "troca": _clausula_troca(partes),
-        "gravame": _clausula_gravame(partes),
+        "troca": _clausula_troca(venda, partes),
+        "gravame": _clausula_gravame(venda, partes),
         "prazo_transferencia": _data(linha.prazo_transferencia(venda)),
-        "garantia_texto": garantia,
-        "garantia_ate": garantia_ate,
         "garantia_cobertura": cfg.garantia_cobertura if cfg else None,
+        "troca_responsabilidade": _troca_na_entrega(partes),
     }
+    dados.update(_garantia(cfg, venda))
+    dados.update(_crediario(venda, partes))
     dados.update(_valores_recibo(venda, partes, parte))
     dados.update(_valores_entrega(venda))
     if venda.status == StatusVenda.cancelada:
@@ -526,7 +687,8 @@ def _valores_recibo(
         return {
             "valor_recibo": moeda(parte.valor),
             "valor_recibo_extenso": por_extenso(parte.valor),
-            "referente": f"entrada da compra do veículo {veiculo} (venda nº {venda.id}, valor "
+            "recebimento_recibo": f"a quantia de {moeda(parte.valor)} ({por_extenso(parte.valor)})",
+            "referente": f"à entrada da compra do veículo {veiculo} (venda nº {venda.id}, valor "
             f"total {moeda(venda.valor)})",
             "forma_recibo": meio,
             "data_recibo": _data(parte.recebido_em or venda.data_venda),
@@ -536,7 +698,7 @@ def _valores_recibo(
     no_ato = [p for p in partes if p.tipo in (TipoPagamento.entrada, TipoPagamento.troca)]
     total = sum((p.valor for p in no_ato), Decimal("0"))
     restante = venda.valor - total
-    referente = f"pagamento da compra do veículo {veiculo} (venda nº {venda.id})"
+    referente = f"ao pagamento da compra do veículo {veiculo} (venda nº {venda.id})"
     if restante > 0:
         resto = [p for p in partes if p.tipo not in (TipoPagamento.entrada, TipoPagamento.troca)]
         como = " e ".join(
@@ -549,10 +711,35 @@ def _valores_recibo(
     return {
         "valor_recibo": moeda(total) if total > 0 else None,
         "valor_recibo_extenso": por_extenso(total) if total > 0 else None,
+        "recebimento_recibo": _recebimento(no_ato) if total > 0 else None,
         "referente": referente,
         "forma_recibo": "; ".join(descrever(p, a_vista=so_no_ato(partes)) for p in no_ato) or None,
         "data_recibo": _data(venda.data_venda),
     }
+
+
+def _recebimento(no_ato: list[VendaPagamento]) -> str:
+    """ "a quantia de R$ 9.900,00 (…)" ou, com troca, "o valor de R$ 12.900,00 (…), sendo
+    R$ 9.900,00 em dinheiro (Pix) e R$ 3.000,00 no veículo recebido na troca (…)": quantia é
+    dinheiro, e a loja não dá recibo de dinheiro que não recebeu."""
+    dinheiro = [p for p in no_ato if p.tipo == TipoPagamento.entrada]
+    trocas = [p for p in no_ato if p.tipo == TipoPagamento.troca]
+    em_dinheiro = sum((p.valor for p in dinheiro), Decimal("0"))
+    em_troca = sum((p.valor for p in trocas), Decimal("0"))
+    total = em_dinheiro + em_troca
+    if not trocas:
+        return f"a quantia de {moeda(total)} ({por_extenso(total)})"
+    veiculos = "; ".join(descrever_troca(p.troca or {}) for p in trocas)
+    recebido = "nos veículos recebidos" if len(trocas) > 1 else "no veículo recebido"
+    na_troca = f"{recebido} na troca ({veiculos})"
+    if not dinheiro:
+        return f"o valor de {moeda(total)} ({por_extenso(total)}), {na_troca}"
+    meios = sorted({MEIO[p.meio] for p in dinheiro if p.meio})
+    como = f" ({', '.join(meios)})" if meios else ""
+    return (
+        f"o valor de {moeda(total)} ({por_extenso(total)}), sendo {moeda(em_dinheiro)} em "
+        f"dinheiro{como} e {moeda(em_troca)} {na_troca}"
+    )
 
 
 # ---------- termo de responsabilidade: entrega
@@ -596,8 +783,29 @@ def _clausula_troca_devolvida(partes: list[VendaPagamento]) -> str:
     plural = len(trocas) > 1
     return (
         f"A VENDEDORA devolve ao(à) COMPRADOR(A) {'os veículos' if plural else 'o veículo'} "
-        f"que recebeu como parte do pagamento: {itens}."
+        f"que recebeu como parte do pagamento: {itens}. A VENDEDORA responde pelas multas, "
+        f"pelos tributos e pelos demais encargos {'deles' if plural else 'dele'} entre o "
+        "recebimento e a devolução; os de antes do recebimento continuam por conta do(a) "
+        "COMPRADOR(A)."
     )
+
+
+def valor_pago(venda: Venda) -> Decimal:
+    """Quanto o comprador pagou à loja em dinheiro: as entradas e as parcelas do carnê pagas
+    (as estornadas já voltaram a ele pelo Asaas). Financiamento é do banco; troca é veículo."""
+    entradas = sum(
+        (p.valor for p in venda.pagamentos if p.tipo == TipoPagamento.entrada), Decimal("0")
+    )
+    carne = venda.cobranca
+    parcelas = (
+        sum(
+            (x.valor_pago or x.valor for x in carne.parcelas if x.situacao == SituacaoParcela.paga),
+            Decimal("0"),
+        )
+        if carne is not None
+        else Decimal("0")
+    )
+    return entradas + parcelas
 
 
 def _situacao_pagamentos(venda: Venda, partes: list[VendaPagamento]) -> str:
@@ -616,10 +824,16 @@ def _situacao_pagamentos(venda: Venda, partes: list[VendaPagamento]) -> str:
             continue
         banco = p.banco or "banco ou financeira indicado no contrato de financiamento"
         contrato = f", contrato nº {p.contrato}" if p.contrato else ""
+        dev = venda.devolucao
+        situacao = (
+            _sem_ponto(dev.financiamento_situacao)
+            if dev is not None and dev.financiamento_situacao
+            else "______________________________________ (preencher)"
+        )
         frases.append(
-            f"O valor de {moeda(p.valor)} foi pago por financiamento de {banco}{contrato}. A "
-            "situação desse contrato e a baixa do gravame são tratadas com o banco ou a "
-            "financeira e não são alteradas por este termo."
+            f"O valor de {moeda(p.valor)} estava previsto por financiamento de {banco}"
+            f"{contrato}. Situação do financiamento e quem o quita junto ao banco ou à "
+            f"financeira, inclusive a baixa do gravame: {situacao}."
         )
     carne = venda.cobranca
     parcelado = next((p for p in partes if p.tipo == TipoPagamento.parcelado_loja), None)
@@ -661,39 +875,100 @@ def _valores_devolucao(venda: Venda, partes: list[VendaPagamento]) -> dict[str, 
     ficam para preencher à mão; o que vem da venda (troca, pagamentos, motivo) sai sempre."""
     dev = venda.devolucao
     cancelada = venda.cancelada_em.astimezone(_fuso()).date() if venda.cancelada_em else None
+    pago = valor_pago(venda)
+    financiada = any(p.tipo == TipoPagamento.financiamento for p in partes)
+    quitacao = (
+        "Cumprido o que está neste termo, as partes dão uma à outra quitação quanto à compra e "
+        "venda desfeita, nada mais tendo a reclamar uma da outra por ela"
+    )
+    if financiada:
+        quitacao += (
+            ", ressalvado o financiamento bancário descrito neste termo, que segue o que for "
+            "acertado com o banco ou a financeira"
+        )
     dados: dict[str, str | None] = {
         "data_cancelamento": _data(cancelada),
         "motivo_cancelamento": _sem_ponto(venda.motivo_cancelamento),
         "troca_devolvida": _clausula_troca_devolvida(partes),
         "situacao_pagamentos": _situacao_pagamentos(venda, partes),
+        "valor_pago": moeda(pago),
+        "valor_pago_extenso": por_extenso(pago),
+        "quitacao": quitacao + ".",
         "data_devolucao": None,
+        "hora_devolucao": None,
         "km_devolucao": None,
         "valor_devolvido": None,
         "valor_devolvido_extenso": None,
         "forma_devolucao": None,
         "valor_retido": None,
+        "valor_retido_extenso": None,
         "motivo_retencao": None,
         "observacoes_devolucao": None,
+        "devolucao_valores": None,
     }
     if dev is None:
         return dados
-    retido = dev.valor_retido or Decimal("0")
+    devolvido = dev.valor_devolvido
+    retido = dev.valor_retido
+    # Retenção não informada NÃO é "nenhuma": só sai "nenhum" com 0 informado, ou quando o
+    # devolvido é tudo o que foi pago. Sem isso, fica para preencher.
+    sem_retencao = retido == 0 or (retido is None and devolvido is not None and devolvido == pago)
     dados.update(
         data_devolucao=_data(dev.data_devolucao),
+        hora_devolucao=_hora_do_dia(dev.hora_devolucao),
         km_devolucao=_km(dev.km_devolucao),
-        valor_devolvido=moeda(dev.valor_devolvido) if dev.valor_devolvido is not None else None,
-        valor_devolvido_extenso=por_extenso(dev.valor_devolvido)
-        if dev.valor_devolvido is not None
+        valor_devolvido=moeda(devolvido) if devolvido is not None else None,
+        valor_devolvido_extenso=por_extenso(devolvido) if devolvido is not None else None,
+        # sem valor devolvido, não há forma de devolução
+        forma_devolucao=FORMA_DEVOLUCAO[dev.forma_devolucao]
+        if dev.forma_devolucao and devolvido != 0
         else None,
-        forma_devolucao=FORMA_DEVOLUCAO[dev.forma_devolucao] if dev.forma_devolucao else None,
-        # Retenção: com valor, o motivo; sem valor (ou zero), "nenhum" e "não se aplica".
-        valor_retido=moeda(retido) if retido > 0 else "nenhum",
-        motivo_retencao=_sem_ponto(dev.motivo_retencao) if retido > 0 else "não se aplica",
+        valor_retido="nenhum" if sem_retencao else (moeda(retido) if retido else None),
+        valor_retido_extenso=por_extenso(retido) if retido else None,
+        motivo_retencao="não se aplica" if sem_retencao else _sem_ponto(dev.motivo_retencao),
         observacoes_devolucao=_sem_ponto(dev.observacoes),
+        devolucao_valores=_clausula_valores(pago, dev),
     )
-    if dev.valor_devolvido is not None and dev.valor_devolvido == 0:
-        dados["forma_devolucao"] = dados["forma_devolucao"] or "não se aplica"
     return dados
+
+
+def _hora_do_dia(valor: time | None) -> str | None:
+    return f"{valor.hour}h{valor.minute:02d}" if valor is not None else None
+
+
+def _clausula_valores(pago: Decimal, dev: DevolucaoVenda) -> str | None:
+    """A conta inteira, numa frase só: o que o comprador pagou, o que a loja devolve (e como)
+    e o que retém (e por quê). Sem o valor devolvido informado, fica para preencher."""
+    devolvido, retido = dev.valor_devolvido, dev.valor_retido
+    if devolvido is None:
+        return None
+    if pago > 0:
+        frases = [f"O(A) COMPRADOR(A) pagou à VENDEDORA {moeda(pago)} ({por_extenso(pago)})."]
+    else:
+        frases = ["O(A) COMPRADOR(A) não pagou valor em dinheiro à VENDEDORA nesta venda."]
+    if devolvido == 0:
+        frases.append("A VENDEDORA não devolve valor ao(à) COMPRADOR(A).")
+    else:
+        forma = (
+            FORMA_DEVOLUCAO[dev.forma_devolucao]
+            if dev.forma_devolucao
+            else "na forma ____________________ (preencher)"
+        )
+        frases.append(
+            f"A VENDEDORA devolve ao(à) COMPRADOR(A) {moeda(devolvido)} "
+            f"({por_extenso(devolvido)}), {forma}."
+        )
+    if retido is not None and retido > 0:
+        motivo = _sem_ponto(dev.motivo_retencao) or "____________________"
+        frases.append(
+            f"A VENDEDORA retém {moeda(retido)} ({por_extenso(retido)}). Motivo da retenção: "
+            f"{motivo}."
+        )
+    elif retido == 0 or devolvido == pago:
+        frases.append("A VENDEDORA não retém valor.")
+    else:
+        frases.append("Valor retido pela VENDEDORA e motivo: ______________________________.")
+    return " ".join(frases)
 
 
 # ---------- exemplo ilustrativo (prévia do modelo sem venda escolhida)
@@ -732,33 +1007,56 @@ def valores_exemplo(tipo: str, dia: date) -> dict[str, str | None]:
         "prazo_transferencia": _data(venda + timedelta(days=linha.PRAZO_TRANSFERENCIA)),
         "garantia_texto": f"{GARANTIA_DIAS_PADRAO} dias",
         "garantia_ate": _data(venda + timedelta(days=GARANTIA_DIAS_PADRAO)),
+        "garantia_km_ate": None,
+        "garantia_clausula": f"{GARANTIA_DIAS_PADRAO} dias, contados da entrega (até "
+        f"{_data(venda + timedelta(days=GARANTIA_DIAS_PADRAO))}), nos termos do termo de "
+        "garantia entregue com o veículo.",
         "garantia_cobertura": "motor e câmbio",
+        "taxa_juros_mes": "não se aplica",
+        "taxa_juros_ano": "não se aplica",
+        "total_parcelado": "não se aplica",
+        "total_parcelado_extenso": "não se aplica",
+        "multa_atraso": "não se aplica",
+        "juros_atraso": "não se aplica",
         "valor_recibo": moeda(Decimal("4500")),
         "valor_recibo_extenso": por_extenso(Decimal("4500")),
-        "referente": "pagamento da compra do veículo Honda CG 160 Fan (venda nº 000)",
+        "recebimento_recibo": f"a quantia de {moeda(Decimal('4500'))} "
+        f"({por_extenso(Decimal('4500'))})",
+        "referente": "ao pagamento da compra do veículo Honda CG 160 Fan (venda nº 000)",
         "forma_recibo": f"Entrada (Pix): {moeda(Decimal('4500'))}",
         "data_recibo": _data(venda),
         "data_entrega": _data(venda),
         "hora_entrega": "14h30",
         "km_entrega": "18.500",
+        "troca_responsabilidade": "Não houve veículo recebido na troca.",
     }
     if tipo in SO_DA_CANCELADA:
+        pago = Decimal("4500")
         dados.update(
             {
                 "data_cancelamento": _data(dia),
                 "motivo_cancelamento": "desistência do comprador",
                 "data_devolucao": _data(dia),
+                "hora_devolucao": "10h00",
                 "km_devolucao": "18.620",
-                "valor_devolvido": moeda(Decimal("4500")),
-                "valor_devolvido_extenso": por_extenso(Decimal("4500")),
-                "forma_devolucao": "Pix",
+                "valor_pago": moeda(pago),
+                "valor_pago_extenso": por_extenso(pago),
+                "valor_devolvido": moeda(pago),
+                "valor_devolvido_extenso": por_extenso(pago),
+                "forma_devolucao": "por Pix",
                 "valor_retido": "nenhum",
+                "valor_retido_extenso": None,
                 "motivo_retencao": "não se aplica",
+                "devolucao_valores": f"O(A) COMPRADOR(A) pagou à VENDEDORA {moeda(pago)} "
+                f"({por_extenso(pago)}). A VENDEDORA devolve ao(à) COMPRADOR(A) {moeda(pago)} "
+                f"({por_extenso(pago)}), por Pix. A VENDEDORA não retém valor.",
                 "troca_devolvida": "Não houve veículo recebido na troca.",
                 "situacao_pagamentos": f"No ato da venda, o(a) COMPRADOR(A) pagou "
-                f"{moeda(Decimal('4500'))} à VENDEDORA (Entrada (Pix): "
-                f"{moeda(Decimal('4500'))}).",
+                f"{moeda(pago)} à VENDEDORA (Entrada (Pix): {moeda(pago)}).",
                 "observacoes_devolucao": "veículo devolvido sem avarias",
+                "quitacao": "Cumprido o que está neste termo, as partes dão uma à outra "
+                "quitação quanto à compra e venda desfeita, nada mais tendo a reclamar uma da "
+                "outra por ela.",
             }
         )
     return dados

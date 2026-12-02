@@ -5,7 +5,7 @@ nativo do Postgres) para que novos valores não exijam migração de tipo.
 """
 
 import enum
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -20,6 +20,8 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Time,
+    UniqueConstraint,
     func,
     text,
 )
@@ -1155,6 +1157,9 @@ class ModeloDocumento(Base):
     )
     # Primeira vez que virou padrão: modelo que já foi usado não é excluído (só arquivado)
     foi_padrao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Última mudança do nome ou do texto (definir padrão, arquivar e restaurar não contam:
+    # o cartão diz "alterado em" só quando o conteúdo mudou)
+    texto_alterado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
@@ -1182,12 +1187,15 @@ class DevolucaoVenda(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id", ondelete="CASCADE"), unique=True)
     data_devolucao: Mapped[date | None] = mapped_column(Date)
+    hora_devolucao: Mapped[time | None] = mapped_column(Time)  # horário da loja
     km_devolucao: Mapped[int | None] = mapped_column(Integer)
     valor_devolvido: Mapped[Decimal | None] = mapped_column(Dinheiro)
     forma_devolucao: Mapped[FormaDevolucao | None] = mapped_column(_enum(FormaDevolucao))
     valor_retido: Mapped[Decimal | None] = mapped_column(Dinheiro)
     motivo_retencao: Mapped[str | None] = mapped_column(String(300))
     observacoes: Mapped[str | None] = mapped_column(Text)  # estado do veículo e observações
+    # Venda financiada: como fica o financiamento (quem quita com o banco, baixa do gravame)
+    financiamento_situacao: Mapped[str | None] = mapped_column(String(300))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -1198,6 +1206,38 @@ class DevolucaoVenda(Base):
     @property
     def veiculo_id(self) -> int | None:  # o audit log liga a devolução ao veículo
         return self.venda.veiculo_id if self.venda is not None else None
+
+
+class DocumentoEmitido(Base):
+    """O modelo com que um documento da venda saiu (impresso ou baixado em Word) pela última
+    vez: a 2ª via abre com o MESMO texto, mesmo que o modelo em uso mude, seja editado ou
+    arquivado depois. Guarda o texto do modelo (com as variáveis), não o documento
+    preenchido: os dados vêm da venda. Um por venda e tipo (os recibos por entrada usam o
+    do recibo)."""
+
+    __tablename__ = "documentos_emitidos"
+    __table_args__ = (UniqueConstraint("venda_id", "tipo", name="uq_documentos_emitidos_venda"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id", ondelete="CASCADE"), index=True)
+    tipo: Mapped[TipoModelo] = mapped_column(_enum(TipoModelo))
+    # None = provisório do sistema (ou modelo que não existe mais)
+    modelo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("modelos_documento.id", ondelete="SET NULL")
+    )
+    modelo_nome: Mapped[str] = mapped_column(String(120))
+    provisorio: Mapped[bool] = mapped_column(Boolean, default=False)
+    texto: Mapped[str] = mapped_column(Text)
+    emitido_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    emitido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+
+    emitido_por: Mapped[Usuario | None] = relationship()
+
+    @property
+    def veiculo_id(self) -> int | None:  # o audit log liga ao veículo
+        return self.venda.veiculo_id if self.venda is not None else None
+
+    venda: Mapped[Venda] = relationship()
 
 
 # ---------- Despesas da loja e metas por vendedor ----------

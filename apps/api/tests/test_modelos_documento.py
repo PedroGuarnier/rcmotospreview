@@ -453,7 +453,8 @@ def test_importar_docx_preserva_paragrafos_negrito_e_numeracao(dono):
         "2. Segunda cláusula numerada",
     ]
     assert linhas[11] == "Valor {valor}"
-    assert linhas[12:14] == ["VENDEDORA", "COMPRADOR"]
+    # tabela: linha vazia antes; células de uma linha só ficam lado a lado (tabulação)
+    assert linhas[12:14] == ["", "VENDEDORA\tCOMPRADOR"]
     assert imp["origem"] == "word" and imp["arquivo_nome"] == "contrato-advogado.docx"
     assert imp["nome_sugerido"].startswith("contrato-advogado — ")
     avisos = " ".join(imp["avisos"])
@@ -508,6 +509,7 @@ def test_importar_docx_sem_paragrafo_vazio_separa_os_paragrafos():
         "",
         "Assinam em duas vias.",
         "",
+        "",  # duas linhas antes da assinatura: espaço para assinar
         "______",
         "VENDEDORA",
     ]
@@ -708,18 +710,29 @@ def test_termo_de_responsabilidade_com_data_e_hora_da_entrega(dono, vendedor, us
         assert trecho in doc["modelo"]
 
     # corrigir a entrega (o vendedor, na venda dele); sem fuso = horário da loja
-    ontem = (agora() - timedelta(days=1)).replace(hour=9, minute=5, second=0, microsecond=0)
+    pouco_antes = (agora() - timedelta(minutes=2)).replace(second=0, microsecond=0)
+    if pouco_antes.date() < agora().date():  # teste rodando logo depois da meia-noite
+        pouco_antes = agora().replace(second=0, microsecond=0)
     r = vendedor.patch(
         f"/vendas/{venda['id']}/entrega",
-        json={"entregue_em": ontem.replace(tzinfo=None).isoformat(), "km_entrega": 18510},
+        json={"entregue_em": pouco_antes.replace(tzinfo=None).isoformat(), "km_entrega": 18510},
     )
     assert r.status_code == 200, r.text
     val = vendedor.get(f"/vendas/{venda['id']}/documentos/responsabilidade").json()["valores"]
     assert (val["data_entrega"], val["hora_entrega"], val["km_entrega"]) == (
-        ontem.strftime("%d/%m/%Y"),
-        "9h05",
+        pouco_antes.strftime("%d/%m/%Y"),
+        documentos_venda.hora(pouco_antes),
         "18.510",
     )
+    # antes da venda, não (um erro no ano poria o comprador respondendo desde 2019)
+    ontem = (agora() - timedelta(days=1)).replace(hour=9, minute=5, second=0, microsecond=0)
+    r = vendedor.patch(
+        f"/vendas/{venda['id']}/entrega",
+        json={"entregue_em": ontem.replace(tzinfo=None).isoformat()},
+    )
+    assert r.status_code == 422 and "antes da venda" in r.json()["detail"]
+    r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"entregue_em": "2019-01-05T10:00"})
+    assert r.status_code == 422
     # só o km: a data continua
     r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"km_entrega": 18520})
     assert r.json()["km_entrega"] == 18520 and r.json()["entregue_em"] is not None
@@ -739,6 +752,15 @@ def test_termo_de_responsabilidade_com_data_e_hora_da_entrega(dono, vendedor, us
     assert passada["entregue_em"] is None
     val = dono.get(f"/vendas/{passada['id']}/documentos/responsabilidade").json()["valores"]
     assert val["data_entrega"] is None and val["hora_entrega"] is None
+    # informada depois, num dia entre a venda e hoje
+    dia = (agora() - timedelta(days=2)).replace(hour=9, minute=5, second=0, microsecond=0)
+    r = dono.patch(
+        f"/vendas/{passada['id']}/entrega",
+        json={"entregue_em": dia.replace(tzinfo=None).isoformat()},
+    )
+    assert r.status_code == 200, r.text
+    val = dono.get(f"/vendas/{passada['id']}/documentos/responsabilidade").json()["valores"]
+    assert (val["data_entrega"], val["hora_entrega"]) == (dia.strftime("%d/%m/%Y"), "9h05")
 
 
 # ---------- termo de devolução (venda cancelada)
@@ -780,10 +802,20 @@ def test_devolucao_so_da_venda_cancelada_com_dados_no_ato(dono, vendedor):
     assert val["valor_devolvido"] == "R$ 14.400,00"
     assert val["valor_devolvido_extenso"] == "catorze mil e quatrocentos reais"
     assert (val["forma_devolucao"], val["valor_retido"], val["motivo_retencao"]) == (
-        "Pix",
+        "por Pix",
         "R$ 500,00",
         "revisão e documentação",
     )
+    assert val["valor_retido_extenso"] == "quinhentos reais"
+    assert val["valor_pago"] == "R$ 14.900,00"
+    assert val["devolucao_valores"] == (
+        "O(A) COMPRADOR(A) pagou à VENDEDORA R$ 14.900,00 (catorze mil e novecentos reais). A "
+        "VENDEDORA devolve ao(à) COMPRADOR(A) R$ 14.400,00 (catorze mil e quatrocentos reais), "
+        "por Pix. A VENDEDORA retém R$ 500,00 (quinhentos reais). Motivo da retenção: revisão "
+        "e documentação."
+    )
+    # o termo é datado da devolução, não do dia em que é impresso
+    assert "{cidade_loja}, {data_devolucao}." in doc["modelo"]
     assert val["motivo_cancelamento"] == "Desistência do comprador"
     assert val["data_cancelamento"] == hoje().strftime("%d/%m/%Y")
     assert val["observacoes_devolucao"] == "riscos no tanque"
@@ -818,7 +850,8 @@ def test_devolucao_informada_depois_e_validacoes(dono, gerente):
     )
     assert r.status_code == 200, r.text
     val = dono.get(f"/vendas/{venda['id']}/documentos/devolucao").json()["valores"]
-    assert (val["valor_devolvido"], val["forma_devolucao"]) == ("R$ 14.900,00", "dinheiro")
+    assert (val["valor_devolvido"], val["forma_devolucao"]) == ("R$ 14.900,00", "em dinheiro")
+    # devolveu tudo o que foi pago: não reteve nada
     assert (val["valor_retido"], val["motivo_retencao"]) == ("nenhum", "não se aplica")
     # o PUT substitui tudo
     r = gerente.put(url, json={"km_devolucao": 100})
@@ -864,8 +897,21 @@ def test_devolucao_com_financiamento_so_registra(dono):
     situacao = dono.get(f"/vendas/{venda['id']}/documentos/devolucao").json()["valores"][
         "situacao_pagamentos"
     ]
-    assert "financiamento de BV, contrato nº 123" in situacao
-    assert "não são alteradas por este termo" in situacao
+    assert "estava previsto por financiamento de BV, contrato nº 123" in situacao
+    assert "foi pago" not in situacao  # o sistema não sabe se o banco pagou
+    assert "quem o quita junto ao banco" in situacao and "(preencher)" in situacao
+    val = dono.get(f"/vendas/{venda['id']}/documentos/devolucao").json()["valores"]
+    assert "ressalvado o financiamento bancário" in val["quitacao"]
+    # informado na devolução, entra no termo
+    r = dono.put(
+        f"/vendas/{venda['id']}/devolucao",
+        json={"financiamento_situacao": "contrato cancelado pelo banco antes do repasse."},
+    )
+    assert r.status_code == 200, r.text
+    situacao = dono.get(f"/vendas/{venda['id']}/documentos/devolucao").json()["valores"][
+        "situacao_pagamentos"
+    ]
+    assert "baixa do gravame: contrato cancelado pelo banco antes do repasse." in situacao
 
 
 def test_provisorios_so_usam_campos_conhecidos_e_saem_marcados():

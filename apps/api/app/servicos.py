@@ -343,6 +343,8 @@ def cancelar_venda(
             status.HTTP_409_CONFLICT,
             "A comissão desta venda já foi paga. Desfaça o pagamento antes de cancelar.",
         )
+    if devolucao is not None:  # a conta da devolução, antes de mexer em qualquer coisa
+        conferir_valores_devolucao(venda, devolucao)
     cobranca.cancelar_cobranca(db, venda)
     # Veículo recebido na troca: sai do estoque se ninguém mexeu nele (senão, recusa).
     removidos = venda_pagamentos.desfazer_trocas(db, venda)
@@ -368,15 +370,44 @@ def gravar_devolucao(venda: Venda, dados: schemas.DevolucaoEditar) -> DevolucaoV
         )
     if dados.data_devolucao is not None and dados.data_devolucao < venda.data_venda:
         raise erro(422, "A data da devolução é anterior à data da venda.")
+    conferir_valores_devolucao(venda, dados)
     dev = venda.devolucao
     if dev is None:
         dev = DevolucaoVenda()
         venda.devolucao = dev
-    for campo, valor in dados.model_dump().items():
+    for campo, valor in dados.model_dump(exclude={"confirmar_diferenca"}).items():
         if isinstance(valor, Decimal):
             valor = valor.quantize(CENTAVO)
         setattr(dev, campo, valor)
     return dev
+
+
+def conferir_valores_devolucao(venda: Venda, dados: schemas.DevolucaoEditar) -> None:
+    """O termo de devolução dá quitação mútua: a conta tem de fechar com o que o comprador
+    pagou (entradas e parcelas pagas). Retido maior que o pago é recusado; devolvido +
+    retido diferente do pago só grava com a confirmação de quem preenche."""
+    from app.documentos_venda import valor_pago
+
+    moeda = venda_pagamentos.moeda
+
+    pago = valor_pago(venda)
+    retido = dados.valor_retido
+    if retido is not None and retido > pago:
+        raise erro(
+            422,
+            f"O valor retido ({moeda(retido)}) passa do que o comprador pagou à loja "
+            f"({moeda(pago)}).",
+        )
+    if dados.valor_devolvido is None or dados.confirmar_diferenca:
+        return
+    total = dados.valor_devolvido + (retido or Decimal("0"))
+    if total != pago:
+        raise erro(
+            422,
+            f"A conta não fecha: o comprador pagou {moeda(pago)} à loja, e o devolvido mais o "
+            f"retido dá {moeda(total)}. Confira os valores; se estiverem certos, confirme a "
+            "diferença (e explique nas observações).",
+        )
 
 
 def editar_entrega(venda: Venda, dados: schemas.EntregaEditar) -> None:
@@ -387,6 +418,12 @@ def editar_entrega(venda: Venda, dados: schemas.EntregaEditar) -> None:
             momento = momento.replace(tzinfo=agora().tzinfo)
         if momento > datetime.now(UTC) + timedelta(minutes=5):
             raise erro(422, "A entrega não pode ficar no futuro.")
+        if momento.astimezone(agora().tzinfo).date() < venda.data_venda:
+            raise erro(
+                422,
+                f"A entrega não pode ser antes da venda ({venda.data_venda:%d/%m/%Y}). Confira "
+                "a data.",
+            )
     venda.entregue_em = momento
     venda.km_entrega = dados.km_entrega
 

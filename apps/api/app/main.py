@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.exc import StaleDataError
 
 from app import audit, producao
 from app.config import obter_config
@@ -105,6 +106,15 @@ if _privada == _publica or _publica in _privada.parents or _privada in _publica.
 def _conflito(_: Request, __: IntegrityError) -> JSONResponse:
     return JSONResponse(
         {"detail": "Registro duplicado ou em uso por outro cadastro."},
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+@app.exception_handler(StaleDataError)
+def _mudou_agora(_: Request, __: StaleDataError) -> JSONResponse:
+    # Duas pessoas mexendo no mesmo registro: o da outra já mudou (ou saiu) no meio do caminho.
+    return JSONResponse(
+        {"detail": "Outra pessoa mudou este registro agora. Atualize a tela e tente de novo."},
         status_code=status.HTTP_409_CONFLICT,
     )
 

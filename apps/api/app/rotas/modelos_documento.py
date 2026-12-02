@@ -34,14 +34,26 @@ def _analise(tipo: str, texto: str) -> schemas.AnaliseModeloOut:
         desconhecidas=a.desconhecidas,
         ausentes=a.ausentes,
         lacunas=[
-            schemas.LacunaOut(linha=x.linha, trecho=x.trecho, campo=x.campo) for x in a.lacunas
+            schemas.LacunaOut(
+                linha=x.linha,
+                coluna=x.coluna,
+                trecho=x.trecho,
+                campo=x.campo,
+                antes=x.antes,
+                depois=x.depois,
+            )
+            for x in a.lacunas
         ],
         negrito_sem_fechar=a.negrito_sem_fechar,
         usadas=a.usadas,
     )
 
 
-def serializar(modelo: ModeloDocumento) -> schemas.ModeloOut:
+def serializar(
+    modelo: ModeloDocumento, usados: set[int], nomes: dict[int, str]
+) -> schemas.ModeloOut:
+    """`usados`: modelos com que algum documento já saiu; `nomes`: id → nome (para "cópia
+    de …")."""
     return schemas.ModeloOut(
         id=modelo.id,
         tipo=modelo.tipo,
@@ -53,8 +65,10 @@ def serializar(modelo: ModeloDocumento) -> schemas.ModeloOut:
         origem=modelo.origem,
         arquivo_nome=modelo.arquivo_nome,
         baseado_em_id=modelo.baseado_em_id,
+        baseado_em_nome=nomes.get(modelo.baseado_em_id) if modelo.baseado_em_id else None,
         foi_padrao_em=modelo.foi_padrao_em,
-        pode_excluir=biblioteca.pode_excluir(modelo),
+        texto_alterado_em=modelo.texto_alterado_em,
+        pode_excluir=biblioteca.pode_excluir(modelo, modelo.id in usados),
         criado_por=schemas.PessoaRef.model_validate(modelo.criado_por)
         if modelo.criado_por
         else None,
@@ -64,9 +78,20 @@ def serializar(modelo: ModeloDocumento) -> schemas.ModeloOut:
     )
 
 
+def _um(db: Session, modelo: ModeloDocumento) -> schemas.ModeloOut:
+    base = db.get(ModeloDocumento, modelo.baseado_em_id) if modelo.baseado_em_id else None
+    return serializar(
+        modelo,
+        biblioteca.usados_em_documentos(db, [modelo.id]),
+        {base.id: base.nome} if base else {},
+    )
+
+
 def _tipo_out(db: Session, tipo: str) -> schemas.TipoModelosOut:
     modelos = biblioteca.do_tipo(db, tipo)
     padrao = next((m for m in modelos if m.padrao), None)
+    usados_tipo = biblioteca.usados_em_documentos(db, [m.id for m in modelos])
+    nomes_tipo = {m.id: m.nome for m in modelos}
     return schemas.TipoModelosOut(
         tipo=tipo,
         titulo=biblioteca.TITULOS[tipo],
@@ -75,14 +100,14 @@ def _tipo_out(db: Session, tipo: str) -> schemas.TipoModelosOut:
         importantes=list(biblioteca.IMPORTANTES[tipo]),
         provisorio_texto=biblioteca.provisorio(tipo),
         padrao_id=padrao.id if padrao else None,
-        modelos=[serializar(m) for m in modelos],
+        modelos=[serializar(m, usados_tipo, nomes_tipo) for m in modelos],
     )
 
 
 def _recarregar(db: Session, modelo: ModeloDocumento) -> schemas.ModeloOut:
     db.commit()
     db.refresh(modelo)
-    return serializar(modelo)
+    return _um(db, modelo)
 
 
 @router.get("", response_model=schemas.BibliotecaModelosOut)
@@ -257,7 +282,7 @@ def ver(
     _: Usuario = Depends(exigir(P.documentos_modelos)),
     db: Session = Depends(obter_db),
 ):
-    return serializar(biblioteca.obter(db, modelo_id))
+    return _um(db, biblioteca.obter(db, modelo_id))
 
 
 @router.put("/{modelo_id}", response_model=schemas.ModeloOut)
@@ -269,7 +294,7 @@ def editar(
 ):
     """Edita nome e/ou texto. Se for o padrão, os documentos emitidos daqui em diante já saem
     com o texto novo (para guardar a versão anterior, duplique antes)."""
-    modelo = biblioteca.obter(db, modelo_id)
+    modelo = biblioteca.obter(db, modelo_id, travar=True)
     biblioteca.editar(db, modelo, nome=dados.nome, texto=dados.texto)
     return _recarregar(db, modelo)
 
@@ -297,7 +322,7 @@ def definir_padrao(
 ):
     """Passa a ser o modelo que sai nos documentos deste tipo (o anterior continua na
     biblioteca, para voltar quando quiser)."""
-    modelo = biblioteca.obter(db, modelo_id)
+    modelo = biblioteca.obter(db, modelo_id, travar=True)
     biblioteca.definir_padrao(db, modelo)
     return _recarregar(db, modelo)
 
@@ -308,7 +333,7 @@ def arquivar(
     _: Usuario = Depends(exigir(P.documentos_modelos)),
     db: Session = Depends(obter_db),
 ):
-    modelo = biblioteca.obter(db, modelo_id)
+    modelo = biblioteca.obter(db, modelo_id, travar=True)
     biblioteca.arquivar(db, modelo)
     return _recarregar(db, modelo)
 
@@ -319,7 +344,7 @@ def restaurar(
     _: Usuario = Depends(exigir(P.documentos_modelos)),
     db: Session = Depends(obter_db),
 ):
-    modelo = biblioteca.obter(db, modelo_id)
+    modelo = biblioteca.obter(db, modelo_id, travar=True)
     biblioteca.restaurar(db, modelo)
     return _recarregar(db, modelo)
 
@@ -331,5 +356,5 @@ def excluir(
     db: Session = Depends(obter_db),
 ):
     """Só o que nunca foi padrão (rascunho, importação errada). O resto se arquiva."""
-    biblioteca.excluir(db, biblioteca.obter(db, modelo_id))
+    biblioteca.excluir(db, biblioteca.obter(db, modelo_id, travar=True))
     db.commit()
