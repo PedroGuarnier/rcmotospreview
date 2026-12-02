@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Chip, Variaveis, useAcao } from "@/components/ui";
+import { Aviso, Botao, Campo, Carregando, Cartao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
-import type { ConfigVenda as Config, ModelosVenda, TipoDocumentoVenda } from "@/lib/tipos";
+import type { ConfigVenda as Config } from "@/lib/tipos";
 import { parcelaPrice } from "@/lib/venda";
 
 // Só para mostrar a conta na tela; não é dado da loja.
@@ -116,119 +117,27 @@ function Crediario({ c, aoSalvar }: { c: Config; aoSalvar: (c: Config) => void }
   );
 }
 
-function Modelo({
-  m,
-  variaveis,
-  aoSalvar,
-}: {
-  m: ModelosVenda["modelos"][number];
-  variaveis: Record<string, string>;
-  aoSalvar: (n: ModelosVenda) => void;
-}) {
-  const [texto, setTexto] = useState(m.modelo);
-  const [salvo, setSalvo] = useState(false);
-  const acao = useAcao();
-
-  function salvar(novo: string | null) {
-    setSalvo(false);
-    acao.executar(async () => {
-      const resposta = await api<ModelosVenda>(`/configuracoes/venda/modelos/${m.tipo}`, {
-        metodo: "PUT",
-        corpo: { modelo: novo },
-      });
-      aoSalvar(resposta);
-      setTexto(resposta.modelos.find((x) => x.tipo === m.tipo)?.modelo ?? "");
-      setSalvo(true);
-    });
-  }
-
-  return (
-    <div className="space-y-3">
-      {m.provisorio && (
-        <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm font-semibold">
-          MODELO PROVISÓRIO — revisar com o advogado da loja. Troque o texto pelo do advogado (as variáveis entre chaves são
-          preenchidas com a venda) e tire a linha do “modelo provisório”.
-        </p>
-      )}
-      <AreaTexto
-        rotulo={`Texto: ${m.titulo.toLowerCase()}`}
-        rows={16}
-        value={texto}
-        onChange={(e) => {
-          setSalvo(false);
-          setTexto(e.target.value);
-        }}
-        className="[&_textarea]:text-sm"
-      />
-      <Variaveis variaveis={variaveis} aoEscolher={(v) => setTexto((t) => `${t}${v}`)} />
-      <p className="text-xs text-suave">
-        Razão social, CNPJ, endereço e cidade da loja vêm da configuração do site (LOJA_*). O que faltar sai marcado para
-        preencher na hora de imprimir.
-      </p>
-      <Aviso>{acao.erro}</Aviso>
-      {salvo && <Aviso tom="info">Modelo salvo.</Aviso>}
-      <div className="flex flex-wrap gap-2">
-        <Botao ocupado={acao.ocupado} onClick={() => salvar(texto)}>
-          Salvar modelo
-        </Botao>
-        {!m.provisorio && (
-          <Botao
-            tom="fantasma"
-            ocupado={acao.ocupado}
-            onClick={() => {
-              if (confirm("Voltar ao modelo provisório do sistema?")) salvar(null);
-            }}
-          >
-            Voltar ao provisório
-          </Botao>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Configurações da venda (só o dono): crediário, garantia e os modelos dos documentos. */
+/** Configurações da venda (só o dono): crediário e garantia. Os modelos dos documentos ficam
+ * na biblioteca (Configurações → Modelos de documentos). */
 export function ConfigVenda() {
-  const { data, error, mutate } = useSWR<ModelosVenda>("/configuracoes/venda/modelos", buscar);
-  const [aba, setAba] = useState<TipoDocumentoVenda>("contrato");
+  const { data, error, mutate } = useSWR<Config>("/configuracoes/venda", buscar);
   if (error) return <Aviso>{mensagemDe(error)}</Aviso>;
   if (!data) return <Carregando />;
-  const atual = data.modelos.find((m) => m.tipo === aba) ?? data.modelos[0];
 
   return (
     <Cartao className="pad-cartao">
-      <h2 className="titulo-display text-[26px] sm:text-[28px]">Venda: crediário, garantia e documentos</h2>
+      <h2 className="titulo-display text-[26px] sm:text-[28px]">Venda: crediário e garantia</h2>
       <div className="mt-6">
-        <Crediario
-          c={data.configuracao}
-          aoSalvar={(c) => mutate({ ...data, configuracao: c }, { revalidate: false })}
-        />
+        <Crediario c={data} aoSalvar={(c) => mutate(c, { revalidate: false })} />
       </div>
-      <h3 className="divisor mt-8 pt-6 text-lg font-semibold">Contrato, recibo e termo de garantia</h3>
-      <p className="mb-4 mt-1 text-sm text-suave">
-        Gerados em cada venda (botões “Contrato”, “Recibo” e “Termo de garantia”), preenchidos com os dados da venda e
-        prontos para imprimir ou salvar em PDF.
+      <h3 className="divisor mt-8 pt-6 text-lg font-semibold">Contrato, recibo, termos e notificação</h3>
+      <p className="mt-1 text-sm text-suave">
+        Os textos dos documentos (os do advogado da loja) ficam em{" "}
+        <Link href="/configuracoes/modelos" className="font-semibold underline">
+          Modelos de documentos
+        </Link>
+        .
       </p>
-      <div role="tablist" className="mb-4 flex flex-wrap gap-2">
-        {data.modelos.map((m) => (
-          <Chip
-            key={m.tipo}
-            ativo={m.tipo === aba}
-            role="tab"
-            aria-selected={m.tipo === aba}
-            aria-pressed={undefined}
-            onClick={() => setAba(m.tipo)}
-          >
-            {m.titulo}
-          </Chip>
-        ))}
-      </div>
-      <Modelo
-        key={atual.tipo}
-        m={atual}
-        variaveis={data.variaveis}
-        aoSalvar={(n) => mutate(n, { revalidate: false })}
-      />
     </Cartao>
   );
 }

@@ -6,14 +6,15 @@ import type { TipoDocumentoVenda } from "@/lib/tipos";
 // Os dados da loja (LOJA_*) são lidos do ambiente a cada pedido, como no site.
 export const dynamic = "force-dynamic";
 
-const TIPOS: TipoDocumentoVenda[] = ["contrato", "recibo", "garantia"];
+const TIPOS: TipoDocumentoVenda[] = ["contrato", "recibo", "garantia", "responsabilidade", "devolucao"];
 
 type Parametros = {
   params: Promise<{ id: string; tipo: string }>;
   searchParams: Promise<{ parte?: string | string[] }>;
 };
 
-/** Contrato, recibo (da venda ou de uma entrada: ?parte=ID) e termo de garantia, para imprimir. */
+/** Contrato, recibo (da venda ou de uma entrada: ?parte=ID), termo de garantia, termo de
+ * responsabilidade e termo de devolução (venda cancelada), para imprimir. */
 export default async function Pagina({ params, searchParams }: Parametros) {
   const { id, tipo } = await params;
   const { parte } = await searchParams;

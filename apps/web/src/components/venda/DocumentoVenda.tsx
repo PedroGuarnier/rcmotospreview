@@ -13,9 +13,12 @@ const OUTROS: Record<TipoDocumentoVenda, string> = {
   contrato: "Contrato",
   recibo: "Recibo",
   garantia: "Termo de garantia",
+  responsabilidade: "Termo de responsabilidade",
+  devolucao: "Termo de devolução",
 };
 
-/** Contrato, recibo ou termo de garantia de uma venda, pronto para imprimir ou salvar em PDF. */
+/** Documento de uma venda (contrato, recibo, termos), pronto para imprimir ou salvar em PDF.
+ * O termo de devolução só existe na venda cancelada. */
 export function DocumentoVenda({
   vendaId,
   tipo,
@@ -51,7 +54,9 @@ export function DocumentoVenda({
           <Botao onClick={() => window.print()}>Imprimir / Salvar em PDF</Botao>
         </div>
         <nav aria-label="Documentos da venda" className="flex flex-wrap gap-2">
-          {(Object.keys(OUTROS) as TipoDocumentoVenda[]).map((t) => (
+          {(Object.keys(OUTROS) as TipoDocumentoVenda[])
+            .filter((t) => t !== "devolucao" || d.cancelada)
+            .map((t) => (
             <Link
               key={t}
               href={`/vendas/${d.venda_id}/documento/${t}`}

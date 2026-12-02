@@ -211,8 +211,51 @@ export interface Venda {
   comissao: ComissaoResumo | null;
   /** parcelado na loja: situação do carnê no Asaas */
   cobranca: CobrancaResumo | null;
+  /** entrega do veículo (termo de responsabilidade): ISO 8601 com fuso; null = não informada */
+  entregue_em: string | null;
+  km_entrega: number | null;
+  /** venda cancelada: dados da devolução (termo de devolução), se já informados */
+  devolucao: Devolucao | null;
   /** aviso depois da ação (ex.: cobranças que ficaram no Asaas ao cancelar) */
   aviso: string | null;
+}
+
+export type FormaDevolucao = "pix" | "dinheiro" | "transferencia" | "estorno_cartao" | "outro";
+
+/** Dados da devolução na venda cancelada (termo de devolução). Valores em string ("14400.00"). */
+export interface Devolucao {
+  data_devolucao: string | null;
+  km_devolucao: number | null;
+  valor_devolvido: string | null;
+  forma_devolucao: FormaDevolucao | null;
+  valor_retido: string | null;
+  motivo_retencao: string | null;
+  observacoes: string | null;
+  atualizado_em: string;
+}
+
+/** Corpo de PUT /vendas/{id}/devolucao e do campo `devolucao` de POST /vendas/{id}/cancelar.
+ * Tudo opcional; no PUT o corpo inteiro substitui o que estava. Retido > 0 exige o motivo. */
+export interface DevolucaoEditar {
+  data_devolucao?: string | null;
+  km_devolucao?: number | null;
+  valor_devolvido?: string | null;
+  forma_devolucao?: FormaDevolucao | null;
+  valor_retido?: string | null;
+  motivo_retencao?: string | null;
+  observacoes?: string | null;
+}
+
+/** Corpo de POST /vendas/{id}/cancelar */
+export interface VendaCancelar {
+  motivo: string;
+  devolucao?: DevolucaoEditar | null;
+}
+
+/** Corpo de PATCH /vendas/{id}/entrega (só os campos enviados mudam; sem fuso = horário da loja) */
+export interface EntregaEditar {
+  entregue_em?: string | null;
+  km_entrega?: number | null;
 }
 
 export interface Configuracao {
@@ -961,6 +1004,11 @@ export interface Notificacao {
   modelo: string;
   /** ainda é o modelo provisório (o do advogado não chegou) */
   provisorio: boolean;
+  /** o modelo usado (null = provisório do sistema) */
+  modelo_id: number | null;
+  modelo_nome: string;
+  /** para o seletor "Modelo": padrão primeiro; o provisório sempre por último */
+  opcoes: OpcaoModelo[];
   /** da venda; os da loja vêm de LOJA_* */
   valores: Record<string, string | null>;
   variaveis: Record<string, string>;
@@ -983,10 +1031,6 @@ export interface ConfigLinha {
   etapas: EtapaTransferencia[];
   variaveis_transferencia: Record<string, string>;
   canal: string;
-  notificacao_modelo: string;
-  notificacao_provisoria: boolean;
-  notificacao_modelo_padrao: string;
-  variaveis_notificacao: Record<string, string>;
 }
 
 // ---------- Cobrança: juros, multa, desconto e renegociação (acordos)
@@ -1183,23 +1227,21 @@ export interface ConfigVenda {
   garantia_texto: string | null;
 }
 
-export type TipoDocumentoVenda = "contrato" | "recibo" | "garantia";
+export type TipoDocumentoVenda = "contrato" | "recibo" | "garantia" | "responsabilidade" | "devolucao";
 
-export interface ModeloDocumento {
-  tipo: TipoDocumentoVenda;
-  titulo: string;
-  modelo: string;
+/** Um modelo que dá para escolher na emissão (GET /vendas/{id}/documentos/{tipo} e notificação). */
+export interface OpcaoModelo {
+  /** null = provisório do sistema */
+  id: number | null;
+  nome: string;
+  /** é o que sai sem escolher (o provisório, quando não há padrão) */
+  padrao: boolean;
+  /** texto com a faixa "MODELO PROVISÓRIO" */
   provisorio: boolean;
-  /** o provisório do sistema (para restaurar) */
-  padrao: string;
 }
 
-export interface ModelosVenda {
-  configuracao: ConfigVenda;
-  modelos: ModeloDocumento[];
-  variaveis: Record<string, string>;
-}
-
+/** GET /vendas/{id}/documentos/{tipo}?parte=&modelo_id=&provisorio=true
+ * ("devolucao" só na venda cancelada: 409 na ativa). */
 export interface DocumentoVenda {
   tipo: TipoDocumentoVenda;
   titulo: string;
@@ -1209,10 +1251,133 @@ export interface DocumentoVenda {
   parte_id: number | null;
   cancelada: boolean;
   modelo: string;
+  /** sai com a faixa "MODELO PROVISÓRIO" */
   provisorio: boolean;
+  /** o modelo usado (null = provisório do sistema) */
+  modelo_id: number | null;
+  modelo_nome: string;
+  /** padrão primeiro; o provisório sempre por último */
+  opcoes: OpcaoModelo[];
   /** da venda; os da loja a página preenche (LOJA_*) */
   valores: Record<string, string | null>;
   variaveis: Record<string, string>;
+}
+
+// ---------- Biblioteca de modelos de documentos (Configurações → Modelos de documentos)
+
+export type TipoModeloDocumento = TipoDocumentoVenda | "notificacao";
+export type OrigemModelo = "escrito" | "word" | "texto";
+
+export interface LacunaModelo {
+  /** 1, 2, 3… (linha do texto) */
+  linha: number;
+  /** "[NOME DO COMPRADOR]", "<<CPF>>", "XXXXX", "______", "Fulano de Tal" */
+  trecho: string;
+  /** campo sugerido para trocar (null: não dá para adivinhar) */
+  campo: string | null;
+}
+
+export interface AnaliseModelo {
+  /** {campo} que o sistema não conhece (a gravação recusa) */
+  desconhecidas: string[];
+  /** campos importantes do tipo que o texto não usa (só aviso) */
+  ausentes: string[];
+  /** trechos com cara de lacuna (sugestão; podem ficar e saem como linha para preencher) */
+  lacunas: LacunaModelo[];
+  /** linhas com ** sem par */
+  negrito_sem_fechar: number[];
+  /** campos conhecidos usados no texto */
+  usadas: string[];
+}
+
+export interface ModeloDoc {
+  id: number;
+  tipo: TipoModeloDocumento;
+  nome: string;
+  texto: string;
+  padrao: boolean;
+  arquivado: boolean;
+  /** o texto tem a faixa "MODELO PROVISÓRIO" (cópia do provisório) */
+  provisorio: boolean;
+  origem: OrigemModelo;
+  arquivo_nome: string | null;
+  baseado_em_id: number | null;
+  foi_padrao_em: string | null;
+  /** nunca foi padrão: pode excluir de vez (os outros só arquivam) */
+  pode_excluir: boolean;
+  criado_por: PessoaRef | null;
+  criado_em: string;
+  atualizado_em: string;
+  analise: AnaliseModelo;
+}
+
+export interface TipoModelos {
+  tipo: TipoModeloDocumento;
+  titulo: string;
+  descricao: string;
+  variaveis: Record<string, string>;
+  importantes: string[];
+  /** o provisório do sistema (não editável; base para começar) */
+  provisorio_texto: string;
+  /** null = vale o provisório */
+  padrao_id: number | null;
+  /** padrão, ativos (recentes primeiro), arquivados */
+  modelos: ModeloDoc[];
+}
+
+export interface BibliotecaModelos {
+  tipos: TipoModelos[];
+}
+
+/** POST /configuracoes/modelos */
+export interface ModeloCriar {
+  tipo: TipoModeloDocumento;
+  nome: string;
+  texto: string;
+  origem?: OrigemModelo;
+  arquivo_nome?: string | null;
+  /** já tornar padrão ao salvar */
+  padrao?: boolean;
+}
+
+/** PUT /configuracoes/modelos/{id} */
+export interface ModeloEditar {
+  nome?: string;
+  texto?: string;
+}
+
+/** POST /configuracoes/modelos/importar (multipart: tipo, arquivo). Não salva. */
+export interface ImportacaoModelo {
+  tipo: TipoModeloDocumento;
+  texto: string;
+  origem: OrigemModelo;
+  arquivo_nome: string;
+  nome_sugerido: string;
+  avisos: string[];
+  analise: AnaliseModelo;
+}
+
+/** POST /configuracoes/modelos/previa { tipo, texto, venda_id? } */
+export interface PreviaModelo {
+  tipo: TipoModeloDocumento;
+  titulo: string;
+  modelo: string;
+  provisorio: boolean;
+  /** valores de exemplo (sem venda escolhida): a tela marca como ilustrativo */
+  ilustrativo: boolean;
+  venda_id: number | null;
+  valores: Record<string, string | null>;
+  variaveis: Record<string, string>;
+  analise: AnaliseModelo;
+}
+
+/** GET /configuracoes/modelos/vendas-para-previa?tipo= */
+export interface VendaParaPrevia {
+  id: number;
+  data_venda: string;
+  comprador: string;
+  veiculo: string;
+  cancelada: boolean;
 }
 
 // ---------- Despesas da loja, resultado do mês, relatório do contador e metas por vendedor

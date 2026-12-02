@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { AreaTexto, Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Variaveis, useAcao } from "@/components/ui";
@@ -100,66 +101,6 @@ function EditorLembrete({
   );
 }
 
-function ModeloNotificacao({ c, aoSalvar }: { c: ConfigLinha; aoSalvar: (c: ConfigLinha) => void }) {
-  const [modelo, setModelo] = useState(c.notificacao_modelo);
-  const [salvo, setSalvo] = useState(false);
-  const acao = useAcao();
-
-  function salvar(texto: string | null) {
-    setSalvo(false);
-    acao.executar(async () => {
-      const nova = await api<ConfigLinha>("/linha/configuracao/notificacao", { metodo: "PUT", corpo: { modelo: texto } });
-      aoSalvar(nova);
-      setModelo(nova.notificacao_modelo);
-      setSalvo(true);
-    });
-  }
-
-  return (
-    <div className="space-y-4">
-      {c.notificacao_provisoria && (
-        <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
-          {MARCA_PROVISORIO}. O advogado da loja ainda não mandou o modelo oficial: troque o texto abaixo pelo dele (as
-          variáveis entre chaves são preenchidas com a venda) e tire a linha do “modelo provisório”.
-        </p>
-      )}
-      <AreaTexto
-        rotulo="Texto da notificação"
-        rows={16}
-        value={modelo}
-        onChange={(e) => {
-          setSalvo(false);
-          setModelo(e.target.value);
-        }}
-        className="[&_textarea]:text-sm"
-      />
-      <Variaveis variaveis={c.variaveis_notificacao} aoEscolher={(v) => setModelo((t) => `${t}${v}`)} />
-      <p className="text-xs text-suave">
-        Razão social, CNPJ, endereço e cidade da loja vêm da configuração do site (LOJA_RAZAO_SOCIAL, LOJA_CNPJ,
-        LOJA_ENDERECO, LOJA_CIDADE). O que faltar aparece marcado para preencher na hora de imprimir.
-      </p>
-      <Aviso>{acao.erro}</Aviso>
-      {salvo && <Aviso tom="info">Modelo salvo.</Aviso>}
-      <div className="flex flex-wrap gap-2">
-        <Botao ocupado={acao.ocupado} onClick={() => salvar(modelo)}>
-          Salvar modelo
-        </Botao>
-        {!c.notificacao_provisoria && (
-          <Botao
-            tom="fantasma"
-            ocupado={acao.ocupado}
-            onClick={() => {
-              if (confirm("Voltar ao modelo provisório do sistema?")) salvar(null);
-            }}
-          >
-            Voltar ao provisório
-          </Botao>
-        )}
-      </div>
-    </div>
-  );
-}
-
 /** Configurações da linha do veículo (só o dono): lembretes da transferência e notificação. */
 export function ConfigLinha() {
   const { data: c, error, mutate } = useSWR<ConfigLinha>("/linha/configuracao", buscar);
@@ -221,9 +162,12 @@ export function ConfigLinha() {
       <h2 className="titulo-display text-[26px] sm:text-[28px] divisor mt-10 pt-8">Notificação extrajudicial</h2>
       <p className="mb-4 mt-2 text-sm text-suave">
         Gerada na venda com a transferência atrasada (botão “Notificação extrajudicial” no veículo), preenchida com os dados
-        da venda e pronta para imprimir ou salvar em PDF. O texto precisa da revisão do advogado da loja.
+        da venda e pronta para imprimir ou salvar em PDF. O texto (o do advogado da loja) fica em{" "}
+        <Link href="/configuracoes/modelos" className="font-semibold underline">
+          Modelos de documentos
+        </Link>
+        .
       </p>
-      <ModeloNotificacao c={c} aoSalvar={atualizar} />
     </Cartao>
   );
 }
