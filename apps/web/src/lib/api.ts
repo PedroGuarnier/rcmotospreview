@@ -16,11 +16,13 @@ async function ler(resposta: Response) {
 /** Chama a API pelo proxy do Next (`/api/...`). Lança ErroApi com a mensagem pronta para a tela. */
 export async function api<T = unknown>(
   caminho: string,
-  opcoes: { metodo?: string; corpo?: unknown; arquivo?: File } = {},
+  /** arquivo: envio multipart (campo "arquivo"), com `campos` de texto junto (ex.: tipo) */
+  opcoes: { metodo?: string; corpo?: unknown; arquivo?: File; campos?: Record<string, string> } = {},
 ): Promise<T> {
   const init: RequestInit = { method: opcoes.metodo ?? (opcoes.corpo ? "POST" : "GET") };
   if (opcoes.arquivo) {
     const form = new FormData();
+    for (const [nome, valor] of Object.entries(opcoes.campos ?? {})) form.append(nome, valor);
     form.append("arquivo", opcoes.arquivo);
     init.method = "POST";
     init.body = form;

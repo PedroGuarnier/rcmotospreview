@@ -51,7 +51,9 @@ export type Permissao =
   | "interessados.gerir"
   | "documentos.veiculo"
   | "documentos.cliente_ver"
-  | "documentos.cliente_editar";
+  | "documentos.cliente_editar"
+  // biblioteca de modelos de documentos (contrato, recibo, termos, notificação): dono e gerente
+  | "documentos.modelos";
 
 export interface Usuario {
   id: number;

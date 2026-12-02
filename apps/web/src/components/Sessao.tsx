@@ -125,6 +125,13 @@ const ICONES = {
       <path d="M3.5 20c.6-3.6 3.2-5.5 6.5-5.5 1.4 0 2.7.3 3.7 1M18 13v7M14.5 16.5h7" />
     </>
   ),
+  // biblioteca de modelos de documentos (contrato, recibo, termos, notificação)
+  documentos: (
+    <>
+      <path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8L14 3.5Z" />
+      <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
+    </>
+  ),
   clientes: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
@@ -200,6 +207,14 @@ const MENU: ItemMenu[] = [
   { href: "/aportes", rotulo: "Aportes", icone: "aportes", permissao: "aportes.ver" },
   { href: "/usuarios", rotulo: "Equipe", icone: "equipe", permissao: "usuarios.gerir" },
   { href: "/historico", rotulo: "Histórico", icone: "historico", permissao: "historico.ver" },
+  // Modelos de documentos: os textos do advogado (contrato, recibo, termos, notificação),
+  // dono e gerente. "Documentos" no menu para caber numa linha.
+  {
+    href: "/configuracoes/modelos",
+    rotulo: "Documentos",
+    icone: "documentos",
+    permissao: "documentos.modelos",
+  },
   { href: "/configuracoes", rotulo: "Configurações", icone: "configuracoes", permissao: "configuracoes.editar" },
   { href: "/conta", rotulo: "Minha conta", icone: "conta" },
 ];
@@ -248,7 +263,12 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   const itens = MENU.filter((i) => (i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao))).filter(
     (i) => !soConta || i.href === "/conta", // --- Segurança: duas etapas pendentes
   );
-  const ativo = (href: string) => caminho === href || caminho.startsWith(`${href}/`);
+  // o item mais específico que bate com o endereço (/configuracoes/modelos não acende Configurações)
+  const ativoAgora = itens
+    .map((i) => i.href)
+    .filter((href) => caminho === href || caminho.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  const ativo = (href: string) => href === ativoAgora;
 
   async function sair() {
     await api("/auth/sair", { metodo: "POST" }).catch(() => null);

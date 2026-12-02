@@ -1,11 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
 import { DocumentosDaVenda, PartesDaVenda } from "@/components/venda/Documentos";
-import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Modal, SeletorMes, Titulo, Vazio, useAcao } from "@/components/ui";
+import {
+  CamposDevolucao,
+  DEVOLUCAO_VAZIA,
+  DevolucaoDaVenda,
+  EntregaDaVenda,
+  devolucaoParaApi,
+  temDevolucao,
+} from "@/components/venda/EntregaDevolucao";
+import {
+  Aviso,
+  BOTOES_RODAPE,
+  Botao,
+  Campo,
+  Carregando,
+  Cartao,
+  Etiqueta,
+  Modal,
+  RODAPE_MODAL,
+  Resumo,
+  SeletorMes,
+  Titulo,
+  Vazio,
+  useAcao,
+} from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   FORMA,
@@ -51,19 +74,35 @@ function Numero({
   );
 }
 
-function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: () => void; aoMudar: () => void }) {
+function DetalheVenda({
+  venda,
+  aoFechar,
+  aoAtualizar,
+}: {
+  venda: Venda;
+  aoFechar: () => void;
+  /** a venda mudou (entrega, cancelamento, devolução): atualiza a janela e a lista */
+  aoAtualizar: (v: Venda) => void;
+}) {
   const pode = usePode();
   const [cancelando, setCancelando] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [devolucao, setDevolucao] = useState(DEVOLUCAO_VAZIA);
+  const [aviso, setAviso] = useState("");
   const { ocupado, erro, executar } = useAcao();
 
   function cancelar(e: React.FormEvent) {
     e.preventDefault();
+    // dados da devolução: opcionais no ato (dá para informar depois, na venda cancelada)
+    const dadosDevolucao = temDevolucao(devolucao) ? devolucaoParaApi(devolucao) : null;
     executar(async () => {
-      const cancelada = await api<Venda>(`/vendas/${venda.id}/cancelar`, { corpo: { motivo } });
-      if (cancelada.aviso) alert(cancelada.aviso);
-      aoMudar();
-      aoFechar();
+      if (typeof dadosDevolucao === "string") throw new Error(dadosDevolucao);
+      const cancelada = await api<Venda>(`/vendas/${venda.id}/cancelar`, {
+        corpo: { motivo, devolucao: dadosDevolucao },
+      });
+      setAviso(cancelada.aviso ?? "");
+      setCancelando(false);
+      aoAtualizar(cancelada);
     });
   }
 
@@ -150,15 +189,33 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
         )}
       </dl>
 
+      <div className="divisor mt-3 pt-4">
+        <EntregaDaVenda venda={venda} aoAtualizar={aoAtualizar} />
+      </div>
+      {venda.status === "cancelada" && (
+        <div className="divisor mt-4 pt-4">
+          <DevolucaoDaVenda venda={venda} aoAtualizar={aoAtualizar} />
+        </div>
+      )}
+
       <div className="divisor mt-5 pt-5">
         <p className="mb-3 text-base font-semibold">Documentos</p>
-        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
+        {aviso && (
+          <div className="mb-3">
+            <Aviso tom="info">{aviso}</Aviso>
+          </div>
+        )}
+        <DocumentosDaVenda
+          vendaId={venda.id}
+          pagamentos={venda.pagamentos}
+          cancelada={venda.status === "cancelada"}
+        />
       </div>
 
       {venda.status === "ativa" && pode("vendas.cancelar") && (
         <div className="divisor mt-5 pt-5">
           {cancelando ? (
-            <form onSubmit={cancelar} className="space-y-3">
+            <form onSubmit={cancelar} className="space-y-4">
               <Campo
                 rotulo="Motivo do cancelamento"
                 required
@@ -172,14 +229,26 @@ function DetalheVenda({ venda, aoFechar, aoMudar }: { venda: Venda; aoFechar: ()
                     : "O veículo volta para “à venda” e a comissão é cancelada."
                 }
               />
-              <Aviso>{erro}</Aviso>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Botao tom="neutro" pequeno onClick={() => setCancelando(false)}>
-                  Voltar
-                </Botao>
-                <Botao tom="perigo" pequeno type="submit" ocupado={ocupado}>
-                  Cancelar a venda
-                </Botao>
+              <details className="group rounded-bloco bg-gelo px-4 py-1 sm:px-5">
+                <Resumo>Dados da devolução (opcional)</Resumo>
+                <div className="space-y-4 pb-4 pt-2">
+                  <p className="text-sm text-suave">
+                    Para o termo de devolução. Dá para preencher agora ou depois, na venda cancelada. Nada é estornado no
+                    Asaas: o termo só registra o que a loja devolveu.
+                  </p>
+                  <CamposDevolucao valor={devolucao} aoMudar={setDevolucao} dataMinima={venda.data_venda} />
+                </div>
+              </details>
+              <div className={`${RODAPE_MODAL} space-y-3`}>
+                <Aviso>{erro}</Aviso>
+                <div className={BOTOES_RODAPE}>
+                  <Botao tom="neutro" onClick={() => setCancelando(false)}>
+                    Voltar
+                  </Botao>
+                  <Botao tom="perigo" type="submit" ocupado={ocupado}>
+                    Cancelar a venda
+                  </Botao>
+                </div>
               </div>
             </form>
           ) : (
@@ -203,6 +272,20 @@ export default function Vendas() {
     buscar,
     { keepPreviousData: true },
   );
+
+  // ?venda=ID (link dos documentos: "informar a entrega/devolução na venda") abre a venda direto
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("venda");
+    if (!id || !/^\d+$/.test(id)) return;
+    api<Venda>(`/vendas/${id}`)
+      .then(setAberta)
+      .catch(() => null);
+  }, []);
+
+  function fechar() {
+    setAberta(null);
+    if (window.location.search.includes("venda=")) window.history.replaceState(null, "", "/vendas");
+  }
 
   const ativas = vendas?.filter((v) => v.status === "ativa") ?? [];
   const total = ativas.reduce((soma, v) => soma + Number(v.valor), 0);
@@ -314,7 +397,16 @@ export default function Vendas() {
         </>
       )}
 
-      {aberta && <DetalheVenda venda={aberta} aoFechar={() => setAberta(null)} aoMudar={() => mutate()} />}
+      {aberta && (
+        <DetalheVenda
+          venda={aberta}
+          aoFechar={fechar}
+          aoAtualizar={(v) => {
+            setAberta(v);
+            mutate();
+          }}
+        />
+      )}
     </>
   );
 }

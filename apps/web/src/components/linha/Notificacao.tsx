@@ -2,18 +2,30 @@
 
 import Link from "next/link";
 import useSWR from "swr";
+import { AcoesDocumento, SeletorModelo } from "@/components/impressao/BarraDocumento";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
 import { MARCA_PROVISORIO } from "@/components/linha/ConfigLinha";
-import { Exigir } from "@/components/Sessao";
-import { Aviso, Botao, Carregando, classeBotao } from "@/components/ui";
+import { Exigir, usePode } from "@/components/Sessao";
+import { Aviso, Carregando, classeBotao } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { data } from "@/lib/formato";
 import type { Notificacao as DadosNotificacao } from "@/lib/tipos";
 
 type ValoresLoja = Record<"loja" | "cnpj" | "endereco_loja" | "cidade_loja", string | null>;
 
-function Conteudo({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
-  const { data: n, error } = useSWR<DadosNotificacao>(`/linha/vendas/${vendaId}/notificacao`, buscar);
+/** ?modelo_id=ID ou ?provisorio=true: o modelo escolhido no seletor (sem nada, o padrão). */
+export type EscolhaModelo = { modeloId: string | null; provisorio: boolean };
+
+function Conteudo({ vendaId, loja, escolha }: { vendaId: string; loja: ValoresLoja; escolha: EscolhaModelo }) {
+  const pode = usePode();
+  const consulta = escolha.modeloId
+    ? `?modelo_id=${escolha.modeloId}`
+    : escolha.provisorio
+      ? "?provisorio=true"
+      : "";
+  const { data: n, error } = useSWR<DadosNotificacao>(`/linha/vendas/${vendaId}/notificacao${consulta}`, buscar, {
+    keepPreviousData: true,
+  });
   if (error) return <Aviso>{mensagemDe(error)}</Aviso>;
   if (!n) return <Carregando />;
 
@@ -22,17 +34,34 @@ function Conteudo({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
 
   return (
     <>
-      <div className="mb-6 space-y-3 print:hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href={`/estoque/${n.veiculo_id}#linha`} className={`${classeBotao("fantasma", true)} -ml-4`}>
-            ‹ Voltar ao veículo
-          </Link>
-          <Botao onClick={() => window.print()}>Imprimir / Salvar em PDF</Botao>
+      <div className="mx-auto mb-6 max-w-[210mm] space-y-4 print:hidden">
+        <Link href={`/estoque/${n.veiculo_id}#linha`} className={`${classeBotao("fantasma", true)} -ml-4`}>
+          ‹ Voltar ao veículo
+        </Link>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <SeletorModelo opcoes={n.opcoes} atual={n.modelo_id} />
+          <AcoesDocumento
+            modelo={n.modelo}
+            valores={valores}
+            variaveis={n.variaveis}
+            titulo={`Notificação extrajudicial — venda nº ${n.venda_id}`}
+          />
         </div>
         {n.provisorio && (
           <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
             {MARCA_PROVISORIO}. Este texto é um rascunho do sistema e precisa da revisão do advogado da loja antes de ser
-            usado. O dono troca o modelo em Configurações.
+            usado.{" "}
+            {pode("documentos.modelos") ? (
+              <>
+                O texto do advogado entra em{" "}
+                <Link href="/configuracoes/modelos#notificacao" className="font-semibold underline underline-offset-4">
+                  Modelos de documentos
+                </Link>
+                .
+              </>
+            ) : (
+              "O dono ou o gerente coloca o texto do advogado em Modelos de documentos."
+            )}
           </p>
         )}
         {n.transferido_em ? (
@@ -58,10 +87,18 @@ function Conteudo({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
   );
 }
 
-export function Notificacao({ vendaId, loja }: { vendaId: string; loja: ValoresLoja }) {
+export function Notificacao({
+  vendaId,
+  loja,
+  escolha,
+}: {
+  vendaId: string;
+  loja: ValoresLoja;
+  escolha: EscolhaModelo;
+}) {
   return (
     <Exigir permissao="linha.pos_venda">
-      <Conteudo vendaId={vendaId} loja={loja} />
+      <Conteudo vendaId={vendaId} loja={loja} escolha={escolha} />
     </Exigir>
   );
 }

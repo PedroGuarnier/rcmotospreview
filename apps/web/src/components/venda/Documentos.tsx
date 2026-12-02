@@ -1,6 +1,6 @@
 import Link from "next/link";
 import useSWR from "swr";
-import { classeBotao } from "@/components/ui";
+import { Etiqueta, classeBotao } from "@/components/ui";
 import { buscar } from "@/lib/api";
 import { data, moeda } from "@/lib/formato";
 import type { PagamentoVenda, Venda } from "@/lib/tipos";
@@ -8,20 +8,31 @@ import { MEIO } from "@/lib/venda";
 
 const BOTAO = classeBotao("neutro", true);
 
-/** Contrato, recibo e termo de garantia da venda (e um recibo por entrada), para imprimir. */
-export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId: number; pagamentos?: PagamentoVenda[] }) {
-  // Sem as partes (ex.: página do veículo), busca a venda; sem acesso, mostra os três documentos.
+/** Os documentos da venda, para imprimir ou baixar em Word: contrato, recibo (e um por entrada),
+ * termo de garantia e termo de responsabilidade. Na venda cancelada, o termo de devolução vem
+ * em destaque e os da venda original continuam acessíveis, marcados "venda cancelada". */
+export function DocumentosDaVenda({
+  vendaId,
+  pagamentos: recebidos,
+  cancelada: canceladaRecebida,
+}: {
+  vendaId: number;
+  pagamentos?: PagamentoVenda[];
+  cancelada?: boolean;
+}) {
+  // Sem as partes (ex.: página do veículo), busca a venda; sem acesso, mostra os da venda ativa.
   const { data: venda } = useSWR<Venda>(recebidos ? null : `/vendas/${vendaId}`, buscar, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
   });
   const pagamentos = recebidos ?? venda?.pagamentos;
+  const cancelada = canceladaRecebida ?? venda?.status === "cancelada";
   const entradas = (pagamentos ?? []).filter((p) => p.tipo === "entrada");
   // Recibo da venda = o que foi pago no ato (entradas e troca). Venda toda financiada ou no
   // carnê não tem recibo da loja (o banco e o Asaas dão o deles).
   const temRecibo = !pagamentos || pagamentos.some((p) => p.tipo === "entrada" || p.tipo === "troca");
-  return (
-    <div className="space-y-3">
+  const documentos = (
+    <>
       <div className="flex flex-wrap gap-2">
         <Link href={`/vendas/${vendaId}/documento/contrato`} className={BOTAO}>
           Contrato
@@ -33,6 +44,9 @@ export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId:
         )}
         <Link href={`/vendas/${vendaId}/documento/garantia`} className={BOTAO}>
           Termo de garantia
+        </Link>
+        <Link href={`/vendas/${vendaId}/documento/responsabilidade`} className={BOTAO}>
+          Termo de responsabilidade
         </Link>
       </div>
       {entradas.length > 0 && (pagamentos ?? []).length > 1 && (
@@ -51,6 +65,21 @@ export function DocumentosDaVenda({ vendaId, pagamentos: recebidos }: { vendaId:
           ))}
         </p>
       )}
+    </>
+  );
+
+  if (!cancelada) return <div className="space-y-3">{documentos}</div>;
+  return (
+    <div className="space-y-3">
+      <Link href={`/vendas/${vendaId}/documento/devolucao`} className={classeBotao("primario", true)}>
+        Termo de devolução
+      </Link>
+      <div className="rounded-bloco bg-gelo px-4 py-3.5 sm:px-5">
+        <p className="mb-2.5 flex flex-wrap items-center gap-2 text-sm text-suave">
+          Da venda original <Etiqueta cor="vermelho">venda cancelada</Etiqueta>
+        </p>
+        <div className="space-y-3">{documentos}</div>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
 import { Exigir } from "@/components/Sessao";
@@ -9,7 +10,7 @@ import { ConfigLinha } from "@/components/linha/ConfigLinha";
 import { ConfigVenda } from "@/components/venda/ConfigVenda";
 import { ConfigSeguranca } from "@/components/seguranca/ConfigSeguranca";
 import { TITULO_SECAO } from "@/components/gestao/visual";
-import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, useAcao } from "@/components/ui";
+import { Aviso, Botao, Campo, Carregando, Cartao, Titulo, classeBotao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { moeda, percentual, percentualParaApi } from "@/lib/formato";
 import type { Configuracao } from "@/lib/tipos";
@@ -24,7 +25,18 @@ function Conteudo() {
   return (
     <>
       <Imposto atual={data.imposto_margem_aliquota} aoSalvar={(nova) => mutate(nova, { revalidate: false })} />
-      {/* Venda nova: crediário, garantia e modelos do contrato, recibo e termo de garantia */}
+      {/* Textos dos documentos (contrato, recibo, termos, notificação): biblioteca própria */}
+      <Cartao className="pad-cartao mt-4 max-w-3xl lg:mt-6">
+        <h2 className={TITULO_SECAO}>Modelos de documentos</h2>
+        <p className="mt-2 max-w-2xl text-sm text-suave">
+          Contrato, recibo, termos de garantia, responsabilidade e devolução, e a notificação extrajudicial: importe o
+          texto do advogado (Word), escolha o modelo em uso e volte a um anterior quando quiser.
+        </p>
+        <Link href="/configuracoes/modelos" className={`${classeBotao("secundario")} mt-5`}>
+          Abrir modelos de documentos
+        </Link>
+      </Cartao>
+      {/* Venda nova: crediário e garantia */}
       <div className="mt-4 max-w-3xl lg:mt-6">
         <ConfigVenda />
       </div>
