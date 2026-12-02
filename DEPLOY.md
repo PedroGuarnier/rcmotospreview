@@ -126,6 +126,9 @@ usermod -aG docker rcmotos
 
 ## 5. DNS no registro.br
 
+Referência do próprio Registro.br sobre DNS e DNSSEC:
+<https://registro.br/tecnologia/dnssec/dns-e-dnssec/>
+
 No registro.br → domínio → **DNS** → "Editar zona" (modo avançado, servidores DNS do próprio
 Registro.br), crie:
 
