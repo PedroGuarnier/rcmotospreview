@@ -219,6 +219,10 @@ _PISTAS: tuple[tuple[tuple[str, ...], str], ...] = (
         ("comprador", "adquirente", "cliente", "contratante", "notificad", "nome", "fulan"),
         "comprador",
     ),
+    (
+        ("forma de pagamento", "forma do pagamento", "condicoes de pagamento", "forma de pgto"),
+        "forma_pagamento",
+    ),
     (("valor", "preco", "quantia", "r$"), "valor"),
     (("marca", "modelo", "veiculo", "moto", "carro"), "veiculo"),
     (("cor",), "cor"),
@@ -238,6 +242,8 @@ _DATA_DO_TIPO = {
 _EQUIVALENTES = {
     ("recibo", "valor"): "valor_recibo",
     ("recibo", "valor_extenso"): "valor_recibo_extenso",
+    ("recibo", "forma_pagamento"): "forma_recibo",
+    ("devolucao", "forma_pagamento"): "forma_devolucao",
     ("devolucao", "valor"): "valor_devolvido",
     ("devolucao", "valor_extenso"): "valor_devolvido_extenso",
     ("devolucao", "km"): "km_devolucao",
@@ -267,13 +273,65 @@ def sugerir_campo(tipo: str, trecho: str) -> str | None:
     return None
 
 
-def _contexto(linha_texto: str, inicio: int) -> str:
-    """As três palavras antes da lacuna ("valor R$ ____" → "valor R$")."""
-    return " ".join(linha_texto[:inicio].split()[-3:])
+def _pelo_contexto(tipo: str, linha_texto: str, inicio: int) -> str | None:
+    """Pelas até três palavras antes da lacuna ("valor R$ ____" → valor), a mais perto
+    primeiro: em "CPF <<CPF>>, placa XXXXXXX" o XXXXXXX é a placa, não o CPF."""
+    palavras = linha_texto[:inicio].split()[-3:]
+    for quantas in range(1, len(palavras) + 1):
+        campo = sugerir_campo(tipo, " ".join(palavras[-quantas:]))
+        if campo:
+            return campo
+    return None
 
 
 def _sugestao(tipo: str, trecho: str, linha_texto: str, inicio: int) -> str | None:
-    return sugerir_campo(tipo, trecho) or sugerir_campo(tipo, _contexto(linha_texto, inicio))
+    return sugerir_campo(tipo, trecho) or _pelo_contexto(tipo, linha_texto, inicio)
+
+
+_DATA_EM_BRANCO = re.compile(r"_{2,}\s*/\s*_{2,}\s*/\s*_{2,}")
+_DINHEIRO = {"valor", "valor_recibo", "valor_devolvido", "valor_retido", "preco_anunciado"}
+_R_ANTES = re.compile(r"R\$\s*$")
+_HORAS_DEPOIS = re.compile(r"\s*(?:horas|hora|hs|h)\b", re.IGNORECASE)
+
+
+def _pela_frente(tipo: str, linha_texto: str, fim: int) -> str | None:
+    """A palavra logo depois da lacuna ("às ____ horas" → hora_entrega)."""
+    depois = linha_texto[fim:].split()
+    return sugerir_campo(tipo, depois[0]) if depois else None
+
+
+def _data_em_branco(tipo: str, linha_texto: str, inicio: int) -> str | None:
+    """ "___/___/____": a data do documento; a da entrega ou da devolução, se a frase diz."""
+    antes = _sem_acento(" ".join(linha_texto[:inicio].split()[-4:]))
+    conhecidas = variaveis(tipo)
+    for pista, campo in (("entrega", "data_entrega"), ("devolu", "data_devolucao")):
+        if pista in antes and campo in conhecidas:
+            return campo
+    return _DATA_DO_TIPO[tipo]
+
+
+def _ajustar(
+    tipo: str, linha_texto: str, inicio: int, fim: int, campo: str | None, anterior: str | None
+) -> tuple[int, int, str | None]:
+    """Acabamento da sugestão: "R$ ____" troca o "R$" junto (o campo já sai com "R$ 1.000,00"),
+    "(____)" logo depois de um valor é o valor por extenso e "____ horas" troca o "horas"
+    junto (a hora já sai "14h30")."""
+    antes = linha_texto[:inicio]
+    if antes.rstrip().endswith("(") and (
+        campo in _DINHEIRO or (not campo and anterior in _DINHEIRO)
+    ):
+        base = campo or anterior
+        extenso = f"{base}_extenso"
+        return inicio, fim, extenso if extenso in variaveis(tipo) else campo
+    if campo in _DINHEIRO:
+        r = _R_ANTES.search(antes)
+        if r:
+            return r.start(), fim, campo
+    if campo == "hora_entrega":
+        h = _HORAS_DEPOIS.match(linha_texto, fim)
+        if h:
+            return inicio, h.end(), campo
+    return inicio, fim, campo
 
 
 def _lacunas(tipo: str, texto: str) -> list[Lacuna]:
@@ -281,16 +339,29 @@ def _lacunas(tipo: str, texto: str) -> list[Lacuna]:
     for numero, linha_texto in enumerate(texto.split("\n"), start=1):
         if not linha_texto.strip():
             continue
+        encontradas: list[tuple[int, int, str | None]] = []  # (início, fim, campo)
         for padrao_lacuna in _LACUNAS:
             for m in padrao_lacuna.finditer(linha_texto):
                 campo = _sugestao(tipo, m.group(0), linha_texto, m.start())
-                achadas.append(Lacuna(numero, m.group(0), campo))
+                encontradas.append((m.start(), m.end(), campo))
         # ____ só conta no meio da frase (linha só de traço é a linha da assinatura)
         sem_traco = _SUBLINHADO.sub("", linha_texto)
         if _SUBLINHADO.search(linha_texto) and sum(c.isalpha() for c in sem_traco) >= 3:
+            datas = [(m.start(), m.end()) for m in _DATA_EM_BRANCO.finditer(linha_texto)]
+            for a, b in datas:
+                encontradas.append((a, b, _data_em_branco(tipo, linha_texto, a)))
             for m in _SUBLINHADO.finditer(linha_texto):
-                campo = sugerir_campo(tipo, _contexto(linha_texto, m.start()))
-                achadas.append(Lacuna(numero, m.group(0), campo))
+                if any(a <= m.start() < b for a, b in datas):
+                    continue
+                campo = _pelo_contexto(tipo, linha_texto, m.start()) or _pela_frente(
+                    tipo, linha_texto, m.end()
+                )
+                encontradas.append((m.start(), m.end(), campo))
+        anterior: str | None = None
+        for inicio, fim, campo in sorted(encontradas):
+            inicio, fim, campo = _ajustar(tipo, linha_texto, inicio, fim, campo, anterior)
+            achadas.append(Lacuna(numero, linha_texto[inicio:fim], campo))
+            anterior = campo
         if len(achadas) >= 200:
             break
     return achadas[:200]

@@ -648,6 +648,14 @@ def _situacao_pagamentos(venda: Venda, partes: list[VendaPagamento]) -> str:
     return " ".join(frases) or "Não houve pagamento além do descrito neste termo."
 
 
+def _sem_ponto(texto: str | None) -> str | None:
+    """Texto livre que entra no meio da frase do termo ("Motivo: {motivo}."): sem o ponto
+    final de quem digitou, para não sair "reserva.." no documento."""
+    if not texto:
+        return texto
+    return texto.strip().rstrip(".").rstrip() or None
+
+
 def _valores_devolucao(venda: Venda, partes: list[VendaPagamento]) -> dict[str, str | None]:
     """Valores do termo de devolução. Sem os dados da devolução informados, os campos dela
     ficam para preencher à mão; o que vem da venda (troca, pagamentos, motivo) sai sempre."""
@@ -655,7 +663,7 @@ def _valores_devolucao(venda: Venda, partes: list[VendaPagamento]) -> dict[str, 
     cancelada = venda.cancelada_em.astimezone(_fuso()).date() if venda.cancelada_em else None
     dados: dict[str, str | None] = {
         "data_cancelamento": _data(cancelada),
-        "motivo_cancelamento": venda.motivo_cancelamento,
+        "motivo_cancelamento": _sem_ponto(venda.motivo_cancelamento),
         "troca_devolvida": _clausula_troca_devolvida(partes),
         "situacao_pagamentos": _situacao_pagamentos(venda, partes),
         "data_devolucao": None,
@@ -680,8 +688,8 @@ def _valores_devolucao(venda: Venda, partes: list[VendaPagamento]) -> dict[str, 
         forma_devolucao=FORMA_DEVOLUCAO[dev.forma_devolucao] if dev.forma_devolucao else None,
         # Retenção: com valor, o motivo; sem valor (ou zero), "nenhum" e "não se aplica".
         valor_retido=moeda(retido) if retido > 0 else "nenhum",
-        motivo_retencao=dev.motivo_retencao if retido > 0 else "não se aplica",
-        observacoes_devolucao=dev.observacoes,
+        motivo_retencao=_sem_ponto(dev.motivo_retencao) if retido > 0 else "não se aplica",
+        observacoes_devolucao=_sem_ponto(dev.observacoes),
     )
     if dev.valor_devolvido is not None and dev.valor_devolvido == 0:
         dados["forma_devolucao"] = dados["forma_devolucao"] or "não se aplica"

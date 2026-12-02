@@ -140,6 +140,17 @@ def _json(valor: Any) -> Any:
     return valor
 
 
+# O tipo do modelo de documento como a loja fala (o resumo aparece no Histórico).
+_TIPO_MODELO = {
+    "contrato": "contrato",
+    "recibo": "recibo",
+    "garantia": "termo de garantia",
+    "responsabilidade": "termo de responsabilidade",
+    "devolucao": "termo de devolução",
+    "notificacao": "notificação extrajudicial",
+}
+
+
 def _rotulo(obj: Any) -> str:
     if isinstance(obj, Veiculo):
         return obj.descricao
@@ -195,7 +206,8 @@ def _rotulo(obj: Any) -> str:
     if isinstance(obj, ConfiguracaoSeguranca):
         return "de segurança"
     if isinstance(obj, ModeloDocumento):
-        return f"modelo de documento ({obj.tipo}): {obj.nome}"
+        tipo = getattr(obj.tipo, "value", obj.tipo)
+        return f"modelo de documento ({_TIPO_MODELO.get(tipo, tipo)}): {obj.nome}"
     if isinstance(obj, DevolucaoVenda):
         return f"devolução da venda nº {obj.venda_id}"
     return f"nº {obj.id}"

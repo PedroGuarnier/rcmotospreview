@@ -264,6 +264,8 @@ class _Leitor:
         self._contadores: dict[str, dict[int, int]] = {}
         self._num_vistos: set[str] = set()
         self.usou_numeracao = False
+        self._ultimo_numerado = False
+        self._paragrafos: list[tuple[list[str], bool]] = []
         self.usou_tabela = False
         self.ignorou_desenho = False
         self.tinha_revisao = False
@@ -396,15 +398,36 @@ class _Leitor:
         if corpo is None:
             raise ErroImportacao("O .docx não tem corpo de texto.")
         linhas: list[str] = []
+        self._paragrafos: list[tuple[list[str], bool]] = []  # (linhas, numerado) de cada <w:p>
         self._bloco(corpo, linhas)
-        return linhas
+        if not self._espacar():
+            return linhas
+        # Documento sem nenhum parágrafo vazio: o espaço entre os parágrafos vinha do estilo
+        # do Word ("espaçamento depois"). Aqui um parágrafo é uma linha, então o espaço vira
+        # uma linha vazia entre eles (menos entre itens seguidos de uma lista numerada).
+        saida: list[str] = []
+        anterior_numerado = False
+        for linhas_p, numerado in self._paragrafos:
+            if saida and not (numerado and anterior_numerado):
+                saida.append("")
+            saida.extend(linhas_p)
+            anterior_numerado = numerado
+        return saida
+
+    def _espacar(self) -> bool:
+        com_texto = [p for p, _ in self._paragrafos if any(x.strip() for x in p)]
+        return (
+            len(com_texto) >= 4 and len(com_texto) == len(self._paragrafos) and not self.usou_tabela
+        )
 
     def _bloco(self, elemento: ET.Element, linhas: list[str]) -> None:
         w = self.w
         for filho in elemento:
             tag = filho.tag
             if tag == f"{w}p":
-                linhas.extend(self._paragrafo(filho))
+                linhas_p = self._paragrafo(filho)
+                linhas.extend(linhas_p)
+                self._paragrafos.append((linhas_p, self._ultimo_numerado))
             elif tag == f"{w}tbl":
                 self.usou_tabela = True
                 for linha_tabela in filho.iter(f"{w}tr"):
@@ -479,6 +502,7 @@ class _Leitor:
                 numeracao = (num_id, int(self._val(num.find(f"{w}ilvl")) or 0))
         elif estilo and estilo in self._estilos_numeracao:
             numeracao = self._estilos_numeracao[estilo]
+        self._ultimo_numerado = numeracao is not None
         if numeracao is not None and pedacos:
             rotulo = self._rotulo(*numeracao)
             if rotulo:

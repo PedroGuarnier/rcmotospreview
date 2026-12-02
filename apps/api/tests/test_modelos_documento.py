@@ -231,6 +231,10 @@ def test_criar_editar_duplicar_padrao_arquivar_e_voltar_ao_provisorio(dono, db):
     # tudo no histórico
     acoes = db.scalars(select(AuditLog.acao).where(AuditLog.entidade == "modelo_documento")).all()
     assert {"criou", "alterou", "excluiu"} <= set(acoes)
+    resumos = db.scalars(
+        select(AuditLog.resumo).where(AuditLog.entidade == "modelo_documento")
+    ).all()
+    assert "modelo de documento (contrato): Rascunho" in resumos
 
 
 def test_variavel_desconhecida_recusada(dono):
@@ -263,7 +267,7 @@ def test_analise_aponta_lacunas_do_texto_do_advogado():
     assert ("<<CPF>>", "cpf") in achadas
     assert ("«ENDEREÇO»", "endereco_comprador") in achadas
     assert ("XXXXX", "placa") in achadas  # pelas palavras antes da lacuna
-    assert ("________", "valor") in achadas
+    assert ("R$ ________", "valor") in achadas  # o "R$" vai junto (o campo já tem)
     assert any(t.lower().startswith("fulano") for t, _ in achadas)
     assert not any(x.linha == 5 for x in a.lacunas)
     assert a.negrito_sem_fechar == [6]
@@ -273,6 +277,50 @@ def test_analise_aponta_lacunas_do_texto_do_advogado():
     assert biblioteca.sugerir_campo("responsabilidade", "[DATA]") == "data_entrega"
     assert biblioteca.sugerir_campo("devolucao", "[VALOR]") == "valor_devolvido"
     assert biblioteca.sugerir_campo("recibo", "<<VALOR POR EXTENSO>>") == "valor_recibo_extenso"
+
+
+def test_sugestao_pelo_contexto_usa_a_palavra_mais_perto():
+    # a lacuna vem logo depois de outra pista na mesma frase: vale a palavra mais perto
+    texto = "Comprador CPF <<CPF>>, placa XXXXXXX, chassi ________ e cor ____ conforme vistoria.\n"
+    achadas = [(x.trecho, x.campo) for x in biblioteca.analisar("contrato", texto).lacunas]
+    assert ("<<CPF>>", "cpf") in achadas
+    assert ("XXXXXXX", "placa") in achadas
+    assert ("________", "chassi") in achadas
+    assert ("____", "cor") in achadas
+    # sem pista perto nem longe: sem sugestão (não chuta)
+    assert (
+        biblioteca.analisar("contrato", "Assim foi combinado em ____ vezes.").lacunas[0].campo
+        is None
+    )
+    # [FORMA DE PAGAMENTO]: a forma do documento (no recibo, a do valor recebido)
+    assert biblioteca.sugerir_campo("contrato", "[FORMA DE PAGAMENTO]") == "forma_pagamento"
+    assert biblioteca.sugerir_campo("recibo", "[FORMA DE PAGAMENTO]") == "forma_recibo"
+    assert biblioteca.sugerir_campo("devolucao", "<<forma de pagamento>>") == "forma_devolucao"
+    assert biblioteca.sugerir_campo("contrato", "[VALOR DO PAGAMENTO]") == "valor"
+
+
+def test_lacunas_de_valor_data_e_hora_do_texto_do_advogado():
+    texto = (
+        "O preço é de R$ ________ (________________________), pago em [FORMA DE PAGAMENTO].\n"
+        "A partir da entrega, ocorrida em ___/___/______, às ____ horas, o comprador responde.\n"
+        "Teresina, ___/___/______.\n"
+    )
+    achadas = [(x.linha, x.trecho, x.campo) for x in biblioteca.analisar("contrato", texto).lacunas]
+    assert achadas == [
+        # o "R$" vai junto: o campo já sai com "R$ 17.500,00"
+        (1, "R$ ________", "valor"),
+        (1, "________________________", "valor_extenso"),
+        (1, "[FORMA DE PAGAMENTO]", "forma_pagamento"),
+        (2, "___/___/______", "data_entrega"),
+        (2, "____ horas", "hora_entrega"),  # a hora já sai "14h30"
+        (3, "___/___/______", "data_venda"),
+    ]
+    # no recibo, o valor é o do recibo (e o extenso também)
+    recibo = biblioteca.analisar("recibo", "Recebi R$ ______ (______________) de fulano.").lacunas
+    assert [(x.trecho, x.campo) for x in recibo][:2] == [
+        ("R$ ______", "valor_recibo"),
+        ("______________", "valor_recibo_extenso"),
+    ]
 
 
 # ---------- importação do Word (.docx) e de .txt
@@ -433,6 +481,42 @@ def test_importar_docx_preserva_paragrafos_negrito_e_numeracao(dono):
         "contrato-advogado.docx",
         True,
     )
+
+
+def test_importar_docx_sem_paragrafo_vazio_separa_os_paragrafos():
+    # Word com "espaçamento depois" no estilo (sem parágrafo vazio): cada parágrafo ganha uma
+    # linha vazia depois, menos entre itens seguidos da lista numerada; a quebra de linha
+    # dentro do parágrafo (assinatura) continua junta.
+    corpo = "".join(
+        [
+            _p(_r("CONTRATO", negrito=True)),
+            _p(_r("Pelo presente instrumento, as partes:")),
+            _p(_r("Primeira"), num=(3, 0)),
+            _p(_r("Segunda"), num=(3, 0)),
+            _p(_r("Assinam em duas vias.")),
+            _p("<w:r><w:t>______</w:t><w:br/><w:t>VENDEDORA</w:t></w:r>"),
+        ]
+    )
+    texto = importar_docx.importar(_docx(corpo, numeracao=NUMERACAO), "x.docx").texto
+    assert texto.split("\n") == [
+        "CONTRATO",
+        "",
+        "Pelo presente instrumento, as partes:",
+        "",
+        "1. Primeira",
+        "2. Segunda",
+        "",
+        "Assinam em duas vias.",
+        "",
+        "______",
+        "VENDEDORA",
+    ]
+    # com parágrafo vazio no documento, o espaço é o do autor: nada é acrescentado
+    com_vazio = corpo.replace(
+        _p(_r("Assinam em duas vias.")), _p() + _p(_r("Assinam em duas vias."))
+    )
+    texto = importar_docx.importar(_docx(com_vazio, numeracao=NUMERACAO), "x.docx").texto
+    assert "as partes:\n1. Primeira" in texto
 
 
 def test_importar_txt(dono):
@@ -673,7 +757,7 @@ def test_devolucao_so_da_venda_cancelada_com_dados_no_ato(dono, vendedor):
     r = dono.post(
         f"/vendas/{venda['id']}/cancelar",
         json={
-            "motivo": "Desistência do comprador",
+            "motivo": "Desistência do comprador.",
             "devolucao": {
                 "data_devolucao": hoje().isoformat(),
                 "km_devolucao": 18620,
@@ -681,7 +765,8 @@ def test_devolucao_so_da_venda_cancelada_com_dados_no_ato(dono, vendedor):
                 "forma_devolucao": "pix",
                 "valor_retido": "500.00",
                 "motivo_retencao": "revisão e documentação",
-                "observacoes": "riscos no tanque",
+                # o ponto final de quem digitou sai (o termo já põe: "...tanque.")
+                "observacoes": "riscos no tanque.",
             },
         },
     )
