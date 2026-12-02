@@ -8,6 +8,11 @@
  *
  * As mudanças no texto feitas pelos botões passam por document.execCommand("insertText"), que
  * mantém o "desfazer" (Ctrl+Z) do navegador; sem ele, cai no setRangeText.
+ *
+ * As sugestões de campo nunca são aplicadas sem conferência: cada lacuna mostra as palavras em
+ * volta e como fica preenchida, e só as marcadas são trocadas. Sair com o texto alterado (menu,
+ * "voltar" do celular, fechar a aba) pede confirmação, e o rascunho fica guardado nesta aba do
+ * navegador (sessionStorage) para recuperar na biblioteca.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,6 +48,57 @@ export interface Rascunho {
   padrao?: boolean;
 }
 
+/** Rascunho guardado nesta aba do navegador (recuperar na biblioteca depois de sair sem querer). */
+export interface RascunhoGuardado {
+  tipo: TipoModelos["tipo"];
+  base: Rascunho;
+  nome: string;
+  texto: string;
+  em: string;
+}
+
+const CHAVE_RASCUNHO = "rcmotos:modelo-rascunho";
+
+export function lerRascunhoGuardado(): RascunhoGuardado | null {
+  try {
+    const bruto = window.sessionStorage.getItem(CHAVE_RASCUNHO);
+    return bruto ? (JSON.parse(bruto) as RascunhoGuardado) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function apagarRascunhoGuardado(): void {
+  try {
+    window.sessionStorage.removeItem(CHAVE_RASCUNHO);
+  } catch {
+    // sem armazenamento (aba anônima, bloqueado): nada a apagar
+  }
+}
+
+function guardarRascunho(r: RascunhoGuardado): void {
+  try {
+    window.sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(r));
+  } catch {
+    // sem armazenamento ou cheio: o editor continua funcionando, só não há recuperação
+  }
+}
+
+const SAIR_SEM_SALVAR = "Sair sem salvar? O que foi escrito aqui se perde.";
+
+/** Tela de computador (lg: 1024 px)? O rodapé do editor usa botões grandes só nela. */
+function useTelaGrande(): boolean {
+  const [grande, setGrande] = useState(true);
+  useEffect(() => {
+    const consulta = window.matchMedia("(min-width: 1024px)");
+    const ler = () => setGrande(consulta.matches);
+    ler();
+    consulta.addEventListener("change", ler);
+    return () => consulta.removeEventListener("change", ler);
+  }, []);
+  return grande;
+}
+
 const SEM_ANALISE: AnaliseModelo = { desconhecidas: [], ausentes: [], lacunas: [], negrito_sem_fechar: [], usadas: [] };
 
 /** Troca o trecho [inicio, fim) do campo de texto por `novo`, mantendo o desfazer do navegador. */
@@ -62,21 +118,29 @@ function trocarNoCampo(campo: HTMLTextAreaElement, inicio: number, fim: number, 
 }
 
 /** Onde está cada lacuna da análise no texto todo (-1: o texto mudou e ela não está mais lá).
- * Na mesma linha, as lacunas vêm na ordem em que aparecem: cada uma é procurada depois da
- * anterior, para "___" repetido na linha cair no lugar certo. */
+ * A API diz a coluna; se o texto mudou desde a análise, procura o trecho na mesma linha, depois
+ * da lacuna anterior (para "___" repetido na linha cair no lugar certo). */
 function posicoes(texto: string, lacunas: LacunaModelo[]): number[] {
   const linhas = texto.split("\n");
   const inicioDaLinha: number[] = [];
   linhas.reduce((soma, l, i) => ((inicioDaLinha[i] = soma), soma + l.length + 1), 0);
   const cursor = new Map<number, number>();
-  return lacunas.map(({ linha, trecho }) => {
+  return lacunas.map(({ linha, trecho, coluna }) => {
     const conteudo = linhas[linha - 1];
     if (conteudo === undefined) return -1;
-    const dentro = conteudo.indexOf(trecho, cursor.get(linha) ?? 0);
+    const dentro =
+      conteudo.slice(coluna, coluna + trecho.length) === trecho
+        ? coluna
+        : conteudo.indexOf(trecho, cursor.get(linha) ?? 0);
     if (dentro < 0) return -1;
     cursor.set(linha, dentro + trecho.length);
     return inicioDaLinha[linha - 1] + dentro;
   });
+}
+
+/** Identifica a lacuna entre uma análise e outra (o índice muda quando o texto muda). */
+function chaveLacuna(l: LacunaModelo): string {
+  return `${l.linha}:${l.coluna}:${l.trecho}:${l.campo ?? ""}`;
 }
 
 /** Início e fim da linha `linha` (1, 2, 3…) no texto todo. */
@@ -93,7 +157,8 @@ function mostrarSelecao(campo: HTMLTextAreaElement, inicio: number, fim: number)
   const antes = campo.value.slice(0, inicio).split("\n").length - 1;
   const total = campo.value.split("\n").length;
   campo.scrollTop = Math.max(0, (campo.scrollHeight * antes) / Math.max(total, 1) - campo.clientHeight / 3);
-  campo.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  // no meio da tela: embaixo fica o rodapé fixo dos botões (no celular, quase um terço da tela)
+  campo.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 
 function PilulaCampo({
@@ -157,8 +222,10 @@ function Campos({ tipo, aoInserir }: { tipo: TipoModelos; aoInserir: (campo: str
 function Ajustes({
   analise,
   tipo,
+  valores,
+  ilustrativo,
   aoTrocarLacuna,
-  aoTrocarTodas,
+  aoTrocarMarcadas,
   aoMostrarLinha,
   aoMostrarTrecho,
   aoInserir,
@@ -166,8 +233,11 @@ function Ajustes({
 }: {
   analise: AnaliseModelo;
   tipo: TipoModelos;
+  /** os valores da prévia (venda escolhida ou exemplo): "como fica preenchido" */
+  valores: Record<string, string | null>;
+  ilustrativo: boolean;
   aoTrocarLacuna: (indice: number) => void;
-  aoTrocarTodas: () => void;
+  aoTrocarMarcadas: (indices: number[]) => void;
   aoMostrarLinha: (linha: number) => void;
   aoMostrarTrecho: (indice: number) => void;
   aoInserir: (campo: string) => void;
@@ -175,6 +245,18 @@ function Ajustes({
 }) {
   const { desconhecidas, ausentes, lacunas, negrito_sem_fechar } = analise;
   const comSugestao = lacunas.filter((l) => l.campo);
+  // as marcadas, pela chave (o índice muda a cada análise); nenhuma vem marcada: quem confere marca
+  const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
+  const indicesMarcados = lacunas.flatMap((l, i) => (l.campo && marcadas.has(chaveLacuna(l)) ? [i] : []));
+  const todasMarcadas = comSugestao.length > 0 && indicesMarcados.length === comSugestao.length;
+  function marcar(l: LacunaModelo, sim: boolean) {
+    setMarcadas((atual) => {
+      const novo = new Set(atual);
+      if (sim) novo.add(chaveLacuna(l));
+      else novo.delete(chaveLacuna(l));
+      return novo;
+    });
+  }
   const nada = !desconhecidas.length && !ausentes.length && !lacunas.length && !negrito_sem_fechar.length;
   const ACAO = "min-h-11 rounded-full px-3 text-xs font-semibold text-azul hover:bg-azul/10 lg:min-h-8";
 
@@ -241,46 +323,88 @@ function Ajustes({
 
       {lacunas.length > 0 && (
         <div className="rounded-bloco bg-amarelo/25 px-4 py-3 text-sm">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="min-w-0 flex-1 basis-60">
-              <b className="font-semibold">
-                {lacunas.length === 1 ? "1 trecho com cara de lacuna" : `${lacunas.length} trechos com cara de lacuna`}
-              </b>{" "}
-              <span className="text-suave">
-                (para preencher). Troque pelo campo, e o sistema preenche sozinho; o que ficar sai como está, para
-                preencher à mão.
-              </span>
-            </p>
-            {comSugestao.length > 1 && (
-              <Botao pequeno tom="secundario" onClick={aoTrocarTodas}>
-                Trocar as {comSugestao.length} sugestões
-              </Botao>
-            )}
-          </div>
+          <p>
+            <b className="font-semibold">
+              {lacunas.length === 1 ? "1 trecho com cara de lacuna" : `${lacunas.length} trechos com cara de lacuna`}
+            </b>{" "}
+            <span className="text-suave">
+              (para preencher). Confira cada sugestão no contexto e marque as certas: o campo é preenchido sozinho com o
+              dado da venda. O que ficar sai como está, para preencher à mão.
+            </span>
+          </p>
           <ul className="lista-pontilhada mt-2">
-            {lacunas.map((l, i) => (
-              <li key={`${l.linha}-${l.trecho}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2">
-                <span className="min-w-0 flex-1 basis-40">
-                  <span className="text-xs text-suave">Linha {l.linha}: </span>
-                  <mark className="break-all rounded bg-white px-1.5 py-0.5 font-semibold text-tinta">{l.trecho}</mark>
-                </span>
-                <span className="flex flex-wrap gap-1">
-                  <button type="button" className={ACAO} onClick={() => aoMostrarTrecho(i)}>
-                    Ver no texto
-                  </button>
-                  {l.campo && (
-                    <button
-                      type="button"
-                      className={`${ACAO} border-[1.5px] border-azul/40 bg-white`}
-                      onClick={() => aoTrocarLacuna(i)}
-                    >
-                      Trocar por {`{${l.campo}}`}
-                    </button>
+            {lacunas.map((l, i) => {
+              const valor = l.campo ? valores[l.campo] : null;
+              const marcada = l.campo !== null && marcadas.has(chaveLacuna(l));
+              return (
+                <li key={`${chaveLacuna(l)}-${i}`} className="flex items-start gap-3 py-2.5">
+                  {l.campo ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`Trocar “${l.trecho}” por {${l.campo}}`}
+                      className="mt-1 size-5 shrink-0 accent-azul"
+                      checked={marcada}
+                      onChange={(e) => marcar(l, e.target.checked)}
+                    />
+                  ) : (
+                    <span aria-hidden className="size-5 shrink-0" />
                   )}
-                </span>
-              </li>
-            ))}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="break-words leading-relaxed [overflow-wrap:anywhere]">
+                      <span className="text-suave">{l.antes}</span>
+                      <mark className="rounded bg-white px-1 py-0.5 font-semibold text-tinta">{l.trecho}</mark>
+                      <span className="text-suave">{l.depois}</span>
+                    </p>
+                    {l.campo ? (
+                      <p className="text-xs">
+                        <span className="text-suave">vira </span>
+                        <code className="font-semibold text-azul">{`{${l.campo}}`}</code>
+                        <span className="text-suave">
+                          {" "}
+                          ({semFonte(tipo.variaveis[l.campo] ?? l.campo)}) → {ilustrativo ? "ex.: " : ""}
+                        </span>
+                        <b className="font-semibold">{valor || "[preencher à mão]"}</b>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-suave">Sem sugestão: fica para preencher à mão, ou escolha o campo.</p>
+                    )}
+                    <span className="flex flex-wrap gap-1">
+                      <button type="button" className={`${ACAO} -ml-3`} onClick={() => aoMostrarTrecho(i)}>
+                        Ver no texto
+                      </button>
+                      {l.campo && (
+                        <button type="button" className={ACAO} onClick={() => aoTrocarLacuna(i)}>
+                          Trocar só esta
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
+          {comSugestao.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={`${ACAO} -ml-3`}
+                onClick={() => setMarcadas(todasMarcadas ? new Set() : new Set(comSugestao.map(chaveLacuna)))}
+              >
+                {todasMarcadas ? "Desmarcar todas" : `Marcar as ${comSugestao.length} sugestões`}
+              </button>
+              <Botao
+                pequeno
+                tom="secundario"
+                disabled={!indicesMarcados.length}
+                onClick={() => {
+                  aoTrocarMarcadas(indicesMarcados);
+                  setMarcadas(new Set());
+                }}
+              >
+                {indicesMarcados.length === 1 ? "Trocar a marcada" : `Trocar as marcadas (${indicesMarcados.length})`}
+              </Botao>
+            </div>
+          )}
           <p className="mt-2 text-xs text-suave">
             Sem sugestão? Toque em “Ver no texto” (o trecho fica selecionado) e escolha o campo em “Inserir campo”.
           </p>
@@ -368,25 +492,38 @@ function Previa({
 export function EditorModelo({
   tipo,
   rascunho,
+  inicial,
   loja,
   aoSalvar,
   aoSair,
 }: {
   tipo: TipoModelos;
   rascunho: Rascunho;
+  /** rascunho recuperado (nome e texto de onde parou); sem ele, os do `rascunho` */
+  inicial?: { nome: string; texto: string };
   loja: ValoresLoja;
   /** salvo (e, se pediu, já em uso) */
   aoSalvar: (modelo: ModeloDoc, mensagem: string) => void;
   aoSair: () => void;
 }) {
-  const [nome, setNome] = useState(rascunho.nome);
-  const [texto, setTexto] = useState(rascunho.texto);
+  const [nome, setNome] = useState(inicial?.nome ?? rascunho.nome);
+  const [texto, setTexto] = useState(inicial?.texto ?? rascunho.texto);
+  const [digitando, setDigitando] = useState(false);
   const [aba, setAba] = useState<"texto" | "previa">("texto");
   const [vendaId, setVendaId] = useState<number | null>(null);
   const [previa, setPrevia] = useState<PreviaModelo>();
   const [erroPrevia, setErroPrevia] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
+  const abas = useRef<HTMLDivElement>(null);
   const acao = useAcao();
+  const telaGrande = useTelaGrande();
+
+  /** Celular: trocar entre texto e prévia volta ao começo da aba (senão a prévia começa
+   * escondida embaixo do rodapé). */
+  function trocarAba(nova: "texto" | "previa") {
+    setAba(nova);
+    abas.current?.scrollIntoView({ block: "start" });
+  }
   const alterado = nome !== rascunho.nome || texto !== rascunho.texto || !rascunho.id;
 
   // Prévia e análise: pede à API um pouco depois de parar de digitar (a prévia em si é
@@ -417,6 +554,73 @@ export function EditorModelo({
     window.addEventListener("beforeunload", aviso);
     return () => window.removeEventListener("beforeunload", aviso);
   }, [alterado]);
+
+  // Rascunho guardado na aba (recuperar na biblioteca se sair sem querer)
+  useEffect(() => {
+    if (!alterado || !texto.trim()) return;
+    const espera = setTimeout(
+      () => guardarRascunho({ tipo: tipo.tipo, base: rascunho, nome, texto, em: new Date().toISOString() }),
+      600,
+    );
+    return () => clearTimeout(espera);
+  }, [alterado, nome, texto, tipo.tipo, rascunho]);
+
+  // O editor não tem endereço próprio: o "voltar" do navegador (gesto do celular) volta para a
+  // biblioteca, e não para a tela de antes; com o texto alterado, pergunta antes. Clique num
+  // link (menu lateral) com o texto alterado também pergunta.
+  const alteradoAgora = useRef(alterado);
+  const depoisDeVoltar = useRef<(() => void) | null>(null);
+  const sairAgora = useRef(aoSair);
+  useEffect(() => {
+    alteradoAgora.current = alterado && texto.trim() !== "";
+    sairAgora.current = aoSair;
+  });
+  useEffect(() => {
+    if (!window.history.state?.editorModelo) window.history.pushState({ editorModelo: true }, "");
+    function voltou() {
+      const depois = depoisDeVoltar.current;
+      if (depois) {
+        depoisDeVoltar.current = null;
+        depois();
+        return;
+      }
+      if (alteradoAgora.current && !window.confirm(SAIR_SEM_SALVAR)) {
+        window.history.pushState({ editorModelo: true }, "");
+        return;
+      }
+      sairAgora.current();
+    }
+    function clicou(e: MouseEvent) {
+      if (!alteradoAgora.current || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+      const destino = new URL(link.href, window.location.href);
+      if (destino.origin !== window.location.origin) return;
+      if (destino.pathname === window.location.pathname && destino.search === window.location.search) return;
+      if (!window.confirm(SAIR_SEM_SALVAR)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+    window.addEventListener("popstate", voltou);
+    window.addEventListener("click", clicou, true);
+    return () => {
+      window.removeEventListener("popstate", voltou);
+      window.removeEventListener("click", clicou, true);
+    };
+  }, []);
+
+  /** Fecha o editor tirando do histórico a entrada que ele pôs (o "voltar" seguinte sai da
+   * biblioteca, como esperado) e depois faz `depois`. */
+  function fechar(depois: () => void) {
+    if (window.history.state?.editorModelo) {
+      depoisDeVoltar.current = depois;
+      window.history.back();
+    } else {
+      depois();
+    }
+  }
 
   const inserir = useCallback((nomeCampo: string) => {
     const c = campo.current;
@@ -455,16 +659,17 @@ export function EditorModelo({
     trocarNoCampo(c, pos, pos + lacuna.trecho.length, `{${lacuna.campo}}`);
   }
 
-  function trocarTodas() {
+  function trocarMarcadas(indices: number[]) {
     const c = campo.current;
     if (!c || !previa) return;
     const { lacunas } = previa.analise;
     const onde = posicoes(c.value, lacunas);
+    const escolhidas = new Set(indices);
     // de trás para a frente, para as posições das outras não mudarem
     let novo = c.value;
     lacunas
-      .map((l, i) => ({ ...l, pos: onde[i] }))
-      .filter((l) => l.campo && l.pos >= 0)
+      .map((l, i) => ({ ...l, pos: onde[i], i }))
+      .filter((l) => l.campo && l.pos >= 0 && escolhidas.has(l.i))
       .sort((a, b) => b.pos - a.pos)
       .forEach((l) => {
         novo = `${novo.slice(0, l.pos)}{${l.campo}}${novo.slice(l.pos + l.trecho.length)}`;
@@ -491,8 +696,9 @@ export function EditorModelo({
   }
 
   function sair() {
-    if (alterado && texto.trim() && !window.confirm("Sair sem salvar? O que foi escrito aqui se perde.")) return;
-    aoSair();
+    if (alterado && texto.trim() && !window.confirm(SAIR_SEM_SALVAR)) return;
+    apagarRascunhoGuardado();
+    fechar(aoSair);
   }
 
   function salvar(usar: boolean) {
@@ -518,12 +724,11 @@ export function EditorModelo({
           },
         });
       }
-      aoSalvar(
-        modelo,
-        modelo.padrao
-          ? `“${modelo.nome}” salvo e em uso: ${tipo.titulo.toLowerCase()} sai com este texto daqui em diante.`
-          : `“${modelo.nome}” salvo. Para usar, toque em “Usar este”.`,
-      );
+      apagarRascunhoGuardado();
+      const mensagem = modelo.padrao
+        ? `“${modelo.nome}” salvo e em uso: ${tipo.titulo.toLowerCase()} sai com este texto daqui em diante.`
+        : `“${modelo.nome}” salvo. Para usar, toque em “Usar este”.`;
+      fechar(() => aoSalvar(modelo, mensagem));
     });
   }
 
@@ -564,6 +769,8 @@ export function EditorModelo({
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={teclas}
+          onFocus={() => setDigitando(true)}
+          onBlur={() => setDigitando(false)}
           rows={22}
           maxLength={100_000}
           spellCheck
@@ -578,8 +785,10 @@ export function EditorModelo({
       <Ajustes
         analise={analise}
         tipo={tipo}
+        valores={{ ...(previa?.valores ?? {}), ...loja }}
+        ilustrativo={previa?.ilustrativo ?? vendaId === null}
         aoTrocarLacuna={trocarLacuna}
-        aoTrocarTodas={trocarTodas}
+        aoTrocarMarcadas={trocarMarcadas}
         aoMostrarLinha={mostrarLinha}
         aoMostrarTrecho={mostrarTrecho}
         aoInserir={inserir}
@@ -640,11 +849,11 @@ export function EditorModelo({
       />
 
       {/* celular: texto e prévia em abas; computador: lado a lado */}
-      <div role="tablist" aria-label="Texto ou prévia" className="flex gap-2 lg:hidden">
-        <Chip role="tab" aria-pressed={undefined} aria-selected={aba === "texto"} ativo={aba === "texto"} onClick={() => setAba("texto")}>
+      <div ref={abas} role="tablist" aria-label="Texto ou prévia" className="flex scroll-mt-24 gap-2 lg:hidden">
+        <Chip role="tab" aria-pressed={undefined} aria-selected={aba === "texto"} ativo={aba === "texto"} onClick={() => trocarAba("texto")}>
           Texto
         </Chip>
-        <Chip role="tab" aria-pressed={undefined} aria-selected={aba === "previa"} ativo={aba === "previa"} onClick={() => setAba("previa")}>
+        <Chip role="tab" aria-pressed={undefined} aria-selected={aba === "previa"} ativo={aba === "previa"} onClick={() => trocarAba("previa")}>
           Prévia
         </Chip>
       </div>
@@ -663,18 +872,35 @@ export function EditorModelo({
         </div>
       </div>
 
-      <div className="sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-3 border-t-[1.5px] border-dotted border-divisor bg-gelo/95 px-4 py-3 sm:-mx-6 sm:px-6 lg:bottom-0 lg:-mx-10 lg:px-10">
+      {/* rodapé fixo: no celular, uma linha só de botões pequenos (e some enquanto o teclado
+          está aberto no texto, para não cobrir o que se digita) */}
+      <div
+        className={`sticky bottom-[calc(3.5rem+1px+env(safe-area-inset-bottom))] z-20 -mx-4 space-y-2 border-t-[1.5px] border-dotted border-divisor bg-gelo/95 px-4 py-2 sm:-mx-6 sm:px-6 lg:bottom-0 lg:-mx-10 lg:space-y-3 lg:px-10 lg:py-3 ${
+          digitando ? "max-lg:hidden" : ""
+        }`}
+      >
         <Aviso>{acao.erro}</Aviso>
-        <div className="flex flex-wrap-reverse gap-2 [&>*]:flex-auto sm:justify-end sm:[&>*]:flex-none">
-          <Botao tom="neutro" onClick={sair}>
+        <div className="flex gap-2 max-lg:[&>*]:flex-auto max-lg:[&>*]:whitespace-nowrap max-lg:[&>*]:px-3 lg:justify-end">
+          <Botao tom="neutro" pequeno={!telaGrande} onClick={sair}>
             Cancelar
           </Botao>
           {!rascunho.padrao && (
-            <Botao tom="secundario" ocupado={acao.ocupado} disabled={!nome.trim() || !texto.trim()} onClick={() => salvar(true)}>
-              Salvar e usar este
+            <Botao
+              tom="secundario"
+              pequeno={!telaGrande}
+              ocupado={acao.ocupado}
+              disabled={!nome.trim() || !texto.trim()}
+              onClick={() => salvar(true)}
+            >
+              {telaGrande ? "Salvar e usar este" : "Salvar e usar"}
             </Botao>
           )}
-          <Botao ocupado={acao.ocupado} disabled={!nome.trim() || !texto.trim()} onClick={() => salvar(false)}>
+          <Botao
+            pequeno={!telaGrande}
+            ocupado={acao.ocupado}
+            disabled={!nome.trim() || !texto.trim()}
+            onClick={() => salvar(false)}
+          >
             Salvar
           </Botao>
         </div>

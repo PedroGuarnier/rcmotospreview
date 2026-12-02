@@ -694,7 +694,7 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
       <Cartao className="pad-cartao">
         <TituloBloco className="mb-2">Documentos para imprimir</TituloBloco>
         <p className="mb-4 text-sm text-suave">Contrato, recibo, termo de garantia e termo de responsabilidade, prontos para imprimir, salvar em PDF ou baixar em Word.</p>
-        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} />
+        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} temGarantia={venda.tem_garantia} />
       </Cartao>
 
       <div className="flex flex-col gap-2 pt-2 sm:flex-row">

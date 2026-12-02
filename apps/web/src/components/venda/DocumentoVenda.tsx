@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import useSWR from "swr";
-import { AcoesDocumento, SeletorModelo } from "@/components/impressao/BarraDocumento";
+import { AcoesDocumento, AvisoEmissao, SeletorModelo } from "@/components/impressao/BarraDocumento";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
 import { usePode } from "@/components/Sessao";
 import { Aviso, Carregando, classeBotao, classeChip } from "@/components/ui";
@@ -44,7 +44,7 @@ export function DocumentoVenda({
   if (modeloId) params.set("modelo_id", modeloId);
   else if (provisorio) params.set("provisorio", "true");
   const consulta = params.toString();
-  const { data: d, error } = useSWR<Dados>(
+  const { data: d, error, mutate } = useSWR<Dados>(
     `/vendas/${vendaId}/documentos/${tipo}${consulta ? `?${consulta}` : ""}`,
     buscar,
     { keepPreviousData: true },
@@ -68,6 +68,8 @@ export function DocumentoVenda({
   const semEntrega = d.tipo === "responsabilidade" && !d.valores.data_entrega;
   const semDevolucao = d.tipo === "devolucao" && !d.valores.data_devolucao;
   const titulo = `${d.titulo} — venda nº ${d.venda_id}${d.parte_id ? ` (entrada ${d.parte_id})` : ""}`;
+  // termos curtos também em letra menor: o fecho e as assinaturas cabem com o texto
+  const compacto = tipo === "contrato" || tipo === "responsabilidade" || tipo === "devolucao";
 
   return (
     <>
@@ -77,7 +79,7 @@ export function DocumentoVenda({
         </Link>
         <nav aria-label="Documentos da venda" className="flex flex-wrap gap-2">
           {(Object.keys(OUTROS) as TipoDocumentoVenda[])
-            .filter((t) => t !== "devolucao" || d.cancelada)
+            .filter((t) => (d.tipos.length ? d.tipos.includes(t) : t !== "devolucao" || d.cancelada))
             .map((t) => (
               <Link
                 key={t}
@@ -96,9 +98,18 @@ export function DocumentoVenda({
             valores={valores}
             variaveis={d.variaveis}
             titulo={titulo}
-            compacto={tipo === "contrato"}
+            compacto={compacto}
+            emissao={`/vendas/${vendaId}/documentos/${tipo}/emissao${consulta ? `?${consulta}` : ""}`}
+            aoEmitir={() => void mutate()}
           />
         </div>
+        <AvisoEmissao
+          emitido={d.emitido}
+          usaEmitido={d.usa_emitido}
+          emUso={d.em_uso_nome}
+          difere={d.difere_do_em_uso}
+          modeloNome={d.modelo_nome}
+        />
         {d.cancelada && d.tipo !== "devolucao" && (
           <Aviso>Venda cancelada: este documento é da venda original e fica só para consulta.</Aviso>
         )}
@@ -145,7 +156,7 @@ export function DocumentoVenda({
           </p>
         )}
       </div>
-      <DocumentoImpresso modelo={d.modelo} valores={valores} variaveis={d.variaveis} compacto={tipo === "contrato"} />
+      <DocumentoImpresso modelo={d.modelo} valores={valores} variaveis={d.variaveis} compacto={compacto} />
     </>
   );
 }

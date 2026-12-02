@@ -6,7 +6,7 @@
  * A leitura do texto é a mesma do Word (.docx): lib/modeloTexto.ts.
  */
 
-import { montarDocumento, type Trecho } from "@/lib/modeloTexto";
+import { inicioDoFecho, montarDocumento, type Paragrafo, type Trecho } from "@/lib/modeloTexto";
 
 export { faltando } from "@/lib/modeloTexto";
 
@@ -32,11 +32,37 @@ function Pedaco({ t, chave }: { t: Trecho; chave: string }) {
     t.tipo === "preencher" ? (
       <mark className="rounded bg-amarelo/50 px-1 text-tinta print:bg-transparent print:px-0">{t.texto}</mark>
     ) : t.tipo === "valor" ? (
-      t.texto
+      // valor de várias linhas (observações da devolução): as quebras ficam
+      /\n/.test(t.texto) ? <span className="whitespace-pre-line">{t.texto}</span> : t.texto
     ) : (
       semQuebrarTraco(t.texto, chave)
     );
   return t.negrito ? <strong className="font-bold">{conteudo}</strong> : <>{conteudo}</>;
+}
+
+function ParagrafoImpresso({ p, i }: { p: Paragrafo; i: number }) {
+  if (p.tipo === "vazio") return <p aria-hidden className="h-[1em]" />;
+  if (p.tipo === "traco") return <p className="overflow-hidden whitespace-nowrap">{p.texto}</p>;
+  if (p.tipo === "provisorio")
+    return (
+      <p className="my-1 border-2 border-vermelho px-3 py-2 text-center font-bold uppercase tracking-wide text-vermelho">
+        {p.texto}
+      </p>
+    );
+  // \t do Word e espaços seguidos ("(   ) CRLV"): como foram escritos (pre-wrap só nessa
+  // linha, para não mexer no resto)
+  const tab = p.trechos.some((t) => t.tipo === "texto" && /\t| {2,}/.test(t.texto));
+  return (
+    <p
+      className={`${p.tipo === "titulo" ? "my-2 break-after-avoid text-center text-lg font-bold tracking-wide" : ""} ${
+        tab ? "whitespace-pre-wrap [tab-size:4]" : ""
+      }`}
+    >
+      {p.trechos.map((t, j) => (
+        <Pedaco key={j} t={t} chave={`${i}-${j}`} />
+      ))}
+    </p>
+  );
 }
 
 export function DocumentoImpresso({
@@ -55,6 +81,7 @@ export function DocumentoImpresso({
   semPagina?: boolean;
 }) {
   const paragrafos = montarDocumento(modelo, valores, variaveis);
+  const fecho = inicioDoFecho(paragrafos);
   return (
     <>
       {/* A4 e sem a altura mínima da tela (senão sai uma página em branco no fim) */}
@@ -70,39 +97,21 @@ export function DocumentoImpresso({
           compacto ? "text-[14px] leading-snug print:text-[11.5px]" : "text-[15px] leading-relaxed"
         }`}
       >
-        {paragrafos.map((p, i) => {
-          if (p.tipo === "vazio") return <p key={i} aria-hidden className="h-[1em]" />;
-          if (p.tipo === "traco")
-            return (
-              <p key={i} className="overflow-hidden whitespace-nowrap">
-                {p.texto}
-              </p>
-            );
-          if (p.tipo === "provisorio")
-            return (
-              <p
-                key={i}
-                className="my-1 border-2 border-vermelho px-3 py-2 text-center font-bold uppercase tracking-wide text-vermelho"
-              >
-                {p.texto}
-              </p>
-            );
-          // \t do Word e espaços seguidos ("(   ) CRLV"): como foram escritos (pre-wrap só
-          // nessa linha, para não mexer no resto)
-          const tab = p.trechos.some((t) => /\t| {2,}/.test(t.texto));
-          return (
-            <p
-              key={i}
-              className={`${p.tipo === "titulo" ? "my-2 text-center text-lg font-bold tracking-wide" : ""} ${
-                tab ? "whitespace-pre-wrap [tab-size:4]" : ""
-              }`}
-            >
-              {p.trechos.map((t, j) => (
-                <Pedaco key={j} t={t} chave={`${i}-${j}`} />
+        {fecho < 0 ? (
+          paragrafos.map((p, i) => <ParagrafoImpresso key={i} p={p} i={i} />)
+        ) : (
+          <>
+            {paragrafos.slice(0, fecho).map((p, i) => (
+              <ParagrafoImpresso key={i} p={p} i={i} />
+            ))}
+            {/* local e data, assinaturas e testemunhas: a quebra de página não separa */}
+            <div className="break-inside-avoid">
+              {paragrafos.slice(fecho).map((p, i) => (
+                <ParagrafoImpresso key={fecho + i} p={p} i={fecho + i} />
               ))}
-            </p>
-          );
-        })}
+            </div>
+          </>
+        )}
       </article>
     </>
   );

@@ -3,8 +3,8 @@
  * para a tela/impressão (DocumentoImpresso) e para o Word (.docx, lib/docx.ts):
  *
  * - uma linha = um parágrafo; linha vazia = espaço;
- * - linha só de maiúsculas (com ou sem **) = título centralizado (menos logo abaixo da linha
- *   de assinatura: "VENDEDORA" ali é quem assina);
+ * - linha só de maiúsculas (com ou sem **) = título centralizado (menos abaixo da linha de
+ *   assinatura, mesmo com linha vazia no meio: "VENDEDORA" ali é quem assina);
  * - `**trecho**` = negrito (pode ser parte da linha); `**` sem par sai como está;
  * - `{campo}` = valor da venda; campo conhecido sem valor = "[preencher: …]";
  * - linha que começa com "MODELO PROVISÓRIO" = faixa de rascunho;
@@ -26,7 +26,9 @@ export type Paragrafo =
 
 const VARIAVEL = /\{(\w+)\}/g;
 const SO_TRACO = /^\s*_{5,}\s*$/;
-/** Só maiúsculas, espaço e pontuação de título ("TERMO DE DEVOLUÇÃO / DISTRATO"); sem número. */
+/** Só maiúsculas, espaço e pontuação de título ("TERMO DE DEVOLUÇÃO / DISTRATO"); sem número.
+ * A MESMA regra da importação do Word na API (app/importar_docx.py, `e_titulo`): o negrito de
+ * um parágrafo só sai dos ** quando a linha é título aqui. Mudou aqui, mude lá. */
 const TITULO = /^[A-ZÀ-Ý()/–—\- ]{4,80}$/;
 
 /** "CNPJ da loja (LOJA_CNPJ)" → "CNPJ da loja" */
@@ -99,15 +101,33 @@ export function montarDocumento(
   valores: Record<string, string | null>,
   variaveis: Record<string, string>,
 ): Paragrafo[] {
+  // o último parágrafo com texto (a linha vazia entre "______" e "VENDEDORA" não conta)
   let anterior: Paragrafo["tipo"] = "vazio";
   return modelo
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .map((linha): Paragrafo => {
       const p = paragrafo(linha, anterior, valores, variaveis);
-      anterior = p.tipo;
+      if (p.tipo !== "vazio") anterior = p.tipo;
       return p;
     });
+}
+
+/** Onde começa o fecho do documento (local e data, assinaturas, testemunhas): o último
+ * parágrafo com texto antes da primeira linha de assinatura. A impressão e o Word não deixam
+ * a quebra de página separar o fecho (nem a assinatura do nome embaixo dela). -1: sem
+ * assinatura. */
+export function inicioDoFecho(paragrafos: Paragrafo[]): number {
+  const traco = paragrafos.findIndex((p) => p.tipo === "traco");
+  if (traco < 0) return -1;
+  for (let i = traco - 1; i >= 0; i--) {
+    const p = paragrafos[i];
+    if (p.tipo === "vazio") continue;
+    // o local e a data ("Teresina/PI, 02/12/2026."): linha curta; uma cláusula longa fica fora
+    if (p.tipo === "normal" && p.trechos.reduce((n, t) => n + t.texto.length, 0) <= 160) return i;
+    return traco;
+  }
+  return traco;
 }
 
 function paragrafo(

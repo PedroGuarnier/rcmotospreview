@@ -6,7 +6,7 @@
  * Word; o documento oficial continua saindo do modelo (Configurações → Modelos de documentos).
  */
 
-import type { Paragrafo, Trecho } from "./modeloTexto";
+import { inicioDoFecho, type Paragrafo, type Trecho } from "./modeloTexto";
 
 // ---------- zip (store) ----------
 
@@ -113,12 +113,22 @@ function propriedades({ negrito = false, cor = "", tamanho = 0, realce = false }
 
 function run(texto: string, props: string): string {
   const rPr = props ? `<w:rPr>${props}</w:rPr>` : "";
-  // a tabulação do Word é um elemento próprio (<w:tab/>), não um caractere dentro do <w:t>
+  // a tabulação e a quebra de linha do Word são elementos próprios (<w:tab/>, <w:br/>), não
+  // caracteres dentro do <w:t> (um valor de várias linhas, como as observações, sairia numa
+  // linha só)
   return texto
-    .split("\t")
-    .map(
-      (pedaco, i) =>
-        `<w:r>${rPr}${i > 0 ? "<w:tab/>" : ""}${pedaco ? `<w:t xml:space="preserve">${xml(pedaco)}</w:t>` : ""}</w:r>`,
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((linha, l) =>
+      linha
+        .split("\t")
+        .map(
+          (pedaco, i) =>
+            `<w:r>${rPr}${l > 0 && i === 0 ? "<w:br/>" : ""}${i > 0 ? "<w:tab/>" : ""}${
+              pedaco ? `<w:t xml:space="preserve">${xml(pedaco)}</w:t>` : ""
+            }</w:r>`,
+        )
+        .join(""),
     )
     .join("");
 }
@@ -127,12 +137,14 @@ function runTrecho(t: Trecho, titulo: boolean): string {
   return run(t.texto, propriedades({ negrito: titulo || t.negrito, tamanho: titulo ? 28 : 0, realce: t.tipo === "preencher" }));
 }
 
-function paragrafoXml(p: Paragrafo): string {
+/** `junto`: fica na mesma página do parágrafo seguinte (fecho e assinaturas). */
+function paragrafoXml(p: Paragrafo, junto = false): string {
+  const manter = junto ? "<w:keepNext/><w:keepLines/>" : "";
   switch (p.tipo) {
     case "vazio":
-      return "<w:p/>";
+      return junto ? `<w:p><w:pPr>${manter}</w:pPr></w:p>` : "<w:p/>";
     case "traco":
-      return `<w:p>${run(p.texto, "")}</w:p>`;
+      return `<w:p>${manter ? `<w:pPr>${manter}</w:pPr>` : ""}${run(p.texto, "")}</w:p>`;
     case "provisorio": {
       const borda = (lado: string) => `<w:${lado} w:val="single" w:sz="12" w:space="4" w:color="C0271F"/>`;
       const pPr = `<w:pPr><w:pBdr>${["top", "left", "bottom", "right"].map(borda).join("")}</w:pBdr><w:spacing w:before="60" w:after="60"/><w:jc w:val="center"/></w:pPr>`;
@@ -143,7 +155,7 @@ function paragrafoXml(p: Paragrafo): string {
         .map((t) => runTrecho(t, true))
         .join("")}</w:p>`;
     case "normal":
-      return `<w:p>${p.trechos.map((t) => runTrecho(t, false)).join("")}</w:p>`;
+      return `<w:p>${manter ? `<w:pPr>${manter}</w:pPr>` : ""}${p.trechos.map((t) => runTrecho(t, false)).join("")}</w:p>`;
   }
 }
 
@@ -152,11 +164,12 @@ const NS =
 
 function documentoXml(paragrafos: Paragrafo[], compacto: boolean): string {
   // 1 mm = 56,7 twips. Mesmas margens da impressão: 18 mm; contrato (compacto) 12 × 14 mm.
+  const fecho = inicioDoFecho(paragrafos);
   const vertical = compacto ? 680 : 1021;
   const lateral = compacto ? 794 : 1021;
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
-    `<w:document ${NS}><w:body>${paragrafos.map(paragrafoXml).join("")}` +
+    `<w:document ${NS}><w:body>${paragrafos.map((p, i) => paragrafoXml(p, fecho >= 0 && i >= fecho && i < paragrafos.length - 1)).join("")}` +
     `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="${vertical}" w:right="${lateral}" w:bottom="${vertical}" w:left="${lateral}" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr>` +
     `</w:body></w:document>`
   );
@@ -231,10 +244,12 @@ export function gerarDocx(
 
 export const TIPO_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/** "Termo de devolução — venda nº 12" → "Termo de devolucao - venda n 12.docx": sem acento nem
- * caractere que o Windows recusa (com acento, alguns navegadores trocam o nome por "download"). */
+/** "Termo de devolução — venda nº 12" → "Termo de devolucao - venda 12.docx": sem acento nem
+ * caractere que o Windows recusa (com acento, alguns navegadores trocam o nome por "download").
+ * O "nº" sai inteiro (sem acento viraria um "n" solto). */
 export function nomeDoArquivo(titulo: string): string {
   const limpo = titulo
+    .replace(/\s*\bn[º°.]\s*(?=\d)/gi, " ")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[º°ª]/g, "")

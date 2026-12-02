@@ -74,8 +74,9 @@ function Crediario({ c, aoSalvar }: { c: Config; aoSalvar: (c: Config) => void }
       <div className="divisor mt-8 pt-6">
         <h3 className="text-lg font-semibold">Garantia</h3>
         <p className="mt-1 text-sm text-suave">
-          Vai no termo de garantia e no contrato. Deixe dias ou km vazio se não usar. Confirme o prazo e a cobertura com o
-          advogado da loja.
+          Vai no termo de garantia e no contrato, contada da entrega. Deixe dias ou km vazio se não usar; com os dois
+          vazios, a loja não dá garantia contratual: o contrato diz que vale a garantia legal do Código de Defesa do
+          Consumidor e não sai termo de garantia. Confirme o prazo e a cobertura com o advogado da loja.
         </p>
       </div>
       <div className="grid grid-cols-2 items-end gap-4 sm:max-w-md">

@@ -218,6 +218,11 @@ export interface Venda {
   km_entrega: number | null;
   /** venda cancelada: dados da devolução (termo de devolução), se já informados */
   devolucao: Devolucao | null;
+  /** quanto o comprador pagou à loja em dinheiro (entradas e parcelas pagas): referência
+   * para preencher a devolução */
+  valor_pago: string | null;
+  /** a loja dá garantia contratual? Sem ela, não há termo de garantia */
+  tem_garantia: boolean;
   /** aviso depois da ação (ex.: cobranças que ficaram no Asaas ao cancelar) */
   aviso: string | null;
 }
@@ -227,12 +232,16 @@ export type FormaDevolucao = "pix" | "dinheiro" | "transferencia" | "estorno_car
 /** Dados da devolução na venda cancelada (termo de devolução). Valores em string ("14400.00"). */
 export interface Devolucao {
   data_devolucao: string | null;
+  /** "14:30:00" (horário da loja) */
+  hora_devolucao: string | null;
   km_devolucao: number | null;
   valor_devolvido: string | null;
   forma_devolucao: FormaDevolucao | null;
   valor_retido: string | null;
   motivo_retencao: string | null;
   observacoes: string | null;
+  /** venda financiada: como fica o financiamento (quem quita com o banco, baixa do gravame) */
+  financiamento_situacao: string | null;
   atualizado_em: string;
 }
 
@@ -240,12 +249,17 @@ export interface Devolucao {
  * Tudo opcional; no PUT o corpo inteiro substitui o que estava. Retido > 0 exige o motivo. */
 export interface DevolucaoEditar {
   data_devolucao?: string | null;
+  /** "14:30" (horário da loja) */
+  hora_devolucao?: string | null;
   km_devolucao?: number | null;
   valor_devolvido?: string | null;
   forma_devolucao?: FormaDevolucao | null;
   valor_retido?: string | null;
   motivo_retencao?: string | null;
   observacoes?: string | null;
+  financiamento_situacao?: string | null;
+  /** devolvido + retido diferente do pago: só grava com esta confirmação (422 sem ela) */
+  confirmar_diferenca?: boolean;
 }
 
 /** Corpo de POST /vendas/{id}/cancelar */
@@ -1009,8 +1023,17 @@ export interface Notificacao {
   /** o modelo usado (null = provisório do sistema) */
   modelo_id: number | null;
   modelo_nome: string;
-  /** para o seletor "Modelo": padrão primeiro; o provisório sempre por último */
+  /** para o seletor "Modelo": padrão primeiro; o provisório sempre por último. Vazio para
+   * quem não escolhe modelo (só dono e gerente escolhem) */
   opcoes: OpcaoModelo[];
+  /** a última via emitida (impressa ou baixada) */
+  emitido: EmissaoDocumento | null;
+  /** o texto é o da última via emitida (não o do modelo hoje) */
+  usa_emitido: boolean;
+  /** o modelo em uso hoje (ou o provisório) */
+  em_uso_nome: string;
+  /** o texto mostrado não é o do modelo em uso hoje */
+  difere_do_em_uso: boolean;
   /** da venda; os da loja vêm de LOJA_* */
   valores: Record<string, string | null>;
   variaveis: Record<string, string>;
@@ -1231,6 +1254,16 @@ export interface ConfigVenda {
 
 export type TipoDocumentoVenda = "contrato" | "recibo" | "garantia" | "responsabilidade" | "devolucao";
 
+/** A última via emitida de um documento da venda (impressa ou baixada em Word). A 2ª via abre
+ * com o mesmo texto de modelo; POST …/emissao registra. */
+export interface EmissaoDocumento {
+  /** null = provisório do sistema */
+  modelo_id: number | null;
+  modelo_nome: string;
+  emitido_em: string;
+  emitido_por: string | null;
+}
+
 /** Um modelo que dá para escolher na emissão (GET /vendas/{id}/documentos/{tipo} e notificação). */
 export interface OpcaoModelo {
   /** null = provisório do sistema */
@@ -1240,6 +1273,8 @@ export interface OpcaoModelo {
   padrao: boolean;
   /** texto com a faixa "MODELO PROVISÓRIO" */
   provisorio: boolean;
+  /** só aparece quando é o da última via emitida */
+  arquivado: boolean;
 }
 
 /** GET /vendas/{id}/documentos/{tipo}?parte=&modelo_id=&provisorio=true
@@ -1258,8 +1293,15 @@ export interface DocumentoVenda {
   /** o modelo usado (null = provisório do sistema) */
   modelo_id: number | null;
   modelo_nome: string;
-  /** padrão primeiro; o provisório sempre por último */
+  /** padrão primeiro; o provisório sempre por último. Vazio para quem não escolhe modelo */
   opcoes: OpcaoModelo[];
+  emitido: EmissaoDocumento | null;
+  usa_emitido: boolean;
+  em_uso_nome: string;
+  difere_do_em_uso: boolean;
+  /** os documentos que esta venda tem (sem recibo se nada foi pago no ato, sem garantia se a
+   * loja não dá garantia, devolução só na cancelada) */
+  tipos: TipoDocumentoVenda[];
   /** da venda; os da loja a página preenche (LOJA_*) */
   valores: Record<string, string | null>;
   variaveis: Record<string, string>;
@@ -1277,6 +1319,12 @@ export interface LacunaModelo {
   trecho: string;
   /** campo sugerido para trocar (null: não dá para adivinhar) */
   campo: string | null;
+  /** onde o trecho começa na linha (0, 1, 2…) */
+  coluna: number;
+  /** palavras antes do trecho na linha ("…residente em "), para conferir */
+  antes: string;
+  /** palavras depois (", telefone…") */
+  depois: string;
 }
 
 export interface AnaliseModelo {
@@ -1304,8 +1352,12 @@ export interface ModeloDoc {
   origem: OrigemModelo;
   arquivo_nome: string | null;
   baseado_em_id: number | null;
+  /** cópia de qual modelo ("Duplicar") */
+  baseado_em_nome: string | null;
   foi_padrao_em: string | null;
-  /** nunca foi padrão: pode excluir de vez (os outros só arquivam) */
+  /** última mudança do nome ou do texto (pôr em uso não conta) */
+  texto_alterado_em: string | null;
+  /** nunca foi padrão nem saiu em documento: pode excluir de vez (os outros só arquivam) */
   pode_excluir: boolean;
   criado_por: PessoaRef | null;
   criado_em: string;

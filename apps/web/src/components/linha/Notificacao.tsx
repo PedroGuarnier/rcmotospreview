@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import useSWR from "swr";
-import { AcoesDocumento, SeletorModelo } from "@/components/impressao/BarraDocumento";
+import { AcoesDocumento, AvisoEmissao, SeletorModelo } from "@/components/impressao/BarraDocumento";
 import { DocumentoImpresso, faltando as faltandoNoModelo } from "@/components/impressao/DocumentoImpresso";
 import { MARCA_PROVISORIO } from "@/components/linha/ConfigLinha";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -23,7 +23,7 @@ function Conteudo({ vendaId, loja, escolha }: { vendaId: string; loja: ValoresLo
     : escolha.provisorio
       ? "?provisorio=true"
       : "";
-  const { data: n, error } = useSWR<DadosNotificacao>(`/linha/vendas/${vendaId}/notificacao${consulta}`, buscar, {
+  const { data: n, error, mutate } = useSWR<DadosNotificacao>(`/linha/vendas/${vendaId}/notificacao${consulta}`, buscar, {
     keepPreviousData: true,
   });
   if (error) return <Aviso>{mensagemDe(error)}</Aviso>;
@@ -45,8 +45,17 @@ function Conteudo({ vendaId, loja, escolha }: { vendaId: string; loja: ValoresLo
             valores={valores}
             variaveis={n.variaveis}
             titulo={`Notificação extrajudicial — venda nº ${n.venda_id}`}
+            emissao={`/linha/vendas/${vendaId}/notificacao/emissao${consulta}`}
+            aoEmitir={() => void mutate()}
           />
         </div>
+        <AvisoEmissao
+          emitido={n.emitido}
+          usaEmitido={n.usa_emitido}
+          emUso={n.em_uso_nome}
+          difere={n.difere_do_em_uso}
+          modeloNome={n.modelo_nome}
+        />
         {n.provisorio && (
           <p className="rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
             {MARCA_PROVISORIO}. Este texto é um rascunho do sistema e precisa da revisão do advogado da loja antes de ser

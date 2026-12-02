@@ -10,6 +10,7 @@ import {
   DEVOLUCAO_VAZIA,
   DevolucaoDaVenda,
   EntregaDaVenda,
+  contaDevolucao,
   devolucaoParaApi,
   temDevolucao,
 } from "@/components/venda/EntregaDevolucao";
@@ -97,6 +98,8 @@ function DetalheVenda({
     const dadosDevolucao = temDevolucao(devolucao) ? devolucaoParaApi(devolucao) : null;
     executar(async () => {
       if (typeof dadosDevolucao === "string") throw new Error(dadosDevolucao);
+      if (dadosDevolucao && contaDevolucao(devolucao, venda.valor_pago) && !devolucao.confirmar)
+        throw new Error("A conta da devolução não fecha com o que o comprador pagou: confira ou confirme a diferença.");
       const cancelada = await api<Venda>(`/vendas/${venda.id}/cancelar`, {
         corpo: { motivo, devolucao: dadosDevolucao },
       });
@@ -209,6 +212,7 @@ function DetalheVenda({
           vendaId={venda.id}
           pagamentos={venda.pagamentos}
           cancelada={venda.status === "cancelada"}
+          temGarantia={venda.tem_garantia}
         />
       </div>
 
@@ -236,7 +240,7 @@ function DetalheVenda({
                     Para o termo de devolução. Dá para preencher agora ou depois, na venda cancelada. Nada é estornado no
                     Asaas: o termo só registra o que a loja devolveu.
                   </p>
-                  <CamposDevolucao valor={devolucao} aoMudar={setDevolucao} dataMinima={venda.data_venda} />
+                  <CamposDevolucao valor={devolucao} aoMudar={setDevolucao} venda={venda} />
                 </div>
               </details>
               <div className={`${RODAPE_MODAL} space-y-3`}>

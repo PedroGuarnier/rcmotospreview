@@ -15,10 +15,13 @@ export function DocumentosDaVenda({
   vendaId,
   pagamentos: recebidos,
   cancelada: canceladaRecebida,
+  temGarantia: temGarantiaRecebido,
 }: {
   vendaId: number;
   pagamentos?: PagamentoVenda[];
   cancelada?: boolean;
+  /** a loja dá garantia contratual (sem ela, não há termo de garantia) */
+  temGarantia?: boolean;
 }) {
   // Sem as partes (ex.: página do veículo), busca a venda; sem acesso, mostra os da venda ativa.
   const { data: venda } = useSWR<Venda>(recebidos ? null : `/vendas/${vendaId}`, buscar, {
@@ -27,6 +30,7 @@ export function DocumentosDaVenda({
   });
   const pagamentos = recebidos ?? venda?.pagamentos;
   const cancelada = canceladaRecebida ?? venda?.status === "cancelada";
+  const temGarantia = temGarantiaRecebido ?? venda?.tem_garantia ?? true;
   const entradas = (pagamentos ?? []).filter((p) => p.tipo === "entrada");
   // Recibo da venda = o que foi pago no ato (entradas e troca). Venda toda financiada ou no
   // carnê não tem recibo da loja (o banco e o Asaas dão o deles).
@@ -42,9 +46,11 @@ export function DocumentosDaVenda({
             Recibo
           </Link>
         )}
-        <Link href={`/vendas/${vendaId}/documento/garantia`} className={BOTAO}>
-          Termo de garantia
-        </Link>
+        {temGarantia && (
+          <Link href={`/vendas/${vendaId}/documento/garantia`} className={BOTAO}>
+            Termo de garantia
+          </Link>
+        )}
         <Link href={`/vendas/${vendaId}/documento/responsabilidade`} className={BOTAO}>
           Termo de responsabilidade
         </Link>

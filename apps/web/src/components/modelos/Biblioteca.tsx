@@ -15,7 +15,14 @@ import { Aviso, Botao, Carregando, Cartao, Chip, Etiqueta, Modal, Resumo, Titulo
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { dataHora } from "@/lib/formato";
 import type { BibliotecaModelos, ImportacaoModelo, ModeloDoc, TipoModeloDocumento, TipoModelos } from "@/lib/tipos";
-import { EditorModelo, type Rascunho, type ValoresLoja } from "./Editor";
+import {
+  EditorModelo,
+  apagarRascunhoGuardado,
+  lerRascunhoGuardado,
+  type Rascunho,
+  type RascunhoGuardado,
+  type ValoresLoja,
+} from "./Editor";
 
 const CURTO: Record<TipoModeloDocumento, string> = {
   contrato: "Contrato",
@@ -113,9 +120,14 @@ function CartaoModelo({
             {m.arquivado && <Etiqueta>Arquivado</Etiqueta>}
           </p>
           <p className="mt-1 text-xs text-suave">
-            {m.arquivo_nome ? `${ORIGEM[m.origem]} (${m.arquivo_nome})` : ORIGEM[m.origem]}
+            {m.baseado_em_id
+              ? `cópia de “${m.baseado_em_nome ?? "modelo excluído"}”`
+              : m.arquivo_nome
+                ? `${ORIGEM[m.origem]} (${m.arquivo_nome})`
+                : ORIGEM[m.origem]}
             {quem} · {dataHora(m.criado_em)}
-            {m.atualizado_em !== m.criado_em && ` · alterado em ${dataHora(m.atualizado_em)}`}
+            {/* "alterado" só quando o nome ou o texto mudou (pôr em uso não é alterar) */}
+            {m.texto_alterado_em && ` · alterado em ${dataHora(m.texto_alterado_em)}`}
           </p>
           <ResumoAnalise m={m} />
         </div>
@@ -371,7 +383,7 @@ function PainelTipo({
         >
           <p>
             Excluir “<b className="font-semibold">{excluir.nome}</b>”? Ele nunca foi usado nos documentos, então pode
-            sair da biblioteca. O registro fica no histórico.
+            sair da biblioteca. O texto fica no Histórico (Configurações → Histórico), para consultar.
           </p>
         </Confirmar>
       )}
@@ -400,7 +412,19 @@ function Conteudo({ loja }: { loja: ValoresLoja }) {
   const { data, error, mutate } = useSWR<BibliotecaModelos>("/configuracoes/modelos", buscar);
   const [tipo, setTipo] = useState<TipoModeloDocumento>("contrato");
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
+  const [inicial, setInicial] = useState<{ nome: string; texto: string }>();
   const [salvo, setSalvo] = useState("");
+  // rascunho não salvo desta aba (saiu do editor sem querer): oferece recuperar
+  const [guardado, setGuardado] = useState<RascunhoGuardado | null>(() =>
+    typeof window === "undefined" ? null : lerRascunhoGuardado(),
+  );
+
+  function abrir(r: Rascunho, recuperado?: { nome: string; texto: string }) {
+    setSalvo("");
+    setInicial(recuperado);
+    setRascunho(r);
+    window.scrollTo({ top: 0 });
+  }
 
   // #contrato, #notificacao…: o link da emissão abre direto no tipo certo
   useEffect(() => {
@@ -429,12 +453,17 @@ function Conteudo({ loja }: { loja: ValoresLoja }) {
         key={`${atual.tipo}-${rascunho.id ?? "novo"}`}
         tipo={atual}
         rascunho={rascunho}
+        inicial={inicial}
         loja={loja}
-        aoSair={() => setRascunho(null)}
+        aoSair={() => {
+          setRascunho(null);
+          setGuardado(lerRascunhoGuardado());
+        }}
         aoSalvar={async (_, mensagem) => {
           await mutate();
           setSalvo(mensagem);
           setRascunho(null);
+          setGuardado(lerRascunhoGuardado());
           window.scrollTo({ top: 0 });
         }}
       />
@@ -475,17 +504,44 @@ function Conteudo({ loja }: { loja: ValoresLoja }) {
           <Aviso tom="info">{salvo}</Aviso>
         </div>
       )}
+      {guardado && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm">
+          <p className="min-w-0 flex-1 basis-64">
+            <b className="font-semibold">Rascunho não salvo:</b> “{guardado.nome || "sem nome"}” (
+            {data.tipos.find((t) => t.tipo === guardado.tipo)?.titulo.toLowerCase() ?? guardado.tipo}), de{" "}
+            {dataHora(guardado.em)}.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Botao
+              pequeno
+              onClick={() => {
+                setTipo(guardado.tipo);
+                window.history.replaceState(null, "", `#${guardado.tipo}`);
+                abrir(guardado.base, { nome: guardado.nome, texto: guardado.texto });
+              }}
+            >
+              Continuar editando
+            </Botao>
+            <Botao
+              pequeno
+              tom="fantasma"
+              onClick={() => {
+                apagarRascunhoGuardado();
+                setGuardado(null);
+              }}
+            >
+              Descartar
+            </Botao>
+          </div>
+        </div>
+      )}
 
       {/* key: trocar de tipo zera a mensagem e o erro do outro */}
       <PainelTipo
         key={atual.tipo}
         tipo={atual}
         aoMudar={() => mutate()}
-        aoAbrir={(r) => {
-          setSalvo("");
-          setRascunho(r);
-          window.scrollTo({ top: 0 });
-        }}
+        aoAbrir={(r) => abrir(r)}
       />
     </>
   );
