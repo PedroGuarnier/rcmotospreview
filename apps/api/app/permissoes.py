@@ -63,6 +63,10 @@ class P(enum.StrEnum):
     # Documentos do cliente (CNH/RG, comprovante de residência, contrato assinado)
     documentos_cliente_ver = "documentos.cliente_ver"
     documentos_cliente_editar = "documentos.cliente_editar"
+    # ---- Biblioteca de modelos de documentos (contrato, recibo, garantia, termos, notificação):
+    # criar, importar do Word, editar, duplicar, definir o padrão, arquivar. Dono e gerente.
+    # Emitir o documento continua com quem vê a venda.
+    documentos_modelos = "documentos.modelos"
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -92,6 +96,8 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.documentos_veiculo,
             P.documentos_cliente_ver,
             P.documentos_cliente_editar,
+            # modelos de documentos (o texto do advogado)
+            P.documentos_modelos,
         }
     ),
     Perfil.financeiro: frozenset(

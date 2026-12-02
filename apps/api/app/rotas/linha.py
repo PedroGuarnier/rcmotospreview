@@ -3,11 +3,12 @@ notificação extrajudicial e as pendências do painel. Regras em `app/linha.py`
 
 from datetime import UTC, date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
 from app import fotos, linha, schemas
+from app import modelos_documento as biblioteca
 from app.canais import obter_canal
 from app.config import obter_config
 from app.db import obter_db
@@ -30,6 +31,7 @@ from app.models import (
     Venda,
 )
 from app.permissoes import P, exigir, pode
+from app.rotas.documentos_venda import opcoes_out
 from app.servicos import recalcular_venda_do_veiculo
 from app.tempo import hoje
 
@@ -491,21 +493,27 @@ def gravame(
 @router.get("/linha/vendas/{venda_id}/notificacao", response_model=schemas.NotificacaoOut)
 def notificacao(
     venda_id: int,
+    modelo_id: int | None = Query(None, description="outro modelo ativo da notificação"),
+    provisorio: bool = Query(False, description="usar o provisório do sistema"),
     _: Usuario = Depends(exigir(P.linha_pos_venda)),
     db: Session = Depends(obter_db),
 ):
     """Notificação extrajudicial da transferência não feita: modelo + valores da venda. A
-    página de impressão completa com os dados da loja (LOJA_*) e marca o que faltar."""
+    página de impressão completa com os dados da loja (LOJA_*) e marca o que faltar. Sem
+    `modelo_id`, vale o padrão da biblioteca (ou o provisório do sistema)."""
     venda = _venda_ativa(db, venda_id)
     dia = hoje()
-    modelo, provisorio = linha.modelo_notificacao(db)
+    escolhido = biblioteca.escolher(db, "notificacao", modelo_id, usar_provisorio=provisorio)
     pos = db.scalar(select(PosVenda).where(PosVenda.venda_id == venda.id))
     prazo = linha.prazo_transferencia(venda)
     return schemas.NotificacaoOut(
         venda_id=venda.id,
         veiculo_id=venda.veiculo_id,
-        modelo=modelo,
-        provisorio=provisorio,
+        modelo=escolhido.texto,
+        provisorio=escolhido.provisorio,
+        modelo_id=escolhido.modelo_id,
+        modelo_nome=escolhido.nome,
+        opcoes=opcoes_out(db, "notificacao"),
         valores=linha.valores_notificacao(venda, dia),
         variaveis=linha.VARIAVEIS_NOTIFICACAO,
         prazo=prazo,
@@ -665,7 +673,8 @@ def pendencias(
     )
 
 
-# ---------- configuração (só o dono): lembretes da transferência e modelo da notificação
+# ---------- configuração (só o dono): lembretes da transferência. O modelo da notificação
+# extrajudicial fica na biblioteca de modelos (Configurações → Modelos de documentos).
 
 
 def _config_out(db: Session) -> schemas.ConfigLinhaOut:
@@ -682,7 +691,6 @@ def _config_out(db: Session) -> schemas.ConfigLinhaOut:
     for chave, n in contagem.items():
         etapa_id = int(chave.rsplit(":", 1)[1])
         por_etapa[etapa_id] = por_etapa.get(etapa_id, 0) + n
-    modelo, provisorio = linha.modelo_notificacao(db)
     return schemas.ConfigLinhaOut(
         etapas=[
             schemas.EtapaTransferenciaOut(
@@ -698,10 +706,6 @@ def _config_out(db: Session) -> schemas.ConfigLinhaOut:
         ],
         variaveis_transferencia=linha.VARIAVEIS_TRANSFERENCIA,
         canal=obter_canal().nome,
-        notificacao_modelo=modelo,
-        notificacao_provisoria=provisorio,
-        notificacao_modelo_padrao=linha.MODELO_NOTIFICACAO_PROVISORIO,
-        variaveis_notificacao=linha.VARIAVEIS_NOTIFICACAO,
     )
 
 
@@ -755,27 +759,5 @@ def editar_etapa(
             )
     for campo, valor in campos.items():
         setattr(etapa, campo, valor)
-    db.commit()
-    return _config_out(db)
-
-
-@router.put("/linha/configuracao/notificacao", response_model=schemas.ConfigLinhaOut)
-def editar_notificacao(
-    dados: schemas.NotificacaoModeloEditar,
-    _: Usuario = Depends(exigir(P.configuracoes_editar)),
-    db: Session = Depends(obter_db),
-):
-    modelo = (dados.modelo or "").strip() or None
-    if modelo is not None:
-        desconhecidas = linha.variaveis_desconhecidas(modelo, linha.VARIAVEIS_NOTIFICACAO)
-        if desconhecidas:
-            raise HTTPException(
-                422,
-                "Variável desconhecida no modelo: "
-                + ", ".join(f"{{{v}}}" for v in desconhecidas)
-                + ".",
-            )
-    cfg = linha.configuracao_linha(db)
-    cfg.notificacao_modelo = modelo
     db.commit()
     return _config_out(db)

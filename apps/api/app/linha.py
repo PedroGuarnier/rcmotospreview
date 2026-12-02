@@ -749,11 +749,11 @@ NOTIFICAÇÃO EXTRAJUDICIAL
 
 {{cidade_loja}}, {{data_hoje}}.
 
-NOTIFICANTE: {{loja}}, CNPJ {{cnpj}}, com endereço em {{endereco_loja}}.
+**NOTIFICANTE:** {{loja}}, CNPJ {{cnpj}}, com endereço em {{endereco_loja}}.
 
-NOTIFICADO(A): {{comprador}}, CPF/CNPJ {{cpf}}, com endereço em {{endereco_comprador}}.
+**NOTIFICADO(A):** {{comprador}}, CPF/CNPJ {{cpf}}, com endereço em {{endereco_comprador}}.
 
-ASSUNTO: transferência de propriedade do veículo {{veiculo}}, cor {{cor}}, placa {{placa}}, \
+**ASSUNTO:** transferência de propriedade do veículo {{veiculo}}, cor {{cor}}, placa {{placa}}, \
 chassi {{chassi}}, RENAVAM {{renavam}}.
 
 Em {{data_venda}}, o(a) Notificado(a) comprou da Notificante o veículo descrito acima. O prazo \
@@ -781,12 +781,27 @@ ______________________________________
 """
 
 
-def modelo_notificacao(db: Session) -> tuple[str, bool]:
-    """(texto do modelo, é o provisório?). Sem modelo salvo, vale o provisório do sistema."""
-    cfg = db.get(ConfiguracaoLinha, 1)
-    if cfg is not None and cfg.notificacao_modelo and cfg.notificacao_modelo.strip():
-        return cfg.notificacao_modelo, AVISO_MODELO_PROVISORIO in cfg.notificacao_modelo
-    return MODELO_NOTIFICACAO_PROVISORIO, True
+# O texto da notificação vem da biblioteca de modelos (`app/modelos_documento.py`, tipo
+# "notificacao"); sem padrão, vale o provisório acima.
+
+
+def valores_exemplo_notificacao(dia: date) -> dict[str, str | None]:
+    """Valores ILUSTRATIVOS para a prévia do modelo sem venda escolhida."""
+    venda = dia - timedelta(days=PRAZO_TRANSFERENCIA + 5)
+    return {
+        "data_hoje": _data(dia),
+        "comprador": "Cliente Ilustrativo da Silva",
+        "cpf": "000.000.000-00",
+        "endereco_comprador": "Rua Exemplo, 100, Centro, Teresina/PI",
+        "veiculo": "Honda CG 160 Fan 2022/2022",
+        "cor": "Vermelha",
+        "placa": "ABC-1D23",
+        "chassi": "9C2KC0000NR000000",
+        "renavam": "00000000000",
+        "data_venda": _data(venda),
+        "prazo": _data(venda + timedelta(days=PRAZO_TRANSFERENCIA)),
+        "dias_vencido": "5",
+    }
 
 
 def _documento(valor: str | None) -> str | None:

@@ -460,22 +460,45 @@ def test_notificacao_preenchida_com_os_dados_da_venda(dono, vendedor):
     assert vendedor.get(f"/linha/vendas/{venda['id']}/notificacao").status_code == 403
 
 
-def test_modelo_da_notificacao_editavel_pelo_dono(dono, gerente, db):
-    url = "/linha/configuracao/notificacao"
-    assert gerente.put(url, json={"modelo": "x"}).status_code == 403
-    r = dono.put(url, json={"modelo": "Notificamos {comprador} sobre {inventada}."})
+def test_modelo_da_notificacao_vem_da_biblioteca(dono, gerente, vendedor, db):
+    url = "/configuracoes/modelos"
+    assert (
+        vendedor.post(url, json={"tipo": "notificacao", "nome": "x", "texto": "x"}).status_code
+        == 403
+    )
+    r = gerente.post(
+        url,
+        json={
+            "tipo": "notificacao",
+            "nome": "Advogado",
+            "texto": "Notificamos {comprador} sobre {inventada}.",
+        },
+    )
     assert r.status_code == 422 and "{inventada}" in r.json()["detail"]
-    r = dono.put(url, json={"modelo": "NOTIFICAÇÃO\n{loja} notifica {comprador} ({cpf})."})
-    assert r.json()["notificacao_provisoria"] is False
+    r = gerente.post(
+        url,
+        json={
+            "tipo": "notificacao",
+            "nome": "Advogado",
+            "texto": "NOTIFICAÇÃO\n{loja} notifica {comprador} ({cpf}).",
+            "padrao": True,
+        },
+    )
+    assert r.status_code == 201 and r.json()["padrao"] is True
     v = novo_veiculo(dono)
     venda = nova_venda(dono, v["id"])
     n = dono.get(f"/linha/vendas/{venda['id']}/notificacao").json()
     assert n["modelo"].startswith("NOTIFICAÇÃO") and n["provisorio"] is False
-    # Vazio volta ao provisório
-    r = dono.put(url, json={"modelo": ""})
-    assert r.json()["notificacao_provisoria"] is True
+    assert [o["nome"] for o in n["opcoes"]] == ["Advogado", "Provisório do sistema"]
+    # o provisório continua disponível na emissão
+    n = dono.get(f"/linha/vendas/{venda['id']}/notificacao?provisorio=true").json()
+    assert n["provisorio"] is True and n["modelo_id"] is None
+    # voltar ao provisório
+    gerente.post(f"{url}/tipos/notificacao/provisorio")
+    n = dono.get(f"/linha/vendas/{venda['id']}/notificacao").json()
+    assert n["provisorio"] is True
     assert (
-        db.scalar(select(func.count(AuditLog.id)).where(AuditLog.entidade == "configuracao_linha"))
+        db.scalar(select(func.count(AuditLog.id)).where(AuditLog.entidade == "modelo_documento"))
         >= 2
     )
 

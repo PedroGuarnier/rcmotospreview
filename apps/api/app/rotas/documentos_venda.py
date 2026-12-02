@@ -1,14 +1,16 @@
-"""Venda nova: configuração da venda (taxa do crediário, garantia, modelos dos documentos) e
-os documentos de cada venda (contrato, recibo, termo de garantia). Regras em
-`app/documentos_venda.py` e `app/venda_pagamentos.py`."""
+"""Venda nova: configuração da venda (taxa do crediário, garantia) e os documentos de cada
+venda (contrato, recibo, termo de garantia, termo de responsabilidade e, na venda cancelada,
+termo de devolução). Regras em `app/documentos_venda.py` e `app/venda_pagamentos.py`; os
+textos vêm da biblioteca de modelos (`app/modelos_documento.py`)."""
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app import documentos_venda as docs
-from app import linha, schemas, venda_pagamentos
+from app import modelos_documento as biblioteca
+from app import schemas, venda_pagamentos
 from app.db import obter_db
 from app.models import StatusVenda, TipoPagamento, Usuario
 from app.permissoes import P, exigir, usuario_atual
@@ -28,24 +30,6 @@ def _config_out(db: Session) -> schemas.ConfigVendaOut:
         garantia_km=cfg.garantia_km if cfg else None,
         garantia_cobertura=cfg.garantia_cobertura if cfg else None,
         garantia_texto=docs.texto_garantia(cfg),
-    )
-
-
-def _modelos_out(db: Session) -> schemas.ModelosVendaOut:
-    modelos = []
-    for tipo in docs.TIPOS:
-        texto, provisorio = docs.modelo(db, tipo)
-        modelos.append(
-            schemas.ModeloDocumentoOut(
-                tipo=tipo,
-                titulo=docs.TITULOS[tipo],
-                modelo=texto,
-                provisorio=provisorio,
-                padrao=docs.MODELOS_PADRAO[tipo],
-            )
-        )
-    return schemas.ModelosVendaOut(
-        configuracao=_config_out(db), modelos=modelos, variaveis=docs.VARIAVEIS
     )
 
 
@@ -74,35 +58,11 @@ def editar_configuracao(
     return _config_out(db)
 
 
-@router.get("/configuracoes/venda/modelos", response_model=schemas.ModelosVendaOut)
-def ver_modelos(
-    _: Usuario = Depends(exigir(P.configuracoes_editar)),
-    db: Session = Depends(obter_db),
-):
-    return _modelos_out(db)
-
-
-@router.put("/configuracoes/venda/modelos/{tipo}", response_model=schemas.ModelosVendaOut)
-def editar_modelo(
-    tipo: docs.TipoDocumento,
-    dados: schemas.ModeloDocumentoEditar,
-    _: Usuario = Depends(exigir(P.configuracoes_editar)),
-    db: Session = Depends(obter_db),
-):
-    modelo = (dados.modelo or "").strip() or None
-    if modelo is not None:
-        desconhecidas = linha.variaveis_desconhecidas(modelo, docs.VARIAVEIS)
-        if desconhecidas:
-            raise HTTPException(
-                422,
-                "Variável desconhecida no modelo: "
-                + ", ".join(f"{{{v}}}" for v in desconhecidas)
-                + ".",
-            )
-    cfg = venda_pagamentos.configuracao(db)
-    setattr(cfg, f"{tipo}_modelo", modelo)
-    db.commit()
-    return _modelos_out(db)
+def opcoes_out(db: Session, tipo: str) -> list[schemas.OpcaoModeloOut]:
+    return [
+        schemas.OpcaoModeloOut(id=o.id, nome=o.nome, padrao=o.padrao, provisorio=o.provisorio)
+        for o in biblioteca.opcoes(db, tipo)
+    ]
 
 
 @router.get("/vendas/{venda_id}/documentos/{tipo}", response_model=schemas.DocumentoVendaOut)
@@ -110,12 +70,21 @@ def documento(
     venda_id: int,
     tipo: docs.TipoDocumento,
     parte: int | None = None,
+    modelo_id: int | None = Query(None, description="outro modelo ativo do tipo"),
+    provisorio: bool = Query(False, description="usar o provisório do sistema"),
     usuario: Usuario = Depends(usuario_atual),
     db: Session = Depends(obter_db),
 ):
     """Documento da venda pronto para imprimir: modelo + valores da venda. Quem vê a venda
-    imprime (o vendedor, só as dele); nada de custo ou lucro sai nos documentos."""
+    imprime (o vendedor, só as dele); nada de custo ou lucro sai nos documentos. Sem
+    `modelo_id`, vale o padrão do tipo (ou o provisório do sistema, se não houver padrão)."""
     venda = obter_venda(db, venda_id, usuario)
+    if tipo in docs.SO_DA_CANCELADA and venda.status != StatusVenda.cancelada:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "O termo de devolução é da venda cancelada. Cancele a venda antes (Vendas → "
+            "Cancelar venda), informando os dados da devolução.",
+        )
     recebimento = None
     if parte is not None:
         if tipo != "recibo":
@@ -134,7 +103,7 @@ def documento(
             "Nada foi pago no ato desta venda (é toda financiada ou no carnê): o recibo é do "
             "banco ou de cada parcela no Asaas.",
         )
-    texto, provisorio = docs.modelo(db, tipo)
+    escolhido = biblioteca.escolher(db, tipo, modelo_id, usar_provisorio=provisorio)
     return schemas.DocumentoVendaOut(
         tipo=tipo,
         titulo=docs.TITULOS[tipo],
@@ -142,8 +111,11 @@ def documento(
         veiculo_id=venda.veiculo_id,
         parte_id=recebimento.id if recebimento else None,
         cancelada=venda.status != StatusVenda.ativa,
-        modelo=texto,
-        provisorio=provisorio,
+        modelo=escolhido.texto,
+        provisorio=escolhido.provisorio,
+        modelo_id=escolhido.modelo_id,
+        modelo_nome=escolhido.nome,
+        opcoes=opcoes_out(db, tipo),
         valores=docs.valores(db, venda, hoje(), recebimento),
-        variaveis=docs.VARIAVEIS,
+        variaveis=docs.variaveis(tipo),
     )

@@ -79,9 +79,11 @@ for modulo in (
     app.include_router(modulo.router)
 
 # ---------- Venda nova: configuração da venda e contrato, recibo e termo de garantia
-from app.rotas import documentos_venda  # noqa: E402
+from app.rotas import documentos_venda, modelos_documento  # noqa: E402
 
 app.include_router(documentos_venda.router)
+# Biblioteca de modelos de documentos (o texto do advogado; Configurações → Modelos)
+app.include_router(modelos_documento.router)
 # ---------- Despesas, resultado do mês, relatório do contador e metas ----------
 from app.despesas import conferir_pasta_privada  # noqa: E402
 from app.rotas import despesas, metas, relatorios, resultado  # noqa: E402

@@ -32,6 +32,7 @@ from app.models import (
     DebitoVeiculo,
     Despesa,
     DespesaRecorrente,
+    DevolucaoVenda,
     Documento,
     EtapaRegua,
     EtapaTransferencia,
@@ -40,6 +41,7 @@ from app.models import (
     InteresseVeiculo,
     LaudoProcedencia,
     MetaVendedor,
+    ModeloDocumento,
     Parcela,
     PosVenda,
     Usuario,
@@ -91,6 +93,10 @@ ENTIDADES: dict[type, str] = {
     # das duas etapas não entram: ativar, desligar e redefinir viram eventos próprios
     # (entidade "seguranca"), sem segredo nenhum no histórico.
     ConfiguracaoSeguranca: "configuracao_seguranca",
+    # Biblioteca de modelos de documentos (o texto inteiro entra: é o histórico das versões)
+    # e devolução da venda cancelada
+    ModeloDocumento: "modelo_documento",
+    DevolucaoVenda: "devolucao_venda",
 }
 
 # Dados pessoais de quem pediu aviso (o cadastro pode ser apagado a pedido, LGPD; o histórico
@@ -188,6 +194,10 @@ def _rotulo(obj: Any) -> str:
         return f"documento ({obj.tipo}) do {dono}: {obj.nome_original}"
     if isinstance(obj, ConfiguracaoSeguranca):
         return "de segurança"
+    if isinstance(obj, ModeloDocumento):
+        return f"modelo de documento ({obj.tipo}): {obj.nome}"
+    if isinstance(obj, DevolucaoVenda):
+        return f"devolução da venda nº {obj.venda_id}"
     return f"nº {obj.id}"
 
 

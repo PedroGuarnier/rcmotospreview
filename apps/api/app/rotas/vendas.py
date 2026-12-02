@@ -28,6 +28,7 @@ _CARGA = (
     selectinload(Venda.comissao),
     selectinload(Venda.cobranca).selectinload(Cobranca.parcelas),
     selectinload(Venda.pagamentos),
+    selectinload(Venda.devolucao),
 )
 
 
@@ -113,6 +114,11 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
         "motivo_cancelamento": venda.motivo_cancelamento,
         "cancelada_em": venda.cancelada_em,
         "cobranca": resumo_cobranca(venda),
+        "entregue_em": venda.entregue_em,
+        "km_entrega": venda.km_entrega,
+        "devolucao": schemas.DevolucaoOut.model_validate(venda.devolucao, from_attributes=True)
+        if venda.devolucao is not None
+        else None,
         "aviso": aviso,
     }
     if pode(usuario, P.custos_ver):
@@ -212,10 +218,49 @@ def cancelar(
     db: Session = Depends(obter_db),
 ):
     venda = _obter(db, venda_id, usuario)
-    removidos = servicos.cancelar_venda(db, venda, dados.motivo, usuario)
+    removidos = servicos.cancelar_venda(db, venda, dados.motivo, usuario, dados.devolucao)
     db.commit()
     avisos = [cobranca.cancelar_no_asaas(db, venda.id)]
     if removidos:
         avisos.append("Saiu do estoque o veículo recebido na troca: " + "; ".join(removidos) + ".")
     aviso = " ".join(a for a in avisos if a) or None
     return serializar(_obter(db, venda.id, usuario), usuario, aviso)
+
+
+@router.put("/{venda_id}/devolucao", response_model=schemas.VendaOut)
+def editar_devolucao(
+    venda_id: int,
+    dados: schemas.DevolucaoEditar,
+    usuario: Usuario = Depends(exigir(P.vendas_cancelar)),
+    db: Session = Depends(obter_db),
+):
+    """Dados da devolução da venda cancelada (termo de devolução), informados depois do
+    cancelamento ou corrigidos. O corpo inteiro substitui o que estava."""
+    venda = _obter(db, venda_id, usuario)
+    servicos.gravar_devolucao(venda, dados)
+    db.commit()
+    return serializar(_obter(db, venda.id, usuario), usuario)
+
+
+@router.patch("/{venda_id}/entrega", response_model=schemas.VendaOut)
+def editar_entrega(
+    venda_id: int,
+    dados: schemas.EntregaEditar,
+    usuario: Usuario = Depends(exigir(P.vendas_registrar)),
+    db: Session = Depends(obter_db),
+):
+    """Data/hora e km da entrega do veículo (termo de responsabilidade). Quem registra vendas
+    corrige nas que vê (o vendedor, nas dele); na venda cancelada, só quem cancela vendas."""
+    venda = _obter(db, venda_id, usuario)
+    if venda.status != StatusVenda.ativa and not pode(usuario, P.vendas_cancelar):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Venda cancelada: só quem cancela vendas altera a entrega."
+        )
+    campos = dados.model_dump(exclude_unset=True)
+    atual = schemas.EntregaEditar(
+        entregue_em=campos.get("entregue_em", venda.entregue_em),
+        km_entrega=campos.get("km_entrega", venda.km_entrega),
+    )
+    servicos.editar_entrega(venda, atual)
+    db.commit()
+    return serializar(_obter(db, venda.id, usuario), usuario)

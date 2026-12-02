@@ -21,9 +21,11 @@ from app import validacao
 from app.models import (
     AcaoEtapa,
     FormaDespesa,
+    FormaDevolucao,
     FormaPagamento,
     MeioPagamento,
     OrigemInteressado,
+    OrigemModelo,
     Perfil,
     RegraComissao,
     Semaforo,
@@ -505,8 +507,48 @@ class VendaPrevia(BaseModel):
     avisos: list[str]
 
 
+class DevolucaoEditar(BaseModel):
+    """Dados da devolução (termo de devolução). Todos opcionais: o que faltar sai no termo
+    como linha para preencher à mão. No PUT, o corpo inteiro substitui o que estava."""
+
+    data_devolucao: date | None = None
+    km_devolucao: int | None = Field(None, ge=0, le=2_000_000)
+    valor_devolvido: Valor | None = None
+    forma_devolucao: FormaDevolucao | None = None
+    valor_retido: Valor | None = None
+    motivo_retencao: TextoOpcional = Field(None, max_length=300)
+    observacoes: TextoOpcional = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _conferir(self) -> Self:
+        if self.valor_retido and not self.motivo_retencao:
+            raise ValueError("Informe o motivo da retenção do valor retido.")
+        return self
+
+
+class DevolucaoOut(BaseModel):
+    data_devolucao: date | None
+    km_devolucao: int | None
+    valor_devolvido: Decimal | None
+    forma_devolucao: FormaDevolucao | None
+    valor_retido: Decimal | None
+    motivo_retencao: str | None
+    observacoes: str | None
+    atualizado_em: datetime
+
+
 class VendaCancelar(BaseModel):
     motivo: Texto = Field(max_length=300)
+    # Opcional: dados da devolução já no ato (dá para preencher ou corrigir depois)
+    devolucao: DevolucaoEditar | None = None
+
+
+class EntregaEditar(BaseModel):
+    """Entrega do veículo (termo de responsabilidade). `entregue_em` com fuso (ISO 8601); sem
+    fuso, vale o horário da loja."""
+
+    entregue_em: datetime | None = None
+    km_entrega: int | None = Field(None, ge=0, le=2_000_000)
 
 
 class ComissaoResumo(BaseModel):
@@ -589,6 +631,11 @@ class VendaOut(BaseModel):
     comissao: ComissaoResumo | None = None
     # parcelado na loja: situação do carnê no Asaas
     cobranca: "CobrancaResumo | None" = None
+    # entrega do veículo (termo de responsabilidade)
+    entregue_em: datetime | None = None
+    km_entrega: int | None = None
+    # venda cancelada: dados da devolução (termo de devolução), se já informados
+    devolucao: DevolucaoOut | None = None
     # aviso para a tela depois da ação (ex.: cobranças que ficaram no Asaas no cancelamento)
     aviso: str | None = None
 
@@ -1712,11 +1759,23 @@ class LinhaVeiculoOut(BaseModel):
     aviso: str | None = None
 
 
+class OpcaoModeloOut(BaseModel):
+    """Um modelo que dá para escolher na emissão do documento."""
+
+    id: int | None  # None = provisório do sistema
+    nome: str
+    padrao: bool  # é o que sai sem escolher (o provisório, quando não há padrão)
+    provisorio: bool  # texto com a faixa "MODELO PROVISÓRIO"
+
+
 class NotificacaoOut(BaseModel):
     venda_id: int
     veiculo_id: int
     modelo: str
     provisorio: bool  # ainda é o modelo provisório (o do advogado não chegou)
+    modelo_id: int | None  # o modelo usado (None = provisório do sistema)
+    modelo_nome: str
+    opcoes: list[OpcaoModeloOut]  # padrão primeiro; o provisório sempre por último
     valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
     variaveis: dict[str, str]
     prazo: date
@@ -1745,15 +1804,6 @@ class ConfigLinhaOut(BaseModel):
     etapas: list[EtapaTransferenciaOut]
     variaveis_transferencia: dict[str, str]
     canal: str
-    notificacao_modelo: str
-    notificacao_provisoria: bool
-    notificacao_modelo_padrao: str  # o provisório do sistema (para restaurar)
-    variaveis_notificacao: dict[str, str]
-
-
-class NotificacaoModeloEditar(BaseModel):
-    # vazio = volta ao modelo provisório do sistema
-    modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
 
 
 # ---------- Despesas da loja, resultado do mês e metas por vendedor ----------
@@ -2376,33 +2426,133 @@ class ConfigVendaEditar(BaseModel):
     garantia_cobertura: TextoOpcional = Field(None, max_length=300)
 
 
-class ModeloDocumentoOut(BaseModel):
-    tipo: Literal["contrato", "recibo", "garantia"]
-    titulo: str
-    modelo: str
-    provisorio: bool
-    padrao: str  # o provisório do sistema (para restaurar)
-
-
-class ModelosVendaOut(BaseModel):
-    configuracao: ConfigVendaOut
-    modelos: list[ModeloDocumentoOut]
-    variaveis: dict[str, str]
-
-
-class ModeloDocumentoEditar(BaseModel):
-    # vazio = volta ao modelo provisório do sistema
-    modelo: Annotated[str | None, StringConstraints(max_length=20000)] = None
+TipoDocumentoVenda = Literal["contrato", "recibo", "garantia", "responsabilidade", "devolucao"]
+TipoModeloDocumento = Literal[
+    "contrato", "recibo", "garantia", "responsabilidade", "devolucao", "notificacao"
+]
 
 
 class DocumentoVendaOut(BaseModel):
-    tipo: Literal["contrato", "recibo", "garantia"]
+    tipo: TipoDocumentoVenda
     titulo: str
     venda_id: int
     veiculo_id: int
     parte_id: int | None  # recibo de uma entrada
     cancelada: bool
     modelo: str
-    provisorio: bool
+    provisorio: bool  # sai com a faixa "MODELO PROVISÓRIO"
+    modelo_id: int | None  # o modelo usado (None = provisório do sistema)
+    modelo_nome: str
+    opcoes: list[OpcaoModeloOut]  # padrão primeiro; o provisório sempre por último
     valores: dict[str, str | None]  # da venda; os da loja a página preenche (LOJA_*)
     variaveis: dict[str, str]
+
+
+# ---------- Biblioteca de modelos de documentos (Configurações → Modelos de documentos)
+
+NomeModelo = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+TextoModelo = Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+
+
+class LacunaOut(BaseModel):
+    linha: int  # 1, 2, 3… (linha do texto)
+    trecho: str  # "[NOME DO COMPRADOR]", "<<CPF>>", "XXXXX", "______"
+    campo: str | None  # campo sugerido para trocar (None: não dá para adivinhar)
+
+
+class AnaliseModeloOut(BaseModel):
+    desconhecidas: list[str]  # {campo} que o sistema não conhece (a gravação recusa)
+    ausentes: list[str]  # campos importantes do tipo que o texto não usa (só aviso)
+    lacunas: list[LacunaOut]  # trechos com cara de lacuna (só sugestão; podem ficar)
+    negrito_sem_fechar: list[int]  # linhas com ** sem par
+    usadas: list[str]  # campos conhecidos usados no texto
+
+
+class ModeloOut(BaseModel):
+    id: int
+    tipo: TipoModeloDocumento
+    nome: str
+    texto: str
+    padrao: bool
+    arquivado: bool
+    provisorio: bool  # o texto tem a faixa "MODELO PROVISÓRIO" (cópia do provisório)
+    origem: OrigemModelo  # escrito | word | texto
+    arquivo_nome: str | None
+    baseado_em_id: int | None
+    foi_padrao_em: datetime | None
+    pode_excluir: bool  # nunca foi padrão
+    criado_por: PessoaRef | None
+    criado_em: datetime
+    atualizado_em: datetime
+    analise: AnaliseModeloOut
+
+
+class TipoModelosOut(BaseModel):
+    tipo: TipoModeloDocumento
+    titulo: str
+    descricao: str
+    variaveis: dict[str, str]
+    importantes: list[str]
+    provisorio_texto: str  # o provisório do sistema (não editável; base para começar)
+    padrao_id: int | None  # None = vale o provisório
+    modelos: list[ModeloOut]  # padrão, ativos (recentes primeiro), arquivados
+
+
+class BibliotecaModelosOut(BaseModel):
+    tipos: list[TipoModelosOut]
+
+
+class ModeloCriar(BaseModel):
+    tipo: TipoModeloDocumento
+    nome: NomeModelo
+    texto: TextoModelo
+    origem: OrigemModelo = OrigemModelo.escrito
+    arquivo_nome: TextoOpcional = Field(None, max_length=200)
+    padrao: bool = False  # já tornar padrão ao salvar
+
+
+class ModeloEditar(BaseModel):
+    nome: NomeModelo | None = None
+    texto: TextoModelo | None = None
+
+
+class ModeloDuplicar(BaseModel):
+    nome: NomeModelo | None = None  # padrão: "<nome> (cópia)"
+
+
+class ImportacaoModeloOut(BaseModel):
+    """Texto lido do arquivo, ainda não salvo: a tela abre no editor e salva com POST."""
+
+    tipo: TipoModeloDocumento
+    texto: str
+    origem: OrigemModelo  # word | texto
+    arquivo_nome: str
+    nome_sugerido: str
+    avisos: list[str]
+    analise: AnaliseModeloOut
+
+
+class PreviaModeloEntrada(BaseModel):
+    tipo: TipoModeloDocumento
+    texto: Annotated[str, StringConstraints(max_length=100_000)]
+    venda_id: int | None = None  # None = exemplo ilustrativo
+
+
+class PreviaModeloOut(BaseModel):
+    tipo: TipoModeloDocumento
+    titulo: str
+    modelo: str
+    provisorio: bool
+    ilustrativo: bool  # valores de exemplo (sem venda escolhida): a tela marca
+    venda_id: int | None
+    valores: dict[str, str | None]  # os da loja a página preenche (LOJA_*)
+    variaveis: dict[str, str]
+    analise: AnaliseModeloOut
+
+
+class VendaParaPreviaOut(BaseModel):
+    id: int
+    data_venda: date
+    comprador: str
+    veiculo: str
+    cancelada: bool

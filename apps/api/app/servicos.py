@@ -12,6 +12,7 @@ from app.models import (
     Cliente,
     Comissao,
     Configuracao,
+    DevolucaoVenda,
     RegraComissao,
     Situacao,
     StatusComissao,
@@ -22,7 +23,7 @@ from app.models import (
     Venda,
 )
 from app.permissoes import P, pode
-from app.tempo import hoje
+from app.tempo import agora, hoje
 
 CENTAVO = Decimal("0.01")
 
@@ -166,6 +167,10 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
         imposto=calcular_imposto(dados.valor, veiculo.valor_compra, aliquota),
         observacoes=dados.observacoes,
         status=StatusVenda.ativa,
+        # Termo de responsabilidade: venda registrada no dia = entregue agora (editável na
+        # venda); com data passada, a hora da entrega fica para alguém informar.
+        entregue_em=datetime.now(UTC) if data_venda == hoje() else None,
+        km_entrega=veiculo.km,
     )
     db.add(venda)
     venda_pagamentos.gravar(db, venda, plano, usuario)
@@ -263,9 +268,17 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
         )
     prazo = data_venda + timedelta(days=linha.PRAZO_TRANSFERENCIA)
     vai.append(f"Transferência pelo comprador até {prazo:%d/%m/%Y} (30 dias), com lembretes.")
-    vai.append("Documentos para imprimir: contrato, recibo e termo de garantia.")
+    vai.append(
+        "Documentos para imprimir: contrato, recibo, termo de garantia e termo de "
+        "responsabilidade (com a data e a hora da entrega)."
+    )
 
     avisos: list[str] = []
+    if data_venda != hoje():
+        avisos.append(
+            "Venda com data passada: a data e a hora da entrega (termo de responsabilidade) "
+            "ficam em branco até alguém informar na venda."
+        )
     if existente is not None:
         avisos.append(
             f"Este CPF/CNPJ já é do cliente {existente.nome}: a venda vai para o cadastro dele "
@@ -316,7 +329,13 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
     )
 
 
-def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> list[str]:
+def cancelar_venda(
+    db: Session,
+    venda: Venda,
+    motivo: str,
+    usuario: Usuario,
+    devolucao: schemas.DevolucaoEditar | None = None,
+) -> list[str]:
     if venda.status != StatusVenda.ativa:
         raise erro(status.HTTP_409_CONFLICT, "Esta venda já está cancelada.")
     if venda.comissao is not None and venda.comissao.status == StatusComissao.paga:
@@ -334,7 +353,42 @@ def cancelar_venda(db: Session, venda: Venda, motivo: str, usuario: Usuario) -> 
     if venda.comissao is not None:
         venda.comissao.status = StatusComissao.cancelada
     mudar_situacao(venda.veiculo, Situacao.a_venda)
+    if devolucao is not None:
+        gravar_devolucao(venda, devolucao)
     return removidos
+
+
+def gravar_devolucao(venda: Venda, dados: schemas.DevolucaoEditar) -> DevolucaoVenda:
+    """Dados da devolução da venda cancelada (termo de devolução): no ato do cancelamento ou
+    depois. Substitui o que estava. Só registra o que a loja devolveu: nada vai ao Asaas."""
+    if venda.status != StatusVenda.cancelada:
+        raise erro(
+            status.HTTP_409_CONFLICT,
+            "Os dados da devolução são da venda cancelada. Cancele a venda antes.",
+        )
+    if dados.data_devolucao is not None and dados.data_devolucao < venda.data_venda:
+        raise erro(422, "A data da devolução é anterior à data da venda.")
+    dev = venda.devolucao
+    if dev is None:
+        dev = DevolucaoVenda()
+        venda.devolucao = dev
+    for campo, valor in dados.model_dump().items():
+        if isinstance(valor, Decimal):
+            valor = valor.quantize(CENTAVO)
+        setattr(dev, campo, valor)
+    return dev
+
+
+def editar_entrega(venda: Venda, dados: schemas.EntregaEditar) -> None:
+    """Data/hora e km da entrega (termo de responsabilidade). Sem fuso, vale o da loja."""
+    momento = dados.entregue_em
+    if momento is not None:
+        if momento.tzinfo is None:
+            momento = momento.replace(tzinfo=agora().tzinfo)
+        if momento > datetime.now(UTC) + timedelta(minutes=5):
+            raise erro(422, "A entrega não pode ficar no futuro.")
+    venda.entregue_em = momento
+    venda.km_entrega = dados.km_entrega
 
 
 def recalcular_venda_do_veiculo(veiculo: Veiculo) -> None:

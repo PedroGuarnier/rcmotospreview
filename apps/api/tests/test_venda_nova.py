@@ -1,5 +1,6 @@
 """Venda nova: partes do pagamento (entradas, troca, financiamento, parcelado na loja),
-Tabela Price e regra dos centavos, documentos (contrato, recibo, garantia) e a migração."""
+Tabela Price e regra dos centavos, documentos (contrato, recibo, garantia; os termos de
+responsabilidade e de devolução em test_modelos_documento.py) e a migração."""
 
 import importlib.util
 from datetime import timedelta
@@ -548,9 +549,7 @@ def test_permissoes_da_configuracao_e_dos_documentos(dono, gerente, financeiro, 
     assert vendedor.get("/configuracoes/venda").status_code == 200  # a tela de venda lê a taxa
     for api in (gerente, financeiro, vendedor):
         assert api.put("/configuracoes/venda", json={"crediario_taxa_mes": "1"}).status_code == 403
-        assert api.get("/configuracoes/venda/modelos").status_code == 403
-        r = api.put("/configuracoes/venda/modelos/contrato", json={"modelo": "x"})
-        assert r.status_code == 403
+    # os modelos dos documentos ficam na biblioteca (tests/test_modelos_documento.py)
     assert dono.put("/configuracoes/venda", json={"crediario_taxa_mes": "10.5"}).status_code == 422
 
     outro = criar_usuario(Perfil.vendedor, email="outro@teste.com")
@@ -709,25 +708,34 @@ def test_contrato_a_vista_nao_fala_em_entrada(dono):
     assert recibo["valor_recibo"] == "R$ 14.900,00"
 
 
-def test_modelo_editado_pelo_dono(dono):
-    modelos = dono.get("/configuracoes/venda/modelos").json()
-    assert [m["tipo"] for m in modelos["modelos"]] == ["contrato", "recibo", "garantia"]
-    assert all(m["provisorio"] for m in modelos["modelos"])
-    r = dono.put("/configuracoes/venda/modelos/recibo", json={"modelo": "Recibo {nao_existe}"})
-    assert r.status_code == 422 and "{nao_existe}" in r.json()["detail"]
-    r = dono.put(
-        "/configuracoes/venda/modelos/recibo",
-        json={"modelo": "RECIBO\nRecebi de {comprador} {valor_recibo}."},
+def test_modelo_da_biblioteca_sai_no_documento(dono):
+    """O padrão da biblioteca vale para o documento; sem padrão, volta o provisório."""
+    tipo = dono.get("/configuracoes/modelos/tipos/recibo").json()
+    assert tipo["padrao_id"] is None and tipo["modelos"] == []
+    r = dono.post(
+        "/configuracoes/modelos",
+        json={"tipo": "recibo", "nome": "Recibo {nao_existe}", "texto": "Recibo {nao_existe}"},
     )
-    recibo = next(m for m in r.json()["modelos"] if m["tipo"] == "recibo")
-    assert recibo["provisorio"] is False and recibo["modelo"].startswith("RECIBO")
+    assert r.status_code == 422 and "{nao_existe}" in r.json()["detail"]
+    r = dono.post(
+        "/configuracoes/modelos",
+        json={
+            "tipo": "recibo",
+            "nome": "Advogado",
+            "texto": "RECIBO\nRecebi de {comprador} {valor_recibo}.",
+            "padrao": True,
+        },
+    )
+    assert r.status_code == 201, r.text
     v = novo_veiculo(dono)
     venda = vender(dono, v["id"], [{"tipo": "entrada", "valor": "14900"}]).json()
     doc = dono.get(f"/vendas/{venda['id']}/documentos/recibo").json()
     assert doc["modelo"].startswith("RECIBO") and doc["provisorio"] is False
-    # vazio volta ao provisório
-    r = dono.put("/configuracoes/venda/modelos/recibo", json={"modelo": "  "})
-    assert next(m for m in r.json()["modelos"] if m["tipo"] == "recibo")["provisorio"] is True
+    assert doc["modelo_nome"] == "Advogado"
+    # voltar ao provisório
+    dono.post("/configuracoes/modelos/tipos/recibo/provisorio")
+    doc = dono.get(f"/vendas/{venda['id']}/documentos/recibo").json()
+    assert doc["provisorio"] is True and doc["modelo_id"] is None
 
 
 # ---------- caminho rápido e assistente

@@ -363,6 +363,11 @@ class Venda(Base):
     observacoes: Mapped[str | None] = mapped_column(Text)
     # Venda nova: preço anunciado no dia da venda (desconto ou acréscimo no contrato e na tela)
     preco_anunciado: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    # Entrega do veículo ao comprador (termo de responsabilidade): data e hora em que o
+    # comprador passa a responder pelo veículo. Venda registrada no dia: o momento do registro;
+    # venda com data passada: vazio até alguém informar. km na entrega: o do cadastro na venda.
+    entregue_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    km_entrega: Mapped[int | None] = mapped_column(Integer)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -378,6 +383,10 @@ class Venda(Base):
         back_populates="venda",
         cascade="all, delete-orphan",
         order_by="VendaPagamento.ordem, VendaPagamento.id",
+    )
+    # Venda cancelada: dados da devolução do veículo (termo de devolução / distrato)
+    devolucao: Mapped["DevolucaoVenda | None"] = relationship(
+        back_populates="venda", uselist=False, cascade="all, delete-orphan"
     )
 
 
@@ -964,14 +973,12 @@ class EtapaTransferencia(Base):
 
 
 class ConfiguracaoLinha(Base):
-    """Ajustes da linha do veículo feitos pelo dono. Linha única (id = 1)."""
+    """Ajustes da linha do veículo feitos pelo dono. Linha única (id = 1). O modelo da
+    notificação extrajudicial fica na biblioteca de modelos (`modelos_documento`)."""
 
     __tablename__ = "configuracao_linha"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Modelo da notificação extrajudicial (vazio = modelo provisório do sistema, até o
-    # advogado da loja mandar o oficial).
-    notificacao_modelo: Mapped[str | None] = mapped_column(Text)
     # As etapas padrão dos lembretes de transferência já foram criadas.
     transferencia_etapas_criadas: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
@@ -1077,8 +1084,8 @@ class VendaPagamento(Base):
 
 
 class ConfiguracaoVenda(Base):
-    """Ajustes da venda feitos pelo dono. Linha única (id = 1): taxa do crediário, garantia e
-    os modelos do contrato, do recibo e do termo de garantia (vazio = modelo provisório)."""
+    """Ajustes da venda feitos pelo dono. Linha única (id = 1): taxa do crediário e garantia.
+    Os modelos dos documentos ficam na biblioteca de modelos (`modelos_documento`)."""
 
     __tablename__ = "configuracao_venda"
 
@@ -1090,12 +1097,107 @@ class ConfiguracaoVenda(Base):
     garantia_dias: Mapped[int | None] = mapped_column(Integer, default=90)
     garantia_km: Mapped[int | None] = mapped_column(Integer)
     garantia_cobertura: Mapped[str | None] = mapped_column(String(300))
-    contrato_modelo: Mapped[str | None] = mapped_column(Text)
-    recibo_modelo: Mapped[str | None] = mapped_column(Text)
-    garantia_modelo: Mapped[str | None] = mapped_column(Text)
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+# ---------- Biblioteca de modelos de documentos e devolução da venda ----------
+
+
+class TipoModelo(enum.StrEnum):
+    """Documentos que saem do sistema com texto de modelo (o do advogado ou o provisório)."""
+
+    contrato = "contrato"
+    recibo = "recibo"
+    garantia = "garantia"
+    responsabilidade = "responsabilidade"  # termo de responsabilidade (entrega)
+    devolucao = "devolucao"  # termo de devolução / distrato (venda cancelada)
+    notificacao = "notificacao"  # notificação extrajudicial (transferência não feita)
+
+
+class OrigemModelo(enum.StrEnum):
+    escrito = "escrito"  # escrito ou colado no sistema
+    word = "word"  # importado de um .docx
+    texto = "texto"  # importado de um .txt
+
+
+class ModeloDocumento(Base):
+    """Um texto de modelo de documento da loja. Vários por tipo (versões, modelos de
+    advogados diferentes); no máximo um padrão por tipo (índice único parcial). Sem padrão,
+    vale o provisório do sistema, embutido no código. Arquivar tira da lista de escolha sem
+    apagar; o histórico de cada mudança fica no audit log."""
+
+    __tablename__ = "modelos_documento"
+    __table_args__ = (
+        Index(
+            "uq_modelos_documento_padrao",
+            "tipo",
+            unique=True,
+            postgresql_where=text("padrao"),
+        ),
+        CheckConstraint("NOT (padrao AND arquivado)", name="ck_modelos_documento_padrao_ativo"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[TipoModelo] = mapped_column(_enum(TipoModelo), index=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    texto: Mapped[str] = mapped_column(Text)
+    padrao: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    arquivado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    origem: Mapped[OrigemModelo] = mapped_column(
+        _enum(OrigemModelo), default=OrigemModelo.escrito, server_default=text("'escrito'")
+    )
+    arquivo_nome: Mapped[str | None] = mapped_column(String(200))  # importado: nome do arquivo
+    # Duplicado de outro modelo (nova versão a partir de uma existente)
+    baseado_em_id: Mapped[int | None] = mapped_column(
+        ForeignKey("modelos_documento.id", ondelete="SET NULL")
+    )
+    # Primeira vez que virou padrão: modelo que já foi usado não é excluído (só arquivado)
+    foi_padrao_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    criado_por: Mapped[Usuario | None] = relationship()
+
+
+class FormaDevolucao(enum.StrEnum):
+    pix = "pix"
+    dinheiro = "dinheiro"
+    transferencia = "transferencia"
+    estorno_cartao = "estorno_cartao"
+    outro = "outro"
+
+
+class DevolucaoVenda(Base):
+    """Dados da devolução do veículo na venda cancelada (termo de devolução / distrato).
+    Preenchidos no cancelamento ou depois, por quem cancela vendas. Só registra o que a loja
+    devolveu: nada é estornado no Asaas por aqui."""
+
+    __tablename__ = "devolucoes_venda"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id", ondelete="CASCADE"), unique=True)
+    data_devolucao: Mapped[date | None] = mapped_column(Date)
+    km_devolucao: Mapped[int | None] = mapped_column(Integer)
+    valor_devolvido: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    forma_devolucao: Mapped[FormaDevolucao | None] = mapped_column(_enum(FormaDevolucao))
+    valor_retido: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    motivo_retencao: Mapped[str | None] = mapped_column(String(300))
+    observacoes: Mapped[str | None] = mapped_column(Text)  # estado do veículo e observações
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    venda: Mapped[Venda] = relationship(back_populates="devolucao")
+
+    @property
+    def veiculo_id(self) -> int | None:  # o audit log liga a devolução ao veículo
+        return self.venda.veiculo_id if self.venda is not None else None
 
 
 # ---------- Despesas da loja e metas por vendedor ----------
