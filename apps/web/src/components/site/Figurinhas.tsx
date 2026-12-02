@@ -5,19 +5,48 @@ import { useRef } from "react";
 import { IlustracaoVeiculo } from "./ilustracao";
 import { Barras } from "./pecas";
 
+/** Cores de figurinha para a troca sem movimento (a última volta à cor original). */
+const CORES = ["var(--coral)", "var(--menta)", "var(--lilas)", "#fff"];
+
 /**
- * Figurinha decorativa que dá para arrastar com o mouse (ou caneta) e soltar em outro lugar.
- * No toque ela só dá um giro: arrastar com o dedo seria rolar a página, e a rolagem é de quem lê.
+ * Figurinha decorativa: um clique ou toque dá um giro nela; com o mouse (ou caneta) também dá para
+ * arrastar e soltar em outro lugar. No toque não arrasta: arrastar com o dedo seria rolar a página,
+ * e a rolagem é de quem lê. Com movimento reduzido, em vez do giro a figurinha troca de cor.
  * Volta ao lugar ao recarregar. Decorativa: fora do teclado e do leitor de tela.
  */
 function Arrastavel({ className, children }: { className: string; children: React.ReactNode }) {
   const el = useRef<HTMLSpanElement>(null);
-  const arrasto = useRef<{ x: number; y: number; dx: number; dy: number; id: number } | null>(null);
+  const arrasto = useRef<{
+    x: number;
+    y: number;
+    dx: number;
+    dy: number;
+    id: number;
+    moveu: boolean;
+  } | null>(null);
   const pos = useRef({ x: 0, y: 0 });
 
   function aplicar() {
     el.current?.style.setProperty("--arrasto-x", `${pos.current.x}px`);
     el.current?.style.setProperty("--arrasto-y", `${pos.current.y}px`);
+  }
+
+  function girar(alvo: HTMLSpanElement) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      // sem animação: a figurinha troca de cor, na hora
+      const i = (Number(alvo.dataset.cor ?? 0) + 1) % (CORES.length + 1);
+      if (i === 0) {
+        delete alvo.dataset.cor;
+        alvo.style.removeProperty("background");
+      } else {
+        alvo.dataset.cor = String(i);
+        alvo.style.background = CORES[i - 1];
+      }
+      return;
+    }
+    delete alvo.dataset.giro;
+    void alvo.offsetWidth;
+    alvo.dataset.giro = "";
   }
 
   return (
@@ -29,26 +58,37 @@ function Arrastavel({ className, children }: { className: string; children: Reac
         if (e.pointerType === "touch" || e.button !== 0) return;
         e.preventDefault();
         e.currentTarget.setPointerCapture(e.pointerId);
-        arrasto.current = { x: e.clientX, y: e.clientY, dx: pos.current.x, dy: pos.current.y, id: e.pointerId };
-        e.currentTarget.dataset.arrastando = "";
+        arrasto.current = {
+          x: e.clientX,
+          y: e.clientY,
+          dx: pos.current.x,
+          dy: pos.current.y,
+          id: e.pointerId,
+          moveu: false,
+        };
       }}
       onPointerMove={(e) => {
         const a = arrasto.current;
         if (!a || a.id !== e.pointerId) return;
+        if (!a.moveu) {
+          // só vira arrasto depois de andar uns pixels; antes disso, é clique
+          if (Math.hypot(e.clientX - a.x, e.clientY - a.y) < 5) return;
+          a.moveu = true;
+          e.currentTarget.dataset.arrastando = "";
+        }
         pos.current = { x: a.dx + e.clientX - a.x, y: a.dy + e.clientY - a.y };
         aplicar();
       }}
       onPointerUp={(e) => {
         if (e.pointerType === "touch") {
-          // no toque: um giro rápido (a animação some com prefers-reduced-motion)
-          const alvo = e.currentTarget;
-          delete alvo.dataset.giro;
-          void alvo.offsetWidth;
-          alvo.dataset.giro = "";
+          girar(e.currentTarget);
           return;
         }
+        const a = arrasto.current;
+        if (!a || a.id !== e.pointerId) return;
         arrasto.current = null;
         delete e.currentTarget.dataset.arrastando;
+        if (!a.moveu) girar(e.currentTarget);
       }}
       onPointerCancel={(e) => {
         arrasto.current = null;
