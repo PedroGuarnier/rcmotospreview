@@ -27,10 +27,20 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
   return (
     <article className="superficie flex flex-col overflow-hidden border-0">
       <Link href={`/estoque/${v.id}`} className="group block">
-        <div className={`relative bg-nevoa/25 ${v.foto_capa ? "aspect-[4/3]" : "h-28 sm:aspect-[4/3] sm:h-auto"}`}>
+        <div
+          className={`relative bg-nevoa/25 ${v.foto_capa || v.ilustracao_url ? "aspect-[4/3]" : "h-28 sm:aspect-[4/3] sm:h-auto"}`}
+        >
           {v.foto_capa ? (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
             <img src={v.foto_capa} alt="" loading="lazy" className="size-full object-cover" />
+          ) : v.ilustracao_url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- desenho já preparado pela API
+            <img
+              src={v.ilustracao_url}
+              alt=""
+              loading="lazy"
+              className="size-full object-contain px-5 pb-3 pt-14 sm:pt-16"
+            />
           ) : (
             <div className="grid size-full place-items-center text-sm text-suave">Sem foto</div>
           )}

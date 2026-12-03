@@ -269,6 +269,8 @@ class VeiculoOut(BaseModel):
     situacao_desde: datetime
     dias_na_situacao: int
     foto_capa: str | None
+    # desenho do veículo (aparece enquanto não há foto)
+    ilustracao_url: str | None = None
     # Tem laudo de procedência que vale (a mesma regra do site). Sem ele, o veículo à venda
     # aparece no site sem laudo: a tela avisa, mas não impede.
     laudo_valido: bool
@@ -833,6 +835,8 @@ class VeiculoPublico(BaseModel):
     # A placa completa não é publicada (evita clonagem): só o início e o final.
     placa_mascarada: str | None
     fotos: list[FotoOut]
+    # desenho do veículo, para quando ainda não há foto (a foto passa na frente)
+    ilustracao_url: str | None = None
     dias_na_loja: int
     semaforo: Semaforo | None
     # Última mudança no anúncio (sitemap e versão da imagem de compartilhamento)

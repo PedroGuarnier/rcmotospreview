@@ -457,6 +457,16 @@
   width: calc(100cqw - 2 * var(--margem));
   height: auto;
 }
+/* o desenho do próprio veículo (imagem com fundo transparente e contorno de figurinha): ocupa o
+   quadro acima do aviso, inteiro, assentado embaixo como a silhueta */
+.site .figurinha__desenho {
+  /* folga em cima para o selo "chegou esta semana" não encostar no guidão */
+  --topo: max(var(--margem), 2.6rem);
+  top: var(--topo);
+  height: calc(100% - var(--topo) - var(--chao));
+  object-fit: contain;
+  object-position: center bottom;
+}
 .site .figurinha__aviso {
   position: absolute;
   left: 0.6rem;
@@ -2964,6 +2974,13 @@
   top: 47%;
   bottom: auto;
   translate: 0 -56%;
+}
+.site .produto__arte .figurinha__desenho {
+  --topo: var(--margem);
+  top: var(--topo);
+  bottom: var(--chao);
+  translate: none;
+  object-position: center;
 }
 .site .produto__arte .figurinha__arte[data-silhueta^="carro"] {
   left: 6cqw;

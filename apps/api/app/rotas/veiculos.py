@@ -67,6 +67,7 @@ def _resumo(veiculo: Veiculo, com_custos: bool) -> dict:
         "situacao_desde": veiculo.situacao_desde,
         "dias_na_situacao": max(dias, 0),
         "foto_capa": fotos.url(veiculo.fotos[0].miniatura) if veiculo.fotos else None,
+        "ilustracao_url": fotos.url(veiculo.ilustracao) if veiculo.ilustracao else None,
         "laudo_valido": procedencia.laudo_valido(veiculo) is not None,
     }
     if com_custos:
@@ -310,6 +311,8 @@ def excluir(
             "Este veículo tem venda registrada e não pode ser excluído.",
         )
     arquivos = [c for f in veiculo.fotos for c in (f.arquivo, f.miniatura)]
+    if veiculo.ilustracao:
+        arquivos.append(veiculo.ilustracao)
     # documentos anexados (privados): saem pelo ORM (histórico) e o arquivo some do disco
     privados = documentos.excluir_do_veiculo(db, veiculo.id)
     db.delete(veiculo)
@@ -443,6 +446,51 @@ def remover_foto(
     veiculo.fotos.remove(foto)
     db.commit()
     fotos.apagar_arquivos(*arquivos)
+    return _detalhe(_obter(db, veiculo.id), usuario)
+
+
+# ---------- Ilustração (desenho) ----------
+
+
+@router.put("/{veiculo_id}/ilustracao", response_model=schemas.VeiculoDetalhe)
+def enviar_ilustracao(
+    veiculo_id: int,
+    arquivo: UploadFile = File(...),
+    usuario: Usuario = Depends(exigir(P.estoque_editar)),
+    db: Session = Depends(obter_db),
+):
+    """Põe ou troca o desenho do veículo (fundo transparente). Vai para o audit log pelo ORM."""
+    veiculo = _obter(db, veiculo_id, travar=True)
+    db.info["usuario"] = usuario
+    novo = fotos.salvar_ilustracao(veiculo.id, fotos.ler_com_limite(arquivo))
+    antigo = veiculo.ilustracao
+    try:
+        veiculo.ilustracao = novo
+        db.commit()
+    except Exception:
+        fotos.apagar_arquivos(novo)
+        raise
+    if antigo:
+        fotos.apagar_arquivos(antigo)
+    db.expire_all()
+    return _detalhe(_obter(db, veiculo.id), usuario)
+
+
+@router.delete("/{veiculo_id}/ilustracao", response_model=schemas.VeiculoDetalhe)
+def remover_ilustracao(
+    veiculo_id: int,
+    usuario: Usuario = Depends(exigir(P.estoque_editar)),
+    db: Session = Depends(obter_db),
+):
+    veiculo = _obter(db, veiculo_id, travar=True)
+    if not veiculo.ilustracao:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Este veículo não tem ilustração.")
+    db.info["usuario"] = usuario
+    antigo = veiculo.ilustracao
+    veiculo.ilustracao = None
+    db.commit()
+    fotos.apagar_arquivos(antigo)
+    db.expire_all()
     return _detalhe(_obter(db, veiculo.id), usuario)
 
 

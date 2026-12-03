@@ -174,22 +174,44 @@ export function Capa({
       />
     );
   }
-  return <Figurinha veiculo={veiculo} />;
+  return <Figurinha veiculo={veiculo} urgente={urgente} />;
 }
 
-/** Ilustração-figurinha de um veículo sem foto, sobre o fundo dele. */
-export function Figurinha({ veiculo, titulo }: { veiculo: VeiculoPublico; titulo?: string }) {
+/**
+ * Ilustração-figurinha de um veículo sem foto, sobre o fundo dele: o desenho do próprio veículo
+ * (enviado pela equipe) ou, sem ele, a silhueta do tipo certo na cor do cadastro.
+ */
+export function Figurinha({
+  veiculo,
+  titulo,
+  urgente = false,
+}: {
+  veiculo: VeiculoPublico;
+  titulo?: string;
+  urgente?: boolean;
+}) {
   const fundo = fundoDaFigurinha(veiculo.id, veiculo.cor);
   return (
     <span className="figurinha" style={{ "--fundo": fundo } as React.CSSProperties} data-escuro={fundo === "#1610C4" || undefined}>
-      <IlustracaoVeiculo
-        tipo={veiculo.tipo}
-        marca={veiculo.marca}
-        modelo={veiculo.modelo}
-        cor={veiculo.cor}
-        className="figurinha__arte"
-        titulo={titulo}
-      />
+      {veiculo.ilustracao_url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- desenho já preparado pela API
+        <img
+          className="figurinha__arte figurinha__desenho"
+          src={veiculo.ilustracao_url}
+          alt={titulo ?? ""}
+          loading={urgente ? "eager" : "lazy"}
+          decoding="async"
+        />
+      ) : (
+        <IlustracaoVeiculo
+          tipo={veiculo.tipo}
+          marca={veiculo.marca}
+          modelo={veiculo.modelo}
+          cor={veiculo.cor}
+          className="figurinha__arte"
+          titulo={titulo}
+        />
+      )}
       <span className="figurinha__aviso">Ilustração · fotos em breve</span>
     </span>
   );

@@ -53,6 +53,30 @@ def salvar_foto(veiculo_id: int, dados: bytes) -> tuple[str, str]:
     return f"{base}.jpg", f"{base}_mini.jpg"
 
 
+LADO_MAX_ILUSTRACAO = 1600
+
+
+def salvar_ilustracao(veiculo_id: int, dados: bytes) -> str:
+    """Grava a ilustração do veículo (desenho) como PNG, mantendo o fundo transparente e sem
+    metadados. Devolve o caminho relativo a UPLOADS_DIR. Nome novo a cada envio: a URL muda e
+    nenhum cache mostra o desenho antigo."""
+    invalida = HTTPException(422, "Arquivo inválido: envie um desenho PNG, WebP ou JPG.")
+    try:
+        img = Image.open(io.BytesIO(dados))
+        if img.format not in FORMATOS:
+            raise invalida
+        img = ImageOps.exif_transpose(img)
+        img = img.convert("RGBA")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
+        raise invalida from exc
+    img.thumbnail((LADO_MAX_ILUSTRACAO, LADO_MAX_ILUSTRACAO), Image.Resampling.LANCZOS)
+    pasta = obter_config().uploads_dir / "veiculos" / str(veiculo_id)
+    pasta.mkdir(parents=True, exist_ok=True)
+    relativo = f"veiculos/{veiculo_id}/ilustracao-{uuid.uuid4().hex}.png"
+    img.save(obter_config().uploads_dir / relativo, "PNG", optimize=True)
+    return relativo
+
+
 def apagar_arquivos(*caminhos: str) -> None:
     raiz = obter_config().uploads_dir
     for caminho in caminhos:

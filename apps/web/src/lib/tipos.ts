@@ -103,6 +103,8 @@ export interface Veiculo {
   situacao_desde: string;
   dias_na_situacao: number;
   foto_capa: string | null;
+  /** desenho do veículo (fundo transparente): aparece enquanto não há foto */
+  ilustracao_url: string | null;
   /** tem laudo de procedência que vale (a mesma regra do site) */
   laudo_valido: boolean;
   valor_compra: string | null;
@@ -408,6 +410,8 @@ export interface VeiculoPublico {
   preco: string;
   placa_mascarada: string | null;
   fotos: Foto[];
+  /** desenho do veículo, para quando ainda não há foto (a foto passa na frente) */
+  ilustracao_url: string | null;
   dias_na_loja: number;
   semaforo: Semaforo | null;
   /** última mudança no anúncio (sitemap e versão da imagem de compartilhamento) */

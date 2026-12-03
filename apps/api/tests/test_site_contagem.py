@@ -251,6 +251,7 @@ def test_nada_novo_vaza_no_site(anonimo, dono):
         "preco",
         "placa_mascarada",
         "fotos",
+        "ilustracao_url",
         "dias_na_loja",
         "semaforo",
         "atualizado_em",

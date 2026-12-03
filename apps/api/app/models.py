@@ -180,6 +180,9 @@ class Veiculo(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     observacoes: Mapped[str | None] = mapped_column(Text)
+    # Ilustração (desenho com fundo transparente, PNG relativo a UPLOADS_DIR): aparece no site e
+    # nas telas enquanto o veículo não tem foto. Não é foto: a primeira foto passa na frente.
+    ilustracao: Mapped[str | None] = mapped_column(String(255))
     # RENAVE: entrada do veículo no estoque da loja (vazia = pendente). Sem integração: a
     # entrada é feita no sistema do RENAVE e a equipe anota aqui.
     renave_entrada_em: Mapped[date | None] = mapped_column(Date)

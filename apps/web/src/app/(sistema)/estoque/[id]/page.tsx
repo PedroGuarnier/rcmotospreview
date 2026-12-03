@@ -84,6 +84,84 @@ function Secao({ titulo, acoes, children }: { titulo: string; acoes?: React.Reac
   );
 }
 
+/**
+ * Desenho do veículo (fundo transparente): aparece no site e nas listas enquanto não há foto. Não é
+ * foto: a primeira foto passa na frente sozinha, sem precisar tirar o desenho.
+ */
+function Ilustracao({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe) => void }) {
+  const pode = usePode();
+  const editar = pode("estoque.editar");
+  const entrada = useRef<HTMLInputElement>(null);
+  const { ocupado, erro, executar } = useAcao();
+  if (!v.ilustracao_url && !editar) return null;
+
+  function enviar(arquivos: FileList | null) {
+    const arquivo = arquivos?.[0];
+    if (!arquivo) return;
+    executar(async () => {
+      aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "PUT", arquivo }));
+    }).finally(() => {
+      if (entrada.current) entrada.current.value = "";
+    });
+  }
+
+  return (
+    <Secao
+      titulo="Ilustração (desenho)"
+      acoes={
+        editar && (
+          <>
+            <input
+              ref={entrada}
+              type="file"
+              accept="image/png,image/webp,image/jpeg"
+              hidden
+              onChange={(e) => enviar(e.target.files)}
+            />
+            <Botao tom="neutro" pequeno ocupado={ocupado} onClick={() => entrada.current?.click()}>
+              {v.ilustracao_url ? "Trocar desenho" : "+ Adicionar desenho"}
+            </Botao>
+          </>
+        )
+      }
+    >
+      <div className="mb-4 empty:hidden">
+        <Aviso>{erro}</Aviso>
+      </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        {v.ilustracao_url && (
+          <div className="grid aspect-[4/3] w-full max-w-56 shrink-0 place-items-center rounded-bloco bg-gelo p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element -- desenho já preparado pela API */}
+            <img src={v.ilustracao_url} alt={`Desenho: ${v.descricao}`} className="max-h-full w-full object-contain" />
+          </div>
+        )}
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-suave">
+            {v.fotos.length > 0
+              ? "O site mostra as fotos; o desenho só aparece se as fotos forem excluídas."
+              : "Enquanto não há foto, o site mostra este desenho com o aviso “Ilustração · fotos em breve”."}
+            {editar && !v.ilustracao_url && " Use PNG ou WebP com fundo transparente."}
+          </p>
+          {editar && v.ilustracao_url && (
+            <Botao
+              tom="perigo"
+              pequeno
+              ocupado={ocupado}
+              onClick={() =>
+                executar(async () => {
+                  aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "DELETE" }));
+                })
+              }
+            >
+              Tirar desenho
+            </Botao>
+          )}
+        </div>
+      </div>
+    </Secao>
+  );
+}
+
 function Fotos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe) => void }) {
   const pode = usePode();
   const editar = pode("estoque.editar");
@@ -646,6 +724,7 @@ function Veiculo() {
         />
 
         <Fotos v={v} aoMudar={atualizar} />
+        <Ilustracao v={v} aoMudar={atualizar} />
 
         <Secao titulo="Dados do veículo">
           <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">

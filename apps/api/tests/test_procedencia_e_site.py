@@ -150,6 +150,7 @@ def test_pagina_do_produto_so_para_veiculo_a_venda(anonimo, dono, demonstracao):
         "preco": "14900.00",
         "placa_mascarada": "AAA•••1",
         "fotos": [],
+        "ilustracao_url": None,
         "dias_na_loja": 0,
         "semaforo": "verde",
     }

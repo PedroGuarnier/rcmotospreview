@@ -229,6 +229,20 @@ Depois apague `DONO_SENHA` do `.env`. Então, em `https://sistema.rcmotos.com.br
 5. Configure imposto, juros/multa, régua e linha do veículo em **Configurações**.
 6. No celular, abra o endereço do sistema e use "Adicionar à tela inicial" (app instalável).
 
+**Estoque inicial (opcional).** A planilha `apps/api/estoque_inicial/estoque.csv` (separada por
+ponto e vírgula; abre no Excel) tem os veículos da loja com o desenho de cada um em
+`apps/api/estoque_inicial/ilustracoes/`. Preencha `valor_compra` (obrigatório) e `preco_venda`
+(com preço o veículo entra "à venda" e vai para o site; sem preço fica em "preparação"), atualize
+o código no servidor e rode:
+
+```bash
+docker compose up -d --build api                                    # leva a planilha para a imagem
+docker compose exec api python -m app.estoque_inicial               # confere, sem gravar
+docker compose exec api python -m app.estoque_inicial --gravar      # cadastra o que falta
+```
+
+Pode rodar de novo: o veículo que já está no estoque é pulado.
+
 ## 9. Asaas: sair do sandbox
 
 1. Conta Asaas **PJ no CNPJ da loja**, com os documentos aprovados.

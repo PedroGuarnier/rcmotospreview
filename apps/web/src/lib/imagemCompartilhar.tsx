@@ -290,12 +290,11 @@ export async function imagemInicio(cidade: string | null): Promise<Response> {
   );
 }
 
-/** A foto de capa como data URI (o satori não busca caminho relativo); sem foto ou se falhar, null. */
-async function fotoDeCapa(veiculo: VeiculoPublico): Promise<string | null> {
-  const foto = veiculo.fotos[0];
-  if (!foto) return null;
+/** Imagem da API como data URI (o satori não busca caminho relativo); sem caminho ou se falhar, null. */
+async function imagemComoData(caminho: string | null | undefined): Promise<string | null> {
+  if (!caminho) return null;
   try {
-    const resposta = await fetch(`${API_URL}${foto.url}`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    const resposta = await fetch(`${API_URL}${caminho}`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
     const tipo = resposta.headers.get("content-type") ?? "";
     if (!resposta.ok || !/^image\/(jpeg|png)$/.test(tipo)) return null;
     return `data:${tipo};base64,${Buffer.from(await resposta.arrayBuffer()).toString("base64")}`;
@@ -309,7 +308,12 @@ export async function imagemVeiculo(
   veiculo: VeiculoPublico,
   { cidade, ilustrativo }: { cidade: string | null; ilustrativo: boolean },
 ): Promise<Response> {
-  const [{ logo }, foto] = await Promise.all([carregarRecursos(), fotoDeCapa(veiculo)]);
+  const [{ logo }, foto, desenhoProprio] = await Promise.all([
+    carregarRecursos(),
+    imagemComoData(veiculo.fotos[0]?.url),
+    // o desenho do próprio veículo só entra sem foto (a foto passa na frente)
+    veiculo.fotos[0] ? null : imagemComoData(veiculo.ilustracao_url),
+  ]);
   const ficha = [anoVeiculo(veiculo), veiculo.km !== null ? `${numero(veiculo.km)} km` : null, veiculo.cor]
     .filter(Boolean)
     .join(" · ");
@@ -362,7 +366,13 @@ export async function imagemVeiculo(
             <img src={foto} width={quadro.largura} height={quadro.altura} alt="" style={{ objectFit: "cover" }} />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página
-            <img src={dataSvg(arte)} width={500} height={325} alt="" />
+            <img
+              src={desenhoProprio ?? dataSvg(arte)}
+              width={500}
+              height={desenhoProprio ? 360 : 325}
+              alt=""
+              style={desenhoProprio ? { objectFit: "contain" } : undefined}
+            />
           )}
           {!foto && (
             <div style={{ position: "absolute", left: 16, bottom: 14, display: "flex" }}>
