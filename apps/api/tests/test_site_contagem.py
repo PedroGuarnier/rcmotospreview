@@ -150,8 +150,6 @@ def test_limite_de_eventos(anonimo, dono, db):
     assert codigos[: publico._LIMITE_EVENTOS] == [204] * publico._LIMITE_EVENTOS
     assert codigos[publico._LIMITE_EVENTOS :] == [429, 429]
     assert contagens(db)[0].visualizacoes == publico._LIMITE_EVENTOS
-    # o limite é por uso: a contagem não gasta a cota da consulta de placa (nem o contrário)
-    assert anonimo.get("/publico/procedencia/ZZZ9Z99", headers=cabecalhos).status_code == 404
     outro = {**NAVEGADOR, "x-forwarded-for": "198.51.100.10"}
     r = anonimo.post(
         "/publico/eventos", json={"tipo": "visualizacao", "veiculo_id": v["id"]}, headers=outro
@@ -248,7 +246,6 @@ def test_nada_novo_vaza_no_site(anonimo, dono):
         "ano_modelo",
         "cor",
         "km",
-        "preco",
         "placa_mascarada",
         "fotos",
         "ilustracao_url",

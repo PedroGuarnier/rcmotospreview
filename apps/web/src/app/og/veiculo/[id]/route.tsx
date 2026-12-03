@@ -5,7 +5,7 @@ import { carregarCatalogo, carregarVeiculo } from "@/lib/vitrine";
 export const dynamic = "force-dynamic";
 
 /**
- * Imagem da prévia do link de um veículo sem foto (og:image), 1200×630: nome, ano, km e preço.
+ * Imagem da prévia do link de um veículo sem foto (og:image), 1200×630: nome, ano, km e "Quer saber mais?" (sem preço).
  * Só para veículo à venda; fora da vitrine, 404.
  */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {

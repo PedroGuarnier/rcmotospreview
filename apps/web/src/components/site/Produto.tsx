@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LaudoVisual } from "@/components/placa/Laudo";
 import { numero } from "@/lib/formato";
-import type { Loja } from "@/lib/loja";
+import { type Loja, telefoneFormatado } from "@/lib/loja";
 import type { ProcedenciaPublica, VeiculoPublico } from "@/lib/tipos";
 import {
   ROTULO_TIPO,
@@ -22,7 +22,7 @@ import { Faixa } from "./Faixa";
 import { Galeria } from "./Galeria";
 import { Moldura } from "./Moldura";
 import { JeitosDePagar } from "./Pagamento";
-import { Barras, Etiqueta, Figurinha, IconeZap, LinhaInflada, Preco, Rastro, SeloLaudo, TituloColado } from "./pecas";
+import { Etiqueta, Figurinha, IconeZap, LinhaInflada, Rastro, SaibaMais, SeloLaudo, TituloColado } from "./pecas";
 
 const parado = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -106,7 +106,7 @@ function Fotos({ veiculo, aoAbrir }: { veiculo: VeiculoPublico; aoAbrir: (i: num
   );
 }
 
-/** Página de um veículo da vitrine: fotos (ou a ilustração), preço, ficha, WhatsApp, como pagar, laudo e outros. */
+/** Página de um veículo da vitrine: fotos (ou a ilustração), "Quer saber mais?" com o WhatsApp, ficha, como pagar, laudo (se houver) e outros. */
 export function Produto({
   veiculo,
   laudo,
@@ -116,7 +116,7 @@ export function Produto({
   pagina,
 }: {
   veiculo: VeiculoPublico;
-  /** null quando não deu para carregar o laudo: o bloco simplesmente não aparece */
+  /** sem laudo (ou sem conseguir carregar) o bloco não aparece: o site não fala de procedência sem laudo */
   laudo: ProcedenciaPublica | null;
   outros: VeiculoPublico[];
   ilustrativo: boolean;
@@ -136,7 +136,7 @@ export function Produto({
   const linkProposta = `/?veiculo=${veiculo.id}#proposta`;
 
   // No celular e no tablet, quando os botões do painel saem da tela, uma barra fixa embaixo
-  // mantém o preço e o "Quero essa" à mão (some de novo quando os botões voltam à vista).
+  // mantém o "Quer saber mais?" e o "Quero essa" à mão (some de novo quando os botões voltam à vista).
   const acoes = useRef<HTMLDivElement>(null);
   const [barra, setBarra] = useState(false);
   useEffect(() => {
@@ -218,15 +218,23 @@ export function Produto({
             <h1 id="titulo-veiculo" className="display produto__nome">
               <span className="produto__marca">{veiculo.marca}</span> {veiculo.modelo}
             </h1>
-            <Preco valor={veiculo.preco} className="produto__preco" />
+            {/* no lugar do preço (o site não mostra valor): a pergunta e o WhatsApp da loja */}
+            <div className="produto__saiba">
+              <SaibaMais>Chama a loja no WhatsApp ou faça sua proposta.</SaibaMais>
+              {loja.whatsapp && (
+                <a className="produto__fone" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
+                  <IconeZap /> {telefoneFormatado(loja.whatsapp)}
+                </a>
+              )}
+            </div>
 
-            {/* a ação de compra fica junto do preço; a ficha vem depois */}
+            {/* a ação de compra fica logo abaixo; a ficha vem depois */}
             <div ref={acoes} className="produto__acoes">
               <a className="botao botao--grande" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
                 <IconeZap /> {queroEsse(veiculo.tipo)}
               </a>
               <Link className="botao botao--linha botao--grande" href={linkProposta}>
-                Montar proposta
+                Fazer proposta
               </Link>
             </div>
 
@@ -248,7 +256,7 @@ export function Produto({
               </a>
             )}
             {ilustrativo && (
-              <p className="nota-demo">Ambiente de demonstração: veículo, preço e laudo ilustrativos.</p>
+              <p className="nota-demo">Ambiente de demonstração: veículo e laudo ilustrativos.</p>
             )}
           </div>
         </div>
@@ -265,7 +273,7 @@ export function Produto({
             <LinhaInflada cor="azul">Como</LinhaInflada> <Etiqueta>pagar.</Etiqueta>
           </h2>
           <Link className="botao botao--linha" href={linkProposta}>
-            Montar proposta com {artigo} {veiculo.modelo}
+            Fazer proposta pel{artigo} {veiculo.modelo}
           </Link>
         </div>
         <JeitosDePagar />
@@ -293,21 +301,6 @@ export function Produto({
           </div>
         </section>
       )}
-      {laudo && !laudo.semaforo && (
-        // sem laudo, o anúncio não promete: diz que ainda não foi feito
-        <section className="faixa-secao faixa-secao--branco procedencia-curta" aria-labelledby="titulo-sem-laudo">
-          <div className="procedencia-curta__cartao">
-            <h2 id="titulo-sem-laudo" className="display procedencia-curta__titulo">
-              <Barras /> Procedência
-            </h2>
-            <p>A consulta de procedência deste veículo ainda não foi feita. Quer saber mais? Pergunte à loja.</p>
-            <a className="botao botao--linha" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
-              <IconeZap /> Perguntar à loja
-            </a>
-          </div>
-        </section>
-      )}
-
       {/* Não é bem este? A pessoa deixa o WhatsApp e a loja avisa quando chegar um parecido. */}
       <section className="faixa-secao faixa-secao--creme avise-secao" aria-labelledby="titulo-avise">
         <div className="avise-secao__grade">
@@ -349,7 +342,7 @@ export function Produto({
       {aberta !== null && <Galeria veiculo={veiculo} inicial={aberta} aoFechar={fechar} />}
 
       <div className="barra-compra" data-visivel={barra || undefined} aria-hidden={!barra || undefined} inert={!barra}>
-        <Preco valor={veiculo.preco} className="barra-compra__preco" />
+        <SaibaMais className="barra-compra__saiba">Fale com a loja</SaibaMais>
         <a className="botao" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
           <IconeZap /> {queroEsse(veiculo.tipo)}
         </a>

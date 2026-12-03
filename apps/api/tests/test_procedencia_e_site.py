@@ -102,7 +102,9 @@ def test_catalogo_publico_mostra_so_o_que_esta_a_venda(anonimo, dono, demonstrac
         v["modelo"] for v in anonimo.get("/publico/veiculos?tipo=carro").json()["veiculos"]
     ] == ["Uno"]
     item = next(v for v in catalogo["veiculos"] if v["id"] == a_venda["id"])
-    assert item["preco"] == "14900.00" and item["semaforo"] == "verde"
+    assert item["semaforo"] == "verde"
+    # o site não mostra valor: nem o preço de venda sai da API pública
+    assert "preco" not in item and "14900" not in anonimo.get("/publico/veiculos").text
     # Nada interno vaza para o site
     texto = anonimo.get("/publico/veiculos").text
     for segredo in (
@@ -147,7 +149,6 @@ def test_pagina_do_produto_so_para_veiculo_a_venda(anonimo, dono, demonstracao):
         "ano_modelo": 2022,
         "cor": "Vermelha",
         "km": 18500,
-        "preco": "14900.00",
         "placa_mascarada": "AAA•••1",
         "fotos": [],
         "ilustracao_url": None,
@@ -199,15 +200,14 @@ def test_procedencia_publica(anonimo, dono, demonstracao):
 
     pelo_anuncio = anonimo.get(f"/publico/veiculos/{v['id']}/procedencia").json()
     assert pelo_anuncio["placa"] == "AAA•••3"
-    pela_placa = anonimo.get("/publico/procedencia/aaa-1a13")
-    assert pela_placa.status_code == 200
-    laudo = pela_placa.json()
-    assert laudo["placa"] == "AAA1A13" and laudo["semaforo"] == "amarelo"
+    laudo = pelo_anuncio
+    assert laudo["semaforo"] == "amarelo"
     leilao = next(i for i in laudo["itens"] if i["chave"] == "leilao")
     assert leilao["situacao"] == "atencao"
     # O texto do provedor e os detalhes internos não saem para o público
-    assert "2019" not in pela_placa.text and "Motor refeito" not in pela_placa.text
-    assert "937" not in pela_placa.text and "11500" not in pela_placa.text
+    texto = anonimo.get(f"/publico/veiculos/{v['id']}/procedencia").text
+    assert "2019" not in texto and "Motor refeito" not in texto
+    assert "937" not in texto and "11500" not in texto and "14900" not in texto
     assert [m["titulo"] for m in laudo["historico"]] == [
         "Fabricação",
         "Chegou à RC Motos",
@@ -215,10 +215,9 @@ def test_procedencia_publica(anonimo, dono, demonstracao):
         "Consulta de procedência",
     ]
 
-    assert anonimo.get("/publico/procedencia/ZZZ9Z99").status_code == 404
-    assert anonimo.get("/publico/procedencia/123").status_code == 422
+    # a consulta pela placa saiu do site (03/12/2026): nem a rota existe mais
+    assert anonimo.get("/publico/procedencia/AAA1A13").status_code == 404
     em_preparo = novo_veiculo(dono, placa="BBB2B22", situacao="preparacao")
-    assert anonimo.get("/publico/procedencia/BBB2B22").status_code == 404
     assert anonimo.get(f"/publico/veiculos/{em_preparo['id']}/procedencia").status_code == 404
 
 
@@ -231,12 +230,3 @@ def test_laudo_ilustrativo_nao_aparece_fora_da_demonstracao(
     laudo = anonimo.get(f"/publico/veiculos/{v['id']}/procedencia").json()
     assert laudo["semaforo"] is None and laudo["itens"] == [] and laudo["ilustrativo"] is False
     assert anonimo.get("/publico/veiculos").json()["veiculos"][0]["semaforo"] is None
-
-
-def test_limite_de_consultas_publicas(anonimo):
-    from app.rotas import publico
-
-    publico._acessos.clear()
-    codigos = [anonimo.get("/publico/procedencia/ZZZ9Z99").status_code for _ in range(32)]
-    assert codigos[:30] == [404] * 30 and codigos[30:] == [429, 429]
-    publico._acessos.clear()

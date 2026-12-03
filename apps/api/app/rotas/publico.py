@@ -23,7 +23,6 @@ from app.models import ContagemSite, LaudoProcedencia, Situacao, TipoVeiculo, Ve
 from app.procedencia import laudo_valido
 from app.rotas.procedencia import historico_do_veiculo
 from app.tempo import hoje
-from app.validacao import normalizar_placa
 
 router = APIRouter(prefix="/publico", tags=["site público"])
 
@@ -36,8 +35,8 @@ _FRASE = {
     "alerta": "Restrição encontrada — fale com a loja.",
 }
 
-# Limite simples por IP e por uso, em memória, numa janela de um minuto: consulta de placa
-# (30 por minuto) e contagem de visitas/cliques (120 por minuto). O IP não é gravado.
+# Limite simples por IP e por uso, em memória, numa janela de um minuto (padrão: 30 por
+# minuto; contagem de visitas/cliques: 120 por minuto). O IP não é gravado.
 _JANELA, _LIMITE = 60.0, 30
 _LIMITE_EVENTOS = 120
 _acessos: dict[tuple[str, str], deque[float]] = defaultdict(deque)
@@ -82,7 +81,6 @@ def _publico(veiculo: Veiculo) -> schemas.VeiculoPublico:
         ano_modelo=veiculo.ano_modelo,
         cor=veiculo.cor,
         km=veiculo.km,
-        preco=veiculo.preco_venda,
         placa_mascarada=mascarar(veiculo.placa),
         fotos=[
             schemas.FotoOut(id=f.id, url=fotos.url(f.arquivo), miniatura_url=fotos.url(f.miniatura))
@@ -126,11 +124,7 @@ def _procedencia(veiculo: Veiculo, placa: str) -> schemas.ProcedenciaPublica:
 
 
 def _a_venda():
-    return (
-        select(Veiculo)
-        .where(Veiculo.situacao == Situacao.a_venda, Veiculo.preco_venda.is_not(None))
-        .options(*_CARGA)
-    )
+    return select(Veiculo).where(Veiculo.situacao == Situacao.a_venda).options(*_CARGA)
 
 
 @router.get("/veiculos", response_model=schemas.CatalogoPublico)
@@ -161,22 +155,6 @@ def procedencia_do_anuncio(veiculo_id: int, db: Session = Depends(obter_db)):
     if veiculo is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Este veículo não está mais à venda.")
     return _procedencia(veiculo, mascarar(veiculo.placa) or "")
-
-
-@router.get("/procedencia/{placa}", response_model=schemas.ProcedenciaPublica)
-def procedencia_pela_placa(placa: str, request: Request, db: Session = Depends(obter_db)):
-    """Quem digita a placa inteira vê o laudo — só de veículo que está à venda na loja."""
-    _limitar(request)
-    try:
-        placa = normalizar_placa(placa)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    veiculo = db.scalar(_a_venda().where(Veiculo.placa == placa))
-    if veiculo is None:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND, "Esta placa não está entre os veículos à venda na loja."
-        )
-    return _procedencia(veiculo, placa)
 
 
 # ---------- Contagem de visitas e cliques no WhatsApp ----------
@@ -216,7 +194,6 @@ def registrar_evento(evento: schemas.EventoSite, request: Request, db: Session =
         select(Veiculo.id).where(
             Veiculo.id == evento.veiculo_id,
             Veiculo.situacao == Situacao.a_venda,
-            Veiculo.preco_venda.is_not(None),
         )
     )
     if a_venda is None:

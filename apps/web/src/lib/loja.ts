@@ -53,6 +53,11 @@ export function formatarCnpj(valor: string | undefined | null): string | null {
   return `${cnpj.slice(0, 2)}.${cnpj.slice(2, 5)}.${cnpj.slice(5, 8)}/${cnpj.slice(8, 12)}-${cnpj.slice(12)}`;
 }
 
+/** "86999990000" → "(86) 99999-0000" */
+export function telefoneFormatado(numero: string): string {
+  return `(${numero.slice(0, 2)}) ${numero.slice(2, -4)}-${numero.slice(-4)}`;
+}
+
 /** Link do WhatsApp com mensagem pronta. Sem número configurado, abre o WhatsApp para escolher o contato. */
 export function linkWhats(numero: string | null, mensagem: string): string {
   const destino = numero ? `55${numero.replace(/^55/, "")}` : "";

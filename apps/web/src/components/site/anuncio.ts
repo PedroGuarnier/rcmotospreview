@@ -1,5 +1,5 @@
-/** O que o site diz de cada veículo: nome, endereço da página, ficha, preço e a mensagem do WhatsApp. */
-import { moeda, numero } from "@/lib/formato";
+/** O que o site diz de cada veículo: nome, endereço da página, ficha e a mensagem do WhatsApp (sem preço). */
+import { numero } from "@/lib/formato";
 import { linkWhats } from "@/lib/loja";
 import type { Semaforo, TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
 import { corDaPintura } from "./ilustracao/arte";
@@ -63,45 +63,28 @@ export function fichaVeiculo(v: VeiculoPublico): string[] {
   return itens;
 }
 
-/** "26900.00" → "26.900"; os centavos só aparecem quando existem ("1.500,50") */
-export function precoVeiculo(valor: string): string {
-  const n = Number(valor);
-  const casas = Number.isInteger(n) ? 0 : 2;
-  return n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
-}
-
 export const chegouEstaSemana = (v: VeiculoPublico) => v.dias_na_loja <= 7;
 
 /** Conversa já começada no WhatsApp; com `pagina`, o link do anúncio vai junto. */
 export function linkVeiculo(whatsapp: string | null, v: VeiculoPublico, pagina?: string): string {
   const artigo = v.tipo === "moto" ? "a" : "o";
-  const mensagem = `Olá! Vi no site ${artigo} ${nomeComAno(v)} por ${moeda(v.preco)} e quero saber mais.`;
+  const mensagem = `Olá! Vi no site ${artigo} ${nomeComAno(v)} e quero saber mais.`;
   return linkWhats(whatsapp, pagina ? `${mensagem}\n${pagina}` : mensagem);
 }
 
-/** Filtros da vitrine, que também viajam no endereço (/?tipo=moto#vitrine). */
-export type Ordem = "recentes" | "menor" | "maior";
+/** Ordem da vitrine, que também viaja no endereço (/?ordem=novos#vitrine). Sem preço no site, a
+ * ordem é por chegada ou pelo ano do veículo. */
+export type Ordem = "recentes" | "novos" | "antigos";
 export const ORDENS: { valor: Ordem; rotulo: string }[] = [
-  { valor: "recentes", rotulo: "Mais recentes" },
-  { valor: "menor", rotulo: "Menor preço" },
-  { valor: "maior", rotulo: "Maior preço" },
+  { valor: "recentes", rotulo: "Chegaram por último" },
+  { valor: "novos", rotulo: "Ano: mais novos" },
+  { valor: "antigos", rotulo: "Ano: mais antigos" },
 ];
+
+/** ano do modelo (ou de fabricação) para ordenar; sem ano vai para o fim */
+export const anoParaOrdem = (v: VeiculoPublico) => v.ano_modelo ?? v.ano_fabricacao ?? null;
 
 export const caminhoVitrine = (tipo?: TipoVeiculo) => (tipo ? `/?tipo=${tipo}#vitrine` : "/#vitrine");
-
-/** Faixas de preço da vitrine (/?preco=ate20): o limite de cima entra na faixa. */
-export type FaixaPreco = "ate20" | "20a50" | "acima50";
-export const FAIXAS_PRECO: { valor: FaixaPreco; rotulo: string; de: number; ate: number }[] = [
-  { valor: "ate20", rotulo: "Até R$ 20 mil", de: 0, ate: 20_000 },
-  { valor: "20a50", rotulo: "R$ 20 a 50 mil", de: 20_000, ate: 50_000 },
-  { valor: "acima50", rotulo: "Acima de R$ 50 mil", de: 50_000, ate: Infinity },
-];
-
-export function naFaixa(v: VeiculoPublico, faixa: FaixaPreco): boolean {
-  const f = FAIXAS_PRECO.find((x) => x.valor === faixa);
-  const preco = Number(v.preco);
-  return !!f && (f.de === 0 ? preco <= f.ate : preco > f.de && preco <= f.ate);
-}
 
 /** Fundos de figurinha (paleta de papel e figurinhas): a grade parece um álbum. */
 const FUNDOS = ["#ECD02F", "#E4E3FF", "#5BD6A0", "#FF6B4A", "#CFC8FF", "#FFF6CF", "#1610C4", "#F2F3FA"];

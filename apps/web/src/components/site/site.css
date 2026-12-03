@@ -57,8 +57,6 @@
 }
 .site .rodape :focus-visible,
 .site .faixa :focus-visible,
-.site .garantia__consulta :focus-visible,
-.site .garantia__resultado :focus-visible,
 .site .galeria :focus-visible,
 .site .laudo-anuncio__cartao :focus-visible,
 .site .seletor__opcao[aria-pressed="true"]:focus-visible {
@@ -383,20 +381,28 @@
 }
 
 /* ---------- Peças do anúncio ---------- */
-.site .preco {
+.site .saiba {
   display: flex;
-  align-items: baseline;
-  gap: 0.18em;
+  flex-direction: column;
+  gap: 0.1rem;
+  line-height: 1.1;
+}
+.site .saiba__pergunta {
   font-family: var(--font-display);
   font-weight: 400;
-  line-height: 1;
+  font-size: 1.35rem;
   white-space: nowrap;
 }
-.site .preco small {
-  font-family: var(--font-sans);
+.site .saiba__apoio {
   font-weight: 700;
-  font-size: max(0.38em, 0.78rem);
-  letter-spacing: 0.04em;
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+  color: var(--apoio);
+}
+.site .saiba__apoio a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 /* o "·" mora no recuo de cada item; a faixa do recuo no começo da linha é recortada, então
    nenhuma linha começa com separador */
@@ -1276,16 +1282,19 @@
 .site .destaque .ficha {
   font-size: 0.8rem;
 }
-.site .destaque__preco {
+.site .destaque__saiba {
   position: absolute;
   z-index: 3;
   top: -0.9rem;
   right: -0.9rem;
-  padding: 0.35rem 0.75rem 0.3rem;
+  padding: 0.45rem 0.8rem 0.4rem;
   border: var(--contorno);
   border-radius: 99px;
   background: var(--amarelo);
-  font-size: 1.55rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1;
+  white-space: nowrap;
   rotate: 7deg;
 }
 @keyframes site-colar {
@@ -1422,7 +1431,7 @@
     flex: 0 0 min(70vw, 17.5rem);
     scroll-snap-align: start;
   }
-  .site .destaque__preco {
+  .site .destaque__saiba {
     right: -0.45rem;
   }
   .site .destaque:hover {
@@ -1736,11 +1745,6 @@
   justify-content: space-between;
   gap: 0.75rem 1rem;
 }
-.site .faixas-preco {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
 .site .filtros__campos {
   display: flex;
   flex: 1 1 22rem;
@@ -1897,22 +1901,6 @@
   .site .filtros__linha {
     gap: 0.75rem;
   }
-  /* a fita sangra até a borda da tela: dá para ver que continua de lado */
-  .site .faixas-preco {
-    flex-wrap: nowrap;
-    width: calc(100% + 2 * var(--lateral));
-    margin-inline: calc(-1 * var(--lateral));
-    padding: 4px var(--lateral);
-    overflow-x: auto;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
-  }
-  .site .faixas-preco::-webkit-scrollbar {
-    display: none;
-  }
-  .site .faixas-preco .chip {
-    flex: none;
-  }
   .site .filtros__campos {
     flex-wrap: nowrap;
   }
@@ -2060,8 +2048,8 @@
   margin-top: auto;
   padding-top: 0.45rem;
 }
-.site .cartao__preco {
-  font-size: clamp(2rem, 2.6vw, 2.35rem);
+.site .cartao__saiba .saiba__pergunta {
+  font-size: clamp(1.25rem, 1.7vw, 1.45rem);
 }
 .site .cartao__zap {
   position: relative;
@@ -2456,147 +2444,6 @@
   line-height: 1.45;
 }
 
-/* ---------- 4. Procedência (bloco curto) ---------- */
-.site .garantia__grade {
-  display: grid;
-  gap: clamp(2rem, 4vw, 3rem);
-}
-@media (min-width: 1000px) {
-  .site .garantia__grade {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-    align-items: center;
-  }
-}
-.site .garantia__texto .cabeca__titulo {
-  font-size: clamp(3rem, 7vw, 6.4rem);
-}
-.site .garantia__itens {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1.5rem;
-}
-.site .garantia__itens .chip::before {
-  content: "";
-  flex: none;
-  width: 0.62rem;
-  height: 0.34rem;
-  margin: 0 0.15rem 0.2rem 0;
-  border: solid var(--tinta);
-  border-width: 0 0 3px 3px;
-  rotate: -45deg;
-}
-.site .garantia__consulta {
-  display: grid;
-  justify-items: center;
-  gap: 1.15rem;
-  padding: clamp(1.5rem, 4vw, 2.5rem);
-  border: var(--contorno);
-  border-radius: 2.5rem;
-  background: var(--tinta);
-  color: #fff;
-}
-.site .garantia__rotulo {
-  font-weight: 700;
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--nevoa);
-}
-.site .formato {
-  display: inline-grid;
-  grid-auto-flow: column;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 2px solid rgb(255 255 255 / 0.45);
-  border-radius: 99px;
-}
-.site .formato button {
-  min-height: 2.75rem;
-  padding: 0 1.4rem;
-  border-radius: 99px;
-  font-weight: 700;
-  font-size: 0.92rem;
-  cursor: pointer;
-  transition: background-color 0.16s ease;
-}
-.site .formato button[aria-pressed="true"] {
-  background: var(--amarelo);
-  color: var(--tinta);
-}
-.site .garantia__placa {
-  width: 100%;
-  max-width: 21rem;
-}
-.site .garantia__placa[data-formato="moto"] {
-  max-width: 13.5rem;
-}
-.site .garantia__resultado:empty {
-  display: none;
-}
-.site .garantia__resultado {
-  scroll-margin: calc(var(--nav) + 1rem) 0 1.5rem;
-  margin-top: clamp(1.5rem, 3vw, 2.5rem);
-  padding: clamp(1.5rem, 4vw, 3rem);
-  border: var(--contorno);
-  border-radius: 2.5rem;
-  background: var(--tinta);
-  color: #fff;
-}
-.site .garantia__laudo {
-  max-width: 62rem;
-}
-.site .achado {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.75rem 2rem;
-  padding-bottom: 1.5rem;
-  margin-bottom: 1.75rem;
-  border-bottom: 1.5px solid rgb(255 255 255 / 0.25);
-}
-.site .achado__rotulo {
-  font-weight: 700;
-  font-size: 0.78rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--amarelo);
-}
-.site .achado__nome {
-  margin: 0.5rem 0;
-  font-size: clamp(2rem, 4vw, 3rem);
-  line-height: 1.02;
-  overflow-wrap: anywhere;
-}
-.site .achado .ficha {
-  color: var(--nevoa);
-}
-.site .achado .preco {
-  font-size: 2.4rem;
-  color: var(--amarelo);
-}
-.site .fora {
-  display: grid;
-  gap: 1rem;
-  max-width: 34rem;
-}
-.site .fora p:first-child {
-  font-family: var(--font-display);
-  text-transform: uppercase;
-  font-size: clamp(1.9rem, 4vw, 2.8rem);
-  line-height: 1.02;
-}
-.site .fora p + p {
-  line-height: 1.6;
-  color: var(--nevoa);
-}
-.site .garantia__fecho {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.5rem;
-}
 /* veredito e marcos do laudo em duas linhas: folga para til e cedilha */
 .site .laudo__titulo,
 .site .estrada__titulo {
@@ -3020,14 +2867,43 @@
   letter-spacing: 0.09em;
   line-height: 1.2;
 }
-.site .produto__preco {
+.site .produto__saiba {
   justify-self: start;
-  padding: 0.12em 0.4em 0.08em;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem 1.3rem 1rem;
   border: var(--contorno);
-  border-radius: 99px;
+  border-radius: 1.4rem;
   background: var(--amarelo);
-  font-size: clamp(2.6rem, 4.6vw, 3.8rem);
-  rotate: -2deg;
+  rotate: -1.5deg;
+}
+.site .produto__saiba .saiba__pergunta {
+  font-size: clamp(2rem, 3.6vw, 2.8rem);
+  line-height: 1;
+}
+.site .produto__saiba .saiba__apoio {
+  font-size: 0.95rem;
+  color: var(--tinta);
+}
+.site .produto__fone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.6vw, 1.9rem);
+  line-height: 1;
+  color: var(--tinta);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.site .produto__fone svg {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+}
+.site .produto__fone:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .site .produto__ficha {
   display: grid;
@@ -3093,9 +2969,8 @@
   visibility: visible;
   transition: translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.site .barra-compra__preco {
-  font-size: 1.9rem;
-  white-space: nowrap;
+.site .barra-compra__saiba .saiba__pergunta {
+  font-size: 1.3rem;
 }
 .site .barra-compra .botao {
   min-height: 3rem;
@@ -3163,43 +3038,6 @@
   margin-top: 1.25rem;
   line-height: 1.6;
   color: var(--nevoa);
-}
-.site .procedencia-curta {
-  padding-block: clamp(2.5rem, 5vw, 4rem);
-}
-.site .procedencia-curta__cartao {
-  display: grid;
-  gap: 1rem 2.5rem;
-  align-items: center;
-  max-width: 84rem;
-  padding: clamp(1.25rem, 3.5vw, 2.25rem);
-  border: var(--contorno);
-  border-radius: var(--raio);
-  background: var(--gelo);
-}
-@media (min-width: 900px) {
-  .site .procedencia-curta__cartao {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-}
-.site .procedencia-curta__titulo {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  font-size: clamp(2.4rem, 4.5vw, 3.6rem);
-  line-height: 1;
-  padding-top: 0.1em;
-}
-.site .procedencia-curta__titulo .barras {
-  translate: 0 -0.08em;
-}
-.site .procedencia-curta p {
-  max-width: 34rem;
-  line-height: 1.55;
-  color: var(--apoio);
-}
-.site .procedencia-curta .botao {
-  justify-self: start;
 }
 .site .avise-secao__grade {
   display: grid;

@@ -10,8 +10,9 @@ português salva), com os desenhos em `estoque_inicial/ilustracoes/`. Colunas:
     ilustracao;marca;modelo;ano_fabricacao;ano_modelo;cor;km;placa;valor_compra;preco_venda;observacoes
 
 - `valor_compra` é obrigatório (o lucro sai dele): sem ele a linha é recusada, nada é chutado.
-- Com `preco_venda` o veículo entra "à venda" e aparece no site; sem preço entra em
-  "preparação" e fica fora do site até alguém informar o preço na tela do veículo.
+- Com `preco_venda` o veículo entra "à venda" e aparece no site (o site não mostra o valor: o
+  preço é referência da equipe); sem preço entra em "preparação" e fica fora do site até alguém
+  informar o preço na tela do veículo.
 - Pode rodar de novo: o veículo que já existe (mesma placa, ou mesma marca, modelo, anos e cor)
   é pulado. O cadastro passa por `criar_veiculo`, como na tela: audit log com o dono como autor.
 """

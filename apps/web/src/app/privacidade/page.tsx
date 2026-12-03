@@ -73,7 +73,7 @@ export default function Privacidade() {
             estão sendo mais procurados.
           </p>
           <p>
-            Para evitar abuso, o servidor limita quantas contagens e consultas de placa podem vir da mesma conexão
+            Para evitar abuso, o servidor limita quantas contagens podem vir da mesma conexão
             por minuto. Para isso ele lembra o endereço da conexão por um minuto, só na memória, sem gravar.
           </p>
         </section>
@@ -110,14 +110,6 @@ export default function Privacidade() {
           <p>
             Para evitar abuso, o formulário aceita poucos pedidos seguidos da mesma conexão (o endereço da conexão
             fica só na memória do servidor, por um minuto) e tem um campo escondido que só robôs preenchem.
-          </p>
-        </section>
-
-        <section aria-labelledby="priv-placa">
-          <h2 id="priv-placa">Consulta pela placa</h2>
-          <p>
-            A placa que você digita na consulta de procedência serve só para procurar o veículo entre os que estão
-            à venda na loja e mostrar o laudo. Ela não é gravada.
           </p>
         </section>
 

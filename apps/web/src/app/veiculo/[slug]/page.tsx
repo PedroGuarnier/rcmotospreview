@@ -6,7 +6,6 @@ import {
   idDoSlug,
   nomeComAno,
   nomeVeiculo,
-  precoVeiculo,
 } from "@/components/site/anuncio";
 import { Produto } from "@/components/site/Produto";
 import { numero } from "@/lib/formato";
@@ -56,14 +55,13 @@ export async function generateMetadata({ params }: Parametros): Promise<Metadata
   // só fala das fotos e do laudo que o anúncio tem
   const ver = [veiculo.fotos.length > 0 && "as fotos", veiculo.semaforo && "o laudo de procedência"].filter(Boolean);
   const convite = ver.length
-    ? `Veja ${ver.join(" e ")} e chame a loja no WhatsApp.`
-    : "Chame a loja no WhatsApp.";
-  const descricao = `${detalhes.join(", ")}, por R$ ${precoVeiculo(veiculo.preco)} na RC Motos${
-    cidade ? ` em ${cidade}, Piauí` : ""
-  }. ${convite}`;
+    ? `Veja ${ver.join(" e ")} e chame a loja no WhatsApp ou faça sua proposta.`
+    : "Quer saber mais? Chame a loja no WhatsApp ou faça sua proposta.";
+  // sem preço: o site não mostra valor (decisão da loja, 03/12/2026)
+  const descricao = `${detalhes.join(", ")}, na RC Motos${cidade ? ` em ${cidade}, Piauí` : ""}. ${convite}`;
   const canonico = siteUrl();
   const capa = veiculo.fotos[0];
-  // com foto, a prévia do link é a foto de capa; sem foto, um pôster com nome, ano, km e preço
+  // com foto, a prévia do link é a foto de capa; sem foto, um pôster com nome, ano e km
   const imagens = !base
     ? undefined
     : capa
@@ -136,8 +134,6 @@ export default async function Pagina({ params }: Parametros) {
         url: endereco,
         offers: {
           "@type": "Offer",
-          price: veiculo.preco,
-          priceCurrency: "BRL",
           availability: "https://schema.org/InStock",
           itemCondition: "https://schema.org/UsedCondition",
           url: endereco,

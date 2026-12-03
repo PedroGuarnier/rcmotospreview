@@ -407,7 +407,7 @@ export interface VeiculoPublico {
   ano_modelo: number | null;
   cor: string | null;
   km: number | null;
-  preco: string;
+  /** sem preço: o site não mostra valor (o cliente pergunta no WhatsApp ou manda proposta) */
   placa_mascarada: string | null;
   fotos: Foto[];
   /** desenho do veículo, para quando ainda não há foto (a foto passa na frente) */

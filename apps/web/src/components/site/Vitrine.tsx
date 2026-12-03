@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
-import { FAIXAS_PRECO, type FaixaPreco, ORDENS, type Ordem, naFaixa, semAcento } from "./anuncio";
+import { ORDENS, type Ordem, anoParaOrdem, semAcento } from "./anuncio";
 import { AviseMe } from "./AviseMe";
 import { Cartao } from "./Cartao";
 import { IlustracaoVeiculo } from "./ilustracao";
@@ -33,7 +33,7 @@ function Vazio({ tipo, titulo, children }: { tipo: TipoVeiculo | ""; titulo: str
   );
 }
 
-/** A vitrine: grade de figurinhas igual ao estoque, com seletor de tipo, faixa de preço, busca e ordem. */
+/** A vitrine: grade de figurinhas igual ao estoque, com seletor de tipo, busca e ordem (sem preço). */
 export function Vitrine({
   veiculos,
   ilustrativo,
@@ -43,7 +43,6 @@ export function Vitrine({
   aoMudarTipo,
   ordemInicial = "recentes",
   buscaInicial = "",
-  faixaInicial = "",
 }: {
   veiculos: VeiculoPublico[];
   ilustrativo: boolean;
@@ -54,11 +53,9 @@ export function Vitrine({
   aoMudarTipo: (tipo: TipoVeiculo | "") => void;
   ordemInicial?: Ordem;
   buscaInicial?: string;
-  faixaInicial?: FaixaPreco | "";
 }) {
   const [ordem, setOrdem] = useState<Ordem>(ordemInicial);
   const [busca, setBusca] = useState(buscaInicial);
-  const [faixa, setFaixa] = useState<FaixaPreco | "">(faixaInicial);
   const [limite, setLimite] = useState(POR_VEZ);
   const conta = useRef<HTMLParagraphElement>(null);
 
@@ -83,29 +80,35 @@ export function Vitrine({
   const termos = semAcento(busca).split(/\s+/).filter(Boolean);
   const doTipo = veiculos.filter((v) => !tipo || v.tipo === tipo);
   let lista = doTipo.filter((v) => {
-    if (faixa && !naFaixa(v, faixa)) return false;
     const texto = semAcento(`${v.marca} ${v.modelo} ${v.ano_modelo ?? ""}`);
     return termos.every((termo) => texto.includes(termo));
   });
   if (ordem !== "recentes") {
-    const sentido = ordem === "menor" ? 1 : -1;
-    lista = [...lista].sort((a, b) => sentido * (Number(a.preco) - Number(b.preco)));
+    const sentido = ordem === "antigos" ? 1 : -1;
+    // sem ano vai para o fim nos dois sentidos; o sort é estável (empate mantém a chegada)
+    lista = [...lista].sort((a, b) => {
+      const [x, y] = [anoParaOrdem(a), anoParaOrdem(b)];
+      if (x === y) return 0;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return sentido * (x - y);
+    });
   }
   const visiveis = lista.slice(0, limite);
-  const filtrando = tipo !== "" || termos.length > 0 || faixa !== "";
+  const filtrando = tipo !== "" || termos.length > 0;
 
   // Os filtros viajam no endereço: voltar de um anúncio (ou mandar o link) abre a vitrine igual.
   // Sem a âncora, para o "voltar" devolver a rolagem onde estava e não o topo da seção.
-  const gravado = useRef({ tipo, ordem, busca, faixa });
+  const gravado = useRef({ tipo, ordem, busca });
   useEffect(() => {
     const antes = gravado.current;
     // Só quando um filtro muda de verdade: ao montar, o histórico ainda é do roteador.
-    if (antes.tipo === tipo && antes.ordem === ordem && antes.busca === busca && antes.faixa === faixa) return;
-    gravado.current = { tipo, ordem, busca, faixa };
+    if (antes.tipo === tipo && antes.ordem === ordem && antes.busca === busca) return;
+    gravado.current = { tipo, ordem, busca };
     const consulta = new URLSearchParams(window.location.search);
     const por = (nome: string, valor: string) => (valor ? consulta.set(nome, valor) : consulta.delete(nome));
     por("tipo", tipo);
-    por("preco", faixa);
+    consulta.delete("preco"); // link antigo com faixa de preço: a faixa não existe mais
     por("ordem", ordem === "recentes" ? "" : ordem);
     por("busca", busca.trim());
     const texto = consulta.toString();
@@ -114,12 +117,11 @@ export function Vitrine({
     } catch {
       // alguns navegadores limitam trocas de endereço seguidas; o filtro funciona do mesmo jeito
     }
-  }, [tipo, ordem, busca, faixa]);
+  }, [tipo, ordem, busca]);
 
   function limpar() {
     aoMudarTipo("");
     setBusca("");
-    setFaixa("");
     setLimite(POR_VEZ);
   }
 
@@ -194,28 +196,6 @@ export function Vitrine({
               )}
 
               <div className="filtros__linha">
-                <div className="faixas-preco" role="group" aria-label="Faixa de preço">
-                  {FAIXAS_PRECO.map((f) => {
-                    const quantos = doTipo.filter((v) => naFaixa(v, f.valor)).length;
-                    const ativa = faixa === f.valor;
-                    return (
-                      <button
-                        key={f.valor}
-                        type="button"
-                        className="chip chip--preco"
-                        aria-pressed={ativa}
-                        disabled={!ativa && quantos === 0}
-                        onClick={() => {
-                          setFaixa(ativa ? "" : f.valor);
-                          setLimite(POR_VEZ);
-                          mostrarResultado();
-                        }}
-                      >
-                        {f.rotulo} <span>{quantos}</span>
-                      </button>
-                    );
-                  })}
-                </div>
                 <div className="filtros__campos">
                   <label className="campo campo--busca">
                     <span className="so-leitor">Buscar por marca ou modelo</span>
@@ -299,7 +279,7 @@ export function Vitrine({
           )}
 
           {ilustrativo && (
-            <p className="nota-demo">Ambiente de demonstração: veículos, preços e laudos ilustrativos.</p>
+            <p className="nota-demo">Ambiente de demonstração: veículos e laudos ilustrativos.</p>
           )}
         </>
       )}

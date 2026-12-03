@@ -147,10 +147,11 @@ def test_planilha_cadastra_com_ilustracao_e_e_idempotente(pasta, dono, anonimo, 
     assert crypton.situacao == Situacao.preparacao and crypton.preco_venda is None
     assert crypton.ilustracao is None
 
-    # no site só o que tem preço
+    # no site só o que está à venda (com preço interno), e o preço não aparece
     catalogo = anonimo.get("/publico/veiculos").json()["veiculos"]
     assert [v["modelo"] for v in catalogo] == ["Pop 110i"]
     assert catalogo[0]["ilustracao_url"].endswith(".png")
+    assert "preco" not in catalogo[0] and "11900" not in str(catalogo)
 
     # rodar de novo não duplica
     assert estoque_inicial.executar(caminho, gravar=True) == 0

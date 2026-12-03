@@ -1,17 +1,16 @@
 import Link from "next/link";
-import { moeda } from "@/lib/formato";
 import type { TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
 import { Abrindo } from "./Abrindo";
 import { caminhoVeiculo, caminhoVitrine, chegouEstaSemana, fichaVeiculo, nomeVeiculo } from "./anuncio";
 import { Figurinhas } from "./Figurinhas";
-import { Capa, IconeZap, LinhaInflada, Preco } from "./pecas";
+import { Capa, IconeZap, LinhaInflada } from "./pecas";
 
 /** Figurinha-cartão da primeira dobra: o cartão inteiro é o link para a página do veículo. */
 function Destaque({ veiculo, posicao }: { veiculo: VeiculoPublico; posicao: number }) {
   const ficha = fichaVeiculo(veiculo);
   const chegou = chegouEstaSemana(veiculo);
   // o cartão inteiro é um link: o nome acessível diz o essencial, em ordem
-  const rotulo = [nomeVeiculo(veiculo), ...ficha, moeda(veiculo.preco), chegou ? "chegou esta semana" : null]
+  const rotulo = [nomeVeiculo(veiculo), ...ficha, chegou ? "chegou esta semana" : null]
     .filter(Boolean)
     .join(", ");
   return (
@@ -40,7 +39,9 @@ function Destaque({ veiculo, posicao }: { veiculo: VeiculoPublico; posicao: numb
           </span>
         )}
       </span>
-      <Preco valor={veiculo.preco} className="destaque__preco" />
+      <span className="destaque__saiba" aria-hidden>
+        Saiba mais
+      </span>
     </Link>
   );
 }
@@ -122,7 +123,7 @@ export function Dobra({
         <p className="dobra__apoio">
           {vazia
             ? "Seminovos revisados. Chame a loja no WhatsApp e a gente diz o que tem no pátio hoje."
-            : "Seminovos revisados, com preço no site. Escolheu, chama a loja no WhatsApp."}
+            : "Seminovos revisados. Gostou de algum? Chama a loja no WhatsApp ou mande sua proposta."}
         </p>
         <div className="dobra__acoes">
           {unico ? (

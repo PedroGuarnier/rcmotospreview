@@ -11,7 +11,6 @@ import "./site.css";
 const SECOES = [
   { id: "vitrine", rotulo: "Vitrine" },
   { id: "pagamento", rotulo: "Como pagar" },
-  { id: "procedencia", rotulo: "Procedência" },
   { id: "loja", rotulo: "A loja" },
 ];
 

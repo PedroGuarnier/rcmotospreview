@@ -232,7 +232,7 @@ Depois apague `DONO_SENHA` do `.env`. Então, em `https://sistema.rcmotos.com.br
 **Estoque inicial (opcional).** A planilha `apps/api/estoque_inicial/estoque.csv` (separada por
 ponto e vírgula; abre no Excel) tem os veículos da loja com o desenho de cada um em
 `apps/api/estoque_inicial/ilustracoes/`. Preencha `valor_compra` (obrigatório) e `preco_venda`
-(com preço o veículo entra "à venda" e vai para o site; sem preço fica em "preparação"), atualize
+(com preço o veículo entra "à venda" e vai para o site, que não mostra o valor; sem preço fica em "preparação"), atualize
 o código no servidor e rode:
 
 ```bash

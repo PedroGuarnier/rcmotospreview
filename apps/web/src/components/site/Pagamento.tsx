@@ -93,7 +93,7 @@ export function Pagamento({
 }: {
   veiculos: VeiculoPublico[];
   whatsapp: string | null;
-  /** id do veículo que já vem escolhido ("Montar proposta" na página do anúncio) */
+  /** id do veículo que já vem escolhido ("Fazer proposta" na página do anúncio) */
   veiculoInicial?: string;
 }) {
   const [veiculoId, setVeiculoId] = useState(() =>
@@ -104,18 +104,19 @@ export function Pagamento({
   const [prazo, setPrazo] = useState(2); // índice em PRAZOS
   const [troca, setTroca] = useState(false);
   const [usada, setUsada] = useState("");
+  const [oferta, setOferta] = useState("");
 
   const veiculo = veiculos.find((v) => String(v.id) === veiculoId);
   const parcelado = FORMAS.find((f) => f.valor === forma)!.parcela;
   const entradaApi = valorParaApi(entrada);
+  const ofertaApi = valorParaApi(oferta);
 
   const linhas = [
-    "Olá! Quero montar uma proposta pelo site.",
-    veiculo
-      ? `• Veículo: ${nomeComAno(veiculo)} (${moeda(veiculo.preco)})`
-      : "• Veículo: ainda estou escolhendo",
-    `• Pagamento: ${FORMAS.find((f) => f.valor === forma)!.rotulo.toLowerCase()}`,
+    "Olá! Quero fazer uma proposta pelo site.",
+    veiculo ? `• Veículo: ${nomeComAno(veiculo)}` : "• Veículo: ainda estou escolhendo",
   ];
+  if (ofertaApi && Number(ofertaApi) > 0) linhas.push(`• Minha oferta: ${moeda(ofertaApi)}`);
+  linhas.push(`• Pagamento: ${FORMAS.find((f) => f.valor === forma)!.rotulo.toLowerCase()}`);
   if (parcelado) {
     if (entradaApi && Number(entradaApi) > 0) linhas.push(`• Entrada: ${moeda(entradaApi)}`);
     linhas.push(`• Parcelas: em ${PRAZOS[prazo]} vezes`);
@@ -129,7 +130,7 @@ export function Pagamento({
         <h2 id="titulo-pagamento" className="display cabeca__titulo">
           <LinhaInflada cor="azul">Do jeito</LinhaInflada> <Etiqueta>que cabe.</Etiqueta>
         </h2>
-        <p className="cabeca__apoio">Quatro jeitos de levar. Escolha o seu e monte a proposta: a loja responde no WhatsApp.</p>
+        <p className="cabeca__apoio">Quatro jeitos de levar. Escolha o seu e faça sua proposta: a loja responde no WhatsApp.</p>
       </div>
       <div className="pagar__grade">
         <JeitosDePagar />
@@ -144,8 +145,10 @@ export function Pagamento({
           }}
         >
           <div>
-            <p className="display proposta__titulo">Monte sua proposta</p>
-            <p className="proposta__apoio">Você diz como quer pagar; a loja responde com os valores no WhatsApp.</p>
+            <p className="display proposta__titulo">Faça sua proposta</p>
+            <p className="proposta__apoio">
+              Diga quanto quer pagar e como. A loja responde no WhatsApp com o valor e as condições.
+            </p>
           </div>
 
           <div>
@@ -154,10 +157,24 @@ export function Pagamento({
               <option value="">Ainda estou escolhendo</option>
               {veiculos.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {nomeComAno(v)} — {moeda(v.preco)}
+                  {nomeComAno(v)}
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label htmlFor="proposta-oferta">Quanto você oferece? (R$)</label>
+            <input
+              id="proposta-oferta"
+              type="text"
+              inputMode="decimal"
+              placeholder="Opcional"
+              autoComplete="off"
+              value={oferta}
+              onChange={(e) => setOferta(e.target.value.replace(/[^\d.,]/g, ""))}
+              onBlur={() => ofertaApi && setOferta(valorParaCampo(ofertaApi))}
+            />
           </div>
 
           <fieldset>
@@ -232,7 +249,7 @@ export function Pagamento({
           </div>
 
           <button type="submit" className="botao botao--grande">
-            <IconeZap /> Enviar no WhatsApp
+            <IconeZap /> Enviar proposta no WhatsApp
           </button>
         </form>
       </div>

@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { cidade } = obterLoja();
   const onde = cidade ? `em ${cidade}, Piauí` : "no Piauí";
   const titulo = `RC Motos — loja de motos e carros seminovos ${onde}`;
-  const descricao = `Motos e carros seminovos ${onde}: veja a vitrine com fotos e preço, consulte o laudo de procedência pela placa e chame a loja no WhatsApp.`;
+  const descricao = `Motos e carros seminovos ${onde}: veja a vitrine, chame a loja no WhatsApp ou faça sua proposta.`;
   const [base, catalogo] = await Promise.all([urlBase(), carregarCatalogo()]);
   const canonico = siteUrl();
   const imagens = base
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { absolute: titulo },
     description: descricao,
-    // em demonstração (veículos e preços ilustrativos) nada é indexado
+    // em demonstração (veículos ilustrativos) nada é indexado
     robots: catalogo?.ilustrativo ? ROBOTS_DEMONSTRACAO : { index: true, follow: true },
     alternates: canonico ? { canonical: `${canonico}/` } : undefined,
     openGraph: {
@@ -66,9 +66,9 @@ export default async function Pagina() {
     makesOffer: catalogo.ilustrativo
       ? undefined
       : catalogo.veiculos.map((v) => ({
+          // sem preço: o site não mostra valor (decisão da loja, 03/12/2026)
           "@type": "Offer",
-          price: v.preco,
-          priceCurrency: "BRL",
+          availability: "https://schema.org/InStock",
           itemCondition: "https://schema.org/UsedCondition",
           itemOffered: {
             "@type": v.tipo === "moto" ? "Motorcycle" : "Car",

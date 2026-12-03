@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { anoVeiculo, fundoDaFigurinha, precoVeiculo } from "@/components/site/anuncio";
+import { anoVeiculo, fundoDaFigurinha } from "@/components/site/anuncio";
 import { svgDaIlustracao } from "@/components/site/ilustracao";
 import { numero } from "@/lib/formato";
 import type { VeiculoPublico } from "@/lib/tipos";
@@ -284,7 +284,7 @@ export async function imagemInicio(cidade: string | null): Promise<Response> {
         <SeloLogo logo={logo} tamanho={180} />
       </div>
 
-      <Faixa frases={["Preço no site", onde]} />
+      <Faixa frases={["Faça sua proposta", onde]} />
     </div>,
     "public, max-age=3600",
   );
@@ -303,7 +303,7 @@ async function imagemComoData(caminho: string | null | undefined): Promise<strin
   }
 }
 
-/** Veículo: a figurinha (foto ou ilustração na cor dele), o nome em Anton, a ficha e o selo de preço. */
+/** Veículo: a figurinha (foto ou ilustração na cor dele), o nome em Anton, a ficha e o selo "Quer saber mais?". */
 export async function imagemVeiculo(
   veiculo: VeiculoPublico,
   { cidade, ilustrativo }: { cidade: string | null; ilustrativo: boolean },
@@ -320,7 +320,7 @@ export async function imagemVeiculo(
   const letras = veiculo.modelo.length;
   // Até 10 letras cabe numa linha só (entrelinha justa). Daí em diante o nome pode quebrar: entrelinha
   // 1.25, porque no next/og o agudo da Anton sobe mais que no navegador (com 1.1 o "Á" ainda tocava a
-  // letra de cima), e corpo menor para o bloco continuar acima das barras do preço (~165px de nome).
+  // letra de cima), e corpo menor para o bloco continuar acima das barras do selo (~165px de nome).
   const tamanhoModelo = letras <= 7 ? 132 : letras <= 10 ? 112 : letras <= 16 ? 74 : letras <= 24 ? 56 : 44;
   const entrelinhaModelo = letras <= 10 ? 0.92 : 1.25;
   // o fundo da figurinha é o mesmo do site, salvo quando seria o amarelo da própria imagem
@@ -422,7 +422,7 @@ export async function imagemVeiculo(
         {ficha && <div style={{ display: "flex", marginTop: 18, fontFamily: "B612", fontSize: 26 }}>{ficha}</div>}
       </div>
 
-      {/* selo do preço sobre as barras infladas, que vazam pela borda */}
+      {/* selo "Quer saber mais?" sobre as barras infladas, que vazam pela borda (o site não mostra preço) */}
       {/* eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página */}
       <img src={barrasInfladas(true)} width={540} height={233} alt="" style={{ position: "absolute", left: 700, top: 420 }} />
       <div
@@ -441,8 +441,7 @@ export async function imagemVeiculo(
           transform: "rotate(-3deg)",
         }}
       >
-        <span style={{ fontSize: 40 }}>R$</span>
-        <span style={{ fontSize: 92, lineHeight: 1.05 }}>{precoVeiculo(veiculo.preco)}</span>
+        <span style={{ fontSize: 64, lineHeight: 1.1 }}>Quer saber mais?</span>
       </div>
 
       {ilustrativo && (

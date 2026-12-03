@@ -1,7 +1,7 @@
-/** Peças pequenas que se repetem pelo site: barras da marca, preço, selo do laudo, foto ou ilustração. */
+/** Peças pequenas que se repetem pelo site: barras da marca, "Quer saber mais?", selo do laudo, foto ou ilustração. */
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
-import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo, precoVeiculo } from "./anuncio";
+import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo } from "./anuncio";
 import { IlustracaoVeiculo } from "./ilustracao";
 
 /** As três barras de velocidade do "R" da logo, no tamanho do texto. */
@@ -127,11 +127,15 @@ export function IconeZap() {
   );
 }
 
-export function Preco({ valor, className = "" }: { valor: string; className?: string }) {
+/**
+ * No lugar do preço (o site não mostra valor, decisão da loja de 03/12/2026): a pergunta e,
+ * embaixo, o convite para o WhatsApp (ou o que vier em `children`, como o número da loja).
+ */
+export function SaibaMais({ className = "", children }: { className?: string; children?: React.ReactNode }) {
   return (
-    <p className={`preco ${className}`}>
-      <small>R$</small>
-      {precoVeiculo(valor)}
+    <p className={`saiba ${className}`}>
+      <span className="saiba__pergunta">Quer saber mais?</span>
+      <span className="saiba__apoio">{children ?? "Valor e condições no WhatsApp"}</span>
     </p>
   );
 }

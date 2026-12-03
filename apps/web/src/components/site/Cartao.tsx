@@ -5,7 +5,7 @@ import type { VeiculoPublico } from "@/lib/tipos";
 import { Abrindo } from "./Abrindo";
 import { caminhoVeiculo, chegouEstaSemana, fichaVeiculo, linkVeiculo, nomeVeiculo, queroEsse } from "./anuncio";
 import { contarClique } from "./contagem";
-import { Capa, IconeZap, Preco, SeloLaudo } from "./pecas";
+import { Capa, IconeZap, SaibaMais, SeloLaudo } from "./pecas";
 
 /**
  * Cartão de produto da vitrine, como figurinha contornada. O cartão inteiro leva à página do
@@ -37,7 +37,7 @@ export function Cartao({ veiculo, whatsapp }: { veiculo: VeiculoPublico; whatsap
         )}
         {veiculo.semaforo && <SeloLaudo cor={veiculo.semaforo} />}
         <div className="cartao__fecho">
-          <Preco valor={veiculo.preco} className="cartao__preco" />
+          <SaibaMais className="cartao__saiba" />
           <a
             className="botao cartao__zap"
             href={linkVeiculo(whatsapp, veiculo)}

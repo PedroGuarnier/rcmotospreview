@@ -831,7 +831,8 @@ class VeiculoPublico(BaseModel):
     ano_modelo: int | None
     cor: str | None
     km: int | None
-    preco: Decimal
+    # Sem preço: o site não mostra valor (decisão da loja, 03/12/2026); o cliente pergunta no
+    # WhatsApp ou manda proposta.
     # A placa completa não é publicada (evita clonagem): só o início e o final.
     placa_mascarada: str | None
     fotos: list[FotoOut]
