@@ -75,7 +75,10 @@ da loja), nunca em planilha ou conversa.
 **Mínimo** (loja com uma equipe pequena):
 
 - Linux 64 bits: **Ubuntu Server 24.04 LTS** (recomendado) ou Debian 12;
-- 2 vCPU, **4 GB de RAM** (funciona com 2 GB + 2 GB de swap, mas o build fica lento);
+- 2 vCPU, **4 GB de RAM** (funciona com 2 GB + 2 GB de swap, mas o build fica lento). Com
+  **1 vCPU e 4 GB** (ex.: Hostinger KVM 1) o sistema roda bem para uma equipe pequena; só a
+  atualização (`docker compose up -d --build`) demora mais. Crie 2 GB de swap (seção 4) e
+  atualize fora do horário da loja; se ficar apertado, suba o plano pelo painel do provedor;
 - 40 GB de SSD — o banco é pequeno; o que cresce são as fotos e os backups (cada backup diário
   copia as fotos inteiras; com 7 diários + 4 semanais + 6 mensais, reserve ~5× o tamanho da
   pasta de fotos, ou diminua a retenção);
