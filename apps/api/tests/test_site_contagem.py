@@ -246,6 +246,7 @@ def test_nada_novo_vaza_no_site(anonimo, dono):
         "ano_modelo",
         "cor",
         "km",
+        "preco",
         "placa_mascarada",
         "fotos",
         "ilustracao_url",

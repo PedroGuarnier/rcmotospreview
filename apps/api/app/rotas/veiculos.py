@@ -69,13 +69,16 @@ def _resumo(veiculo: Veiculo, com_custos: bool) -> dict:
         "foto_capa": fotos.url(veiculo.fotos[0].miniatura) if veiculo.fotos else None,
         "ilustracao_url": fotos.url(veiculo.ilustracao) if veiculo.ilustracao else None,
         "laudo_valido": procedencia.laudo_valido(veiculo) is not None,
+        "mostrar_preco": veiculo.mostrar_preco,
+        "falta_valor_compra": veiculo.valor_compra is None,
     }
     if com_custos:
         dados["valor_compra"] = veiculo.valor_compra
         dados["total_custos"] = veiculo.total_custos
-        dados["custo_total"] = veiculo.custo_total
-        if veiculo.preco_venda is not None:
-            dados["lucro_previsto"] = veiculo.preco_venda - veiculo.custo_total
+        custo = veiculo.custo_total
+        dados["custo_total"] = custo
+        if veiculo.preco_venda is not None and custo is not None:
+            dados["lucro_previsto"] = veiculo.preco_venda - custo
     return dados
 
 
@@ -100,7 +103,7 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
     )
     if com_custos:
         dados["custos"] = [schemas.CustoOut.model_validate(c) for c in veiculo.custos]
-        if veiculo.preco_venda is not None:
+        if veiculo.preco_venda is not None and veiculo.valor_compra is not None:
             dados["imposto_previsto"] = calcular_imposto(
                 veiculo.preco_venda,
                 veiculo.valor_compra,
@@ -145,12 +148,16 @@ _PRECO_ATUAL = object()
 
 
 def _conferir_situacao(
-    veiculo: Veiculo, nova: Situacao, preco_venda: object = _PRECO_ATUAL
+    veiculo: Veiculo,
+    nova: Situacao,
+    preco_venda: object = _PRECO_ATUAL,
+    valor_compra: object = _PRECO_ATUAL,
 ) -> None:
     """Regras da linha do veículo que valem para mudança manual de situação.
 
-    `preco_venda`: o preço que o veículo vai ter (na alteração, antes de gravar)."""
+    `preco_venda`/`valor_compra`: o que o veículo vai ter (na alteração, antes de gravar)."""
     preco = veiculo.preco_venda if preco_venda is _PRECO_ATUAL else preco_venda
+    compra = veiculo.valor_compra if valor_compra is _PRECO_ATUAL else valor_compra
     vendido = veiculo.venda_ativa is not None
     if vendido and nova not in SITUACOES_VENDIDO:
         raise HTTPException(
@@ -161,6 +168,11 @@ def _conferir_situacao(
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Esta situação só vale para veículo vendido. Registre a venda primeiro.",
+        )
+    if nova == Situacao.a_venda and compra is None:
+        raise HTTPException(
+            422,
+            "Informe o valor de compra antes de colocar o veículo à venda (o lucro sai dele).",
         )
     if nova == Situacao.a_venda and preco is None:
         raise HTTPException(
@@ -250,9 +262,14 @@ def detalhar(
 def conferir_atualizacao(db: Session, veiculo: Veiculo, campos: dict) -> None:
     """As regras da edição, sem mudar nada: o assistente usa para avisar antes de pedir a
     confirmação; `atualizar_veiculo` usa antes de gravar."""
-    for obrigatorio in ("tipo", "marca", "modelo", "valor_compra"):
+    for obrigatorio in ("tipo", "marca", "modelo", "mostrar_preco"):
         if obrigatorio in campos and campos[obrigatorio] is None:
             raise HTTPException(422, f"O campo {obrigatorio} é obrigatório.")
+    # O valor de compra pode ficar a informar, mas o que já foi informado não se apaga.
+    if "valor_compra" in campos and campos["valor_compra"] is None:
+        if veiculo.valor_compra is not None:
+            raise HTTPException(422, "O valor de compra não pode ser apagado, só corrigido.")
+        del campos["valor_compra"]
     _conferir_duplicados(db, campos.get("placa"), campos.get("chassi"), ignorar_id=veiculo.id)
     preco = campos["preco_venda"] if "preco_venda" in campos else veiculo.preco_venda
     if veiculo.situacao == Situacao.a_venda and preco is None:
@@ -263,7 +280,8 @@ def conferir_atualizacao(db: Session, veiculo: Veiculo, campos: dict) -> None:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Para marcar como vendido, registre a venda."
             )
-        _conferir_situacao(veiculo, nova_situacao, preco)
+        compra = campos["valor_compra"] if "valor_compra" in campos else veiculo.valor_compra
+        _conferir_situacao(veiculo, nova_situacao, preco, compra)
 
 
 def atualizar_veiculo(

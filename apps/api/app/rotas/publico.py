@@ -81,6 +81,7 @@ def _publico(veiculo: Veiculo) -> schemas.VeiculoPublico:
         ano_modelo=veiculo.ano_modelo,
         cor=veiculo.cor,
         km=veiculo.km,
+        preco=veiculo.preco_venda if veiculo.mostrar_preco else None,
         placa_mascarada=mascarar(veiculo.placa),
         fotos=[
             schemas.FotoOut(id=f.id, url=fotos.url(f.arquivo), miniatura_url=fotos.url(f.miniatura))

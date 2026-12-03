@@ -171,9 +171,15 @@ class Veiculo(Base):
     placa: Mapped[str | None] = mapped_column(String(8))
     chassi: Mapped[str | None] = mapped_column(String(17))
     renavam: Mapped[str | None] = mapped_column(String(11))
-    valor_compra: Mapped[Decimal] = mapped_column(Dinheiro)
+    # Vazio = a informar (veículo que entrou antes de a loja saber o valor). Sem ele o veículo
+    # não vai "à venda" nem é vendido: o lucro sai dele, e o sistema não chuta.
+    valor_compra: Mapped[Decimal | None] = mapped_column(Dinheiro)
     data_compra: Mapped[date | None] = mapped_column(Date)
     preco_venda: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    # O site mostra o preço deste veículo? Padrão: não (o cliente pergunta ou manda proposta).
+    mostrar_preco: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     situacao: Mapped[Situacao] = mapped_column(_enum(Situacao), default=Situacao.compra)
     # Quando entrou na situação atual: base do alerta de "parado há muito tempo".
     situacao_desde: Mapped[datetime] = mapped_column(
@@ -222,8 +228,10 @@ class Veiculo(Base):
         return sum((c.valor for c in self.custos), Decimal("0.00"))
 
     @property
-    def custo_total(self) -> Decimal:
-        """Tudo o que a loja investiu no veículo: compra + custos."""
+    def custo_total(self) -> Decimal | None:
+        """Tudo o que a loja investiu no veículo: compra + custos (None sem valor de compra)."""
+        if self.valor_compra is None:
+            return None
         return self.valor_compra + self.total_custos
 
     @property

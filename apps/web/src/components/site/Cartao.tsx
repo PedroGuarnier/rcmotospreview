@@ -37,7 +37,7 @@ export function Cartao({ veiculo, whatsapp }: { veiculo: VeiculoPublico; whatsap
         )}
         {veiculo.semaforo && <SeloLaudo cor={veiculo.semaforo} />}
         <div className="cartao__fecho">
-          <SaibaMais className="cartao__saiba" />
+          <SaibaMais preco={veiculo.preco} className="cartao__saiba" />
           <a
             className="botao cartao__zap"
             href={linkVeiculo(whatsapp, veiculo)}

@@ -162,11 +162,12 @@ def conversar_edicao(
         if ve_custos and ({"preco_venda", "valor_compra"} & set(finais)):
             preco = finais.get("preco_venda", veiculo.preco_venda)
             compra = finais.get("valor_compra", veiculo.valor_compra)
-            if preco is not None:
+            if preco is not None and compra is not None:
                 lucro = preco - compra - veiculo.total_custos
+                custo = veiculo.custo_total
                 antes = (
-                    _moeda(veiculo.preco_venda - veiculo.custo_total)
-                    if veiculo.preco_venda is not None
+                    _moeda(veiculo.preco_venda - custo)
+                    if veiculo.preco_venda is not None and custo is not None
                     else "—"
                 )
                 itens.append(
@@ -410,6 +411,7 @@ def _depois_de_achar(veiculo, mudancas, remover, paragrafos, avisos, ve_custos, 
     if veiculo is not None and not ve_custos:
         mudancas.pop("valor_compra", None)
     if "preco_venda" in mudancas and "valor_compra" not in mudancas and veiculo is not None:
-        if mudancas["preco_venda"] < veiculo.valor_compra and ve_custos:
+        compra = veiculo.valor_compra
+        if ve_custos and compra is not None and mudancas["preco_venda"] < compra:
             avisos.append("O preço de venda fica abaixo do valor de compra.")
     return seguir()

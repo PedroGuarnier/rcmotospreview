@@ -49,6 +49,11 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
               {SITUACAO[v.situacao]}
             </Etiqueta>
             {/* à venda sem laudo: vai para o site sem laudo (permitido, mas a equipe vê) */}
+            {v.falta_valor_compra && (
+              <Etiqueta sobreFoto cor="laranja">
+                Falta valor de compra
+              </Etiqueta>
+            )}
             {v.situacao === "a_venda" && !v.laudo_valido && (
               <Etiqueta sobreFoto cor="laranja">
                 Sem laudo

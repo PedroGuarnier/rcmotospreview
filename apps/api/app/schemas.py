@@ -183,9 +183,11 @@ class VeiculoCriar(BaseModel):
     placa: Placa = None
     chassi: Chassi = None
     renavam: Renavam = None
-    valor_compra: Valor
+    # vazio = a informar: o veículo não vai "à venda" nem é vendido sem ele
+    valor_compra: Valor | None = None
     data_compra: date | None = None
     preco_venda: ValorPositivo | None = None
+    mostrar_preco: bool = False
     situacao: Situacao = Situacao.compra
     observacoes: TextoOpcional = None
     # ---- Avaliação FIPE (opcional; ver FipeDoVeiculo)
@@ -210,6 +212,7 @@ class VeiculoAtualizar(BaseModel):
     valor_compra: Valor | None = None
     data_compra: date | None = None
     preco_venda: ValorPositivo | None = None
+    mostrar_preco: bool | None = None
     situacao: Situacao | None = None
     observacoes: TextoOpcional = None
     # ---- Avaliação FIPE (todos nulos = tira a avaliação)
@@ -274,6 +277,10 @@ class VeiculoOut(BaseModel):
     # Tem laudo de procedência que vale (a mesma regra do site). Sem ele, o veículo à venda
     # aparece no site sem laudo: a tela avisa, mas não impede.
     laudo_valido: bool
+    # O site mostra o preço deste veículo (escolha por veículo; padrão: não)
+    mostrar_preco: bool = False
+    # Valor de compra ainda não informado (todos os perfis veem o aviso, não o valor)
+    falta_valor_compra: bool = False
     # Só para quem tem a permissão custos.ver
     valor_compra: Decimal | None = None
     total_custos: Decimal | None = None
@@ -831,8 +838,9 @@ class VeiculoPublico(BaseModel):
     ano_modelo: int | None
     cor: str | None
     km: int | None
-    # Sem preço: o site não mostra valor (decisão da loja, 03/12/2026); o cliente pergunta no
-    # WhatsApp ou manda proposta.
+    # Preço só quando a loja escolheu mostrar neste veículo (`mostrar_preco`); sem isso, None e
+    # o site diz "Quer saber mais?" (decisão da loja, 03/12/2026).
+    preco: Decimal | None = None
     # A placa completa não é publicada (evita clonagem): só o início e o final.
     placa_mascarada: str | None
     fotos: list[FotoOut]

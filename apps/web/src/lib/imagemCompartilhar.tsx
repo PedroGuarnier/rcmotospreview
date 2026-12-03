@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { anoVeiculo, fundoDaFigurinha } from "@/components/site/anuncio";
+import { anoVeiculo, fundoDaFigurinha, precoVeiculo } from "@/components/site/anuncio";
 import { svgDaIlustracao } from "@/components/site/ilustracao";
 import { numero } from "@/lib/formato";
 import type { VeiculoPublico } from "@/lib/tipos";
@@ -303,7 +303,7 @@ async function imagemComoData(caminho: string | null | undefined): Promise<strin
   }
 }
 
-/** Veículo: a figurinha (foto ou ilustração na cor dele), o nome em Anton, a ficha e o selo "Quer saber mais?". */
+/** Veículo: a figurinha (foto ou ilustração na cor dele), o nome em Anton, a ficha e o selo do preço ou "Quer saber mais?". */
 export async function imagemVeiculo(
   veiculo: VeiculoPublico,
   { cidade, ilustrativo }: { cidade: string | null; ilustrativo: boolean },
@@ -422,7 +422,7 @@ export async function imagemVeiculo(
         {ficha && <div style={{ display: "flex", marginTop: 18, fontFamily: "B612", fontSize: 26 }}>{ficha}</div>}
       </div>
 
-      {/* selo "Quer saber mais?" sobre as barras infladas, que vazam pela borda (o site não mostra preço) */}
+      {/* selo do preço (se a loja mostra) ou "Quer saber mais?", sobre as barras infladas */}
       {/* eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página */}
       <img src={barrasInfladas(true)} width={540} height={233} alt="" style={{ position: "absolute", left: 700, top: 420 }} />
       <div
@@ -441,7 +441,14 @@ export async function imagemVeiculo(
           transform: "rotate(-3deg)",
         }}
       >
-        <span style={{ fontSize: 64, lineHeight: 1.1 }}>Quer saber mais?</span>
+        {veiculo.preco ? (
+          <>
+            <span style={{ fontSize: 40 }}>R$</span>
+            <span style={{ fontSize: 92, lineHeight: 1.05 }}>{precoVeiculo(veiculo.preco)}</span>
+          </>
+        ) : (
+          <span style={{ fontSize: 64, lineHeight: 1.1 }}>Quer saber mais?</span>
+        )}
       </div>
 
       {ilustrativo && (

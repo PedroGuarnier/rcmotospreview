@@ -340,7 +340,7 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
       <dl className="num space-y-1.5 rounded-bloco bg-gelo px-5 py-4 text-sm">
         <div className="flex justify-between gap-3">
           <dt>Valor de compra</dt>
-          <dd>{moeda(v.valor_compra)}</dd>
+          <dd>{v.valor_compra === null ? <span className="text-laranja">a informar</span> : moeda(v.valor_compra)}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt>Custos</dt>
@@ -348,7 +348,7 @@ function Custos({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe
         </div>
         <div className="divisor flex justify-between gap-3 pt-1.5 font-semibold">
           <dt>Investido no veículo</dt>
-          <dd>{moeda(v.custo_total)}</dd>
+          <dd>{v.custo_total === null ? "—" : moeda(v.custo_total)}</dd>
         </div>
         {v.venda?.lucro != null ? (
           <>
@@ -471,6 +471,54 @@ function Procedencia({ v }: { v: VeiculoDetalhe }) {
         </>
       )}
     </Secao>
+  );
+}
+
+/** Veículo que entrou sem o valor de compra: não vai à venda nem é vendido até alguém informar. */
+function AvisoFaltaCompra({ v, aoEditar }: { v: VeiculoDetalhe; aoEditar?: () => void }) {
+  if (!v.falta_valor_compra) return null;
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-bloco bg-amarelo/25 px-5 py-4 text-sm"
+    >
+      <p className="min-w-0 flex-1 basis-64">
+        Falta o valor de compra. Sem ele o veículo não vai à venda nem pode ser vendido (o lucro sai dele).
+      </p>
+      {aoEditar && (
+        <Botao tom="secundario" pequeno onClick={aoEditar}>
+          Informar valores
+        </Botao>
+      )}
+    </div>
+  );
+}
+
+/** "Mostrar preço no site": liga e desliga na hora (quem edita o estoque). */
+function PrecoNoSite({ v, editar, aoMudar }: { v: VeiculoDetalhe; editar: boolean; aoMudar: (v: VeiculoDetalhe) => void }) {
+  const { ocupado, erro, executar } = useAcao();
+  const texto = v.mostrar_preco ? "O site mostra o preço" : "O site mostra “Quer saber mais?” no lugar do preço";
+  if (!editar) return <p className="mt-1 text-xs text-suave">{texto}</p>;
+  return (
+    <div className="mt-2">
+      <label className="flex items-center gap-2.5 text-sm">
+        <input
+          type="checkbox"
+          checked={v.mostrar_preco}
+          disabled={ocupado}
+          onChange={(e) => {
+            const mostrar = e.target.checked;
+            executar(async () =>
+              aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}`, { metodo: "PATCH", corpo: { mostrar_preco: mostrar } })),
+            );
+          }}
+          className="size-4 accent-azul"
+        />
+        <span className="font-semibold">Mostrar preço no site</span>
+      </label>
+      {!v.mostrar_preco && <p className="mt-0.5 pl-[26px] text-xs text-suave">Desligado: o site mostra “Quer saber mais?”.</p>}
+      <Aviso>{erro}</Aviso>
+    </div>
   );
 }
 
@@ -651,6 +699,7 @@ function Veiculo() {
           <p className="num mt-2 text-2xl font-semibold text-azul">
             {v.preco_venda ? moeda(v.preco_venda) : "Sem preço de venda"}
           </p>
+          {!v.venda && <PrecoNoSite v={v} editar={editar} aoMudar={atualizar} />}
         </div>
         <div className="flex flex-wrap gap-2">
           {editar && (
@@ -710,6 +759,7 @@ function Veiculo() {
             </div>
             <div className="mt-4 space-y-3 empty:hidden">
               <Aviso>{situacao.erro}</Aviso>
+              <AvisoFaltaCompra v={v} aoEditar={editar ? () => setEditando(true) : undefined} />
               <AvisoSemLaudo v={v} />
             </div>
           </Secao>

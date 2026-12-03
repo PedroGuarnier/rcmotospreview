@@ -1,7 +1,7 @@
-/** Peças pequenas que se repetem pelo site: barras da marca, "Quer saber mais?", selo do laudo, foto ou ilustração. */
+/** Peças pequenas que se repetem pelo site: barras da marca, preço ou "Quer saber mais?", selo do laudo, foto ou ilustração. */
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
-import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo } from "./anuncio";
+import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo, precoVeiculo } from "./anuncio";
 import { IlustracaoVeiculo } from "./ilustracao";
 
 /** As três barras de velocidade do "R" da logo, no tamanho do texto. */
@@ -128,14 +128,32 @@ export function IconeZap() {
 }
 
 /**
- * No lugar do preço (o site não mostra valor, decisão da loja de 03/12/2026): a pergunta e,
- * embaixo, o convite para o WhatsApp (ou o que vier em `children`, como o número da loja).
+ * Preço ou "Quer saber mais?". O site só mostra o valor quando a loja ligou "Mostrar preço no
+ * site" no veículo (`preco` vem preenchido); sem isso, a pergunta. Embaixo, o convite para o
+ * WhatsApp (ou o que vier em `children`).
  */
-export function SaibaMais({ className = "", children }: { className?: string; children?: React.ReactNode }) {
+export function SaibaMais({
+  preco = null,
+  className = "",
+  children,
+}: {
+  preco?: string | null;
+  className?: string;
+  children?: React.ReactNode;
+}) {
   return (
-    <p className={`saiba ${className}`}>
-      <span className="saiba__pergunta">Quer saber mais?</span>
-      <span className="saiba__apoio">{children ?? "Valor e condições no WhatsApp"}</span>
+    <p className={`saiba ${className}`} data-preco={preco ? "" : undefined}>
+      {preco ? (
+        <span className="saiba__preco">
+          <small>R$</small>
+          {precoVeiculo(preco)}
+        </span>
+      ) : (
+        <span className="saiba__pergunta">Quer saber mais?</span>
+      )}
+      <span className="saiba__apoio">
+        {children ?? (preco ? "Quer saber mais? Chama no WhatsApp" : "Valor e condições no WhatsApp")}
+      </span>
     </p>
   );
 }

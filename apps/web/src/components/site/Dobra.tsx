@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
 import { Abrindo } from "./Abrindo";
-import { caminhoVeiculo, caminhoVitrine, chegouEstaSemana, fichaVeiculo, nomeVeiculo } from "./anuncio";
+import { caminhoVeiculo, caminhoVitrine, chegouEstaSemana, fichaVeiculo, nomeVeiculo, precoVeiculo } from "./anuncio";
 import { Figurinhas } from "./Figurinhas";
 import { Capa, IconeZap, LinhaInflada } from "./pecas";
 
@@ -10,7 +10,8 @@ function Destaque({ veiculo, posicao }: { veiculo: VeiculoPublico; posicao: numb
   const ficha = fichaVeiculo(veiculo);
   const chegou = chegouEstaSemana(veiculo);
   // o cartão inteiro é um link: o nome acessível diz o essencial, em ordem
-  const rotulo = [nomeVeiculo(veiculo), ...ficha, chegou ? "chegou esta semana" : null]
+  const preco = veiculo.preco ? `R$ ${precoVeiculo(veiculo.preco)}` : null;
+  const rotulo = [nomeVeiculo(veiculo), ...ficha, preco, chegou ? "chegou esta semana" : null]
     .filter(Boolean)
     .join(", ");
   return (
@@ -39,8 +40,8 @@ function Destaque({ veiculo, posicao }: { veiculo: VeiculoPublico; posicao: numb
           </span>
         )}
       </span>
-      <span className="destaque__saiba" aria-hidden>
-        Saiba mais
+      <span className="destaque__saiba" data-preco={preco ? "" : undefined} aria-hidden>
+        {preco ?? "Saiba mais"}
       </span>
     </Link>
   );

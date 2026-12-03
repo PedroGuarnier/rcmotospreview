@@ -218,9 +218,11 @@ export function Produto({
             <h1 id="titulo-veiculo" className="display produto__nome">
               <span className="produto__marca">{veiculo.marca}</span> {veiculo.modelo}
             </h1>
-            {/* no lugar do preço (o site não mostra valor): a pergunta e o WhatsApp da loja */}
+            {/* o preço (se a loja mostra) ou "Quer saber mais?", e o WhatsApp da loja */}
             <div className="produto__saiba">
-              <SaibaMais>Chama a loja no WhatsApp ou faça sua proposta.</SaibaMais>
+              <SaibaMais preco={veiculo.preco}>
+                {veiculo.preco ? "Quer saber mais? Chama a loja no WhatsApp." : "Chama a loja no WhatsApp ou faça sua proposta."}
+              </SaibaMais>
               {loja.whatsapp && (
                 <a className="produto__fone" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
                   <IconeZap /> {telefoneFormatado(loja.whatsapp)}
@@ -342,7 +344,7 @@ export function Produto({
       {aberta !== null && <Galeria veiculo={veiculo} inicial={aberta} aoFechar={fechar} />}
 
       <div className="barra-compra" data-visivel={barra || undefined} aria-hidden={!barra || undefined} inert={!barra}>
-        <SaibaMais className="barra-compra__saiba">Fale com a loja</SaibaMais>
+        <SaibaMais preco={veiculo.preco} className="barra-compra__saiba">Fale com a loja</SaibaMais>
         <a className="botao" href={linkQuero} target="_blank" rel="noopener" onClick={contarZap}>
           <IconeZap /> {queroEsse(veiculo.tipo)}
         </a>

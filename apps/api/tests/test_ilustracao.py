@@ -119,15 +119,15 @@ def test_valor_da_planilha(texto, esperado):
     assert estoque_inicial.valor(texto) == esperado
 
 
-def test_planilha_sem_valor_de_compra_nao_grava_nada(pasta, dono, db, capsys):
-    caminho = _planilha(
-        pasta,
-        "pop.webp;Honda;Pop 110i;;2025;Branca;;;9.000,00;11.900,00;",
-        ";Yamaha;Crypton;;;Azul;;;;;",
-    )
-    assert estoque_inicial.executar(caminho, gravar=True) == 1
-    assert "falta o valor de compra" in capsys.readouterr().out
-    assert db.scalars(select(Veiculo)).all() == []
+def test_planilha_sem_valores_entra_em_preparacao(pasta, dono, anonimo, db, capsys):
+    caminho = _planilha(pasta, "pop.webp;Honda;Pop 110i;;2025;Branca;;;;11.900,00;")
+    assert estoque_inicial.executar(caminho, gravar=True) == 0
+    assert "faltam valor de compra" in capsys.readouterr().out
+    (pop,) = db.scalars(select(Veiculo)).all()
+    # nada chutado: sem valor de compra, fica fora do site, com o aviso no estoque
+    assert pop.valor_compra is None and pop.situacao == Situacao.preparacao
+    assert dono.get("/veiculos").json()[0]["falta_valor_compra"] is True
+    assert anonimo.get("/publico/veiculos").json()["veiculos"] == []
 
 
 def test_planilha_cadastra_com_ilustracao_e_e_idempotente(pasta, dono, anonimo, db):
@@ -147,11 +147,11 @@ def test_planilha_cadastra_com_ilustracao_e_e_idempotente(pasta, dono, anonimo, 
     assert crypton.situacao == Situacao.preparacao and crypton.preco_venda is None
     assert crypton.ilustracao is None
 
-    # no site só o que está à venda (com preço interno), e o preço não aparece
+    # no site só o que está à venda, e o preço não aparece (a chave começa desligada)
     catalogo = anonimo.get("/publico/veiculos").json()["veiculos"]
     assert [v["modelo"] for v in catalogo] == ["Pop 110i"]
     assert catalogo[0]["ilustracao_url"].endswith(".png")
-    assert "preco" not in catalogo[0] and "11900" not in str(catalogo)
+    assert catalogo[0]["preco"] is None and "11900" not in str(catalogo)
 
     # rodar de novo não duplica
     assert estoque_inicial.executar(caminho, gravar=True) == 0
@@ -169,7 +169,8 @@ def test_planilha_nao_le_ilustracao_fora_da_pasta(pasta, dono, db):
 def test_planilha_padrao_do_repositorio_tem_os_desenhos():
     linhas = estoque_inicial.ler_planilha(estoque_inicial.PLANILHA_PADRAO)
     assert len(linhas) == 11
-    # só falta o valor de compra (e o preço): os desenhos e as colunas estão certos
+    # sem valores (a loja informa no sistema): os desenhos e as colunas estão certos
     for linha in linhas:
         assert linha.ilustracao is not None and linha.ilustracao.is_file()
-        assert linha.erros == ["falta o valor de compra (obrigatório; o lucro sai dele)"]
+        assert linha.erros == [] and linha.dados is not None
+        assert linha.dados.situacao == Situacao.preparacao

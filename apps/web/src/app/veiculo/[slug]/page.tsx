@@ -6,6 +6,7 @@ import {
   idDoSlug,
   nomeComAno,
   nomeVeiculo,
+  precoVeiculo,
 } from "@/components/site/anuncio";
 import { Produto } from "@/components/site/Produto";
 import { numero } from "@/lib/formato";
@@ -57,11 +58,12 @@ export async function generateMetadata({ params }: Parametros): Promise<Metadata
   const convite = ver.length
     ? `Veja ${ver.join(" e ")} e chame a loja no WhatsApp ou faça sua proposta.`
     : "Quer saber mais? Chame a loja no WhatsApp ou faça sua proposta.";
-  // sem preço: o site não mostra valor (decisão da loja, 03/12/2026)
-  const descricao = `${detalhes.join(", ")}, na RC Motos${cidade ? ` em ${cidade}, Piauí` : ""}. ${convite}`;
+  // preço só quando a loja escolheu mostrar neste veículo
+  const preco = veiculo.preco ? `, por R$ ${precoVeiculo(veiculo.preco)}` : "";
+  const descricao = `${detalhes.join(", ")}${preco}, na RC Motos${cidade ? ` em ${cidade}, Piauí` : ""}. ${convite}`;
   const canonico = siteUrl();
   const capa = veiculo.fotos[0];
-  // com foto, a prévia do link é a foto de capa; sem foto, um pôster com nome, ano e km
+  // com foto, a prévia do link é a foto de capa; sem foto, um pôster com nome, ano, km e o preço (se a loja mostra)
   const imagens = !base
     ? undefined
     : capa
@@ -134,6 +136,8 @@ export default async function Pagina({ params }: Parametros) {
         url: endereco,
         offers: {
           "@type": "Offer",
+          price: veiculo.preco ?? undefined,
+          priceCurrency: veiculo.preco ? "BRL" : undefined,
           availability: "https://schema.org/InStock",
           itemCondition: "https://schema.org/UsedCondition",
           url: endereco,

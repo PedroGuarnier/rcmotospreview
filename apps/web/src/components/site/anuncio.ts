@@ -1,4 +1,4 @@
-/** O que o site diz de cada veículo: nome, endereço da página, ficha e a mensagem do WhatsApp (sem preço). */
+/** O que o site diz de cada veículo: nome, endereço da página, ficha, preço (se a loja mostra) e a mensagem do WhatsApp. */
 import { numero } from "@/lib/formato";
 import { linkWhats } from "@/lib/loja";
 import type { Semaforo, TipoVeiculo, VeiculoPublico } from "@/lib/tipos";
@@ -61,6 +61,13 @@ export function fichaVeiculo(v: VeiculoPublico): string[] {
   if (v.km !== null) itens.push(`${numero(v.km)} km`);
   if (v.cor) itens.push(v.cor);
   return itens;
+}
+
+/** "26900.00" → "26.900"; os centavos só aparecem quando existem ("1.500,50") */
+export function precoVeiculo(valor: string): string {
+  const n = Number(valor);
+  const casas = Number.isInteger(n) ? 0 : 2;
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 }
 
 export const chegouEstaSemana = (v: VeiculoPublico) => v.dias_na_loja <= 7;

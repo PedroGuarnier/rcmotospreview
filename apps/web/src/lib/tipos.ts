@@ -107,6 +107,10 @@ export interface Veiculo {
   ilustracao_url: string | null;
   /** tem laudo de procedência que vale (a mesma regra do site) */
   laudo_valido: boolean;
+  /** o site mostra o preço deste veículo (padrão: não) */
+  mostrar_preco: boolean;
+  /** valor de compra ainda não informado: não vai à venda nem é vendido */
+  falta_valor_compra: boolean;
   valor_compra: string | null;
   total_custos: string | null;
   custo_total: string | null;
@@ -407,7 +411,8 @@ export interface VeiculoPublico {
   ano_modelo: number | null;
   cor: string | null;
   km: number | null;
-  /** sem preço: o site não mostra valor (o cliente pergunta no WhatsApp ou manda proposta) */
+  /** só quando a loja liga "Mostrar preço no site" no veículo; sem isso, "Quer saber mais?" */
+  preco: string | null;
   placa_mascarada: string | null;
   fotos: Foto[];
   /** desenho do veículo, para quando ainda não há foto (a foto passa na frente) */

@@ -393,6 +393,21 @@
   font-size: 1.35rem;
   white-space: nowrap;
 }
+.site .saiba__preco {
+  display: flex;
+  align-items: baseline;
+  gap: 0.18em;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+.site .saiba__preco small {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: max(0.38em, 0.78rem);
+  letter-spacing: 0.04em;
+}
 .site .saiba__apoio {
   font-weight: 700;
   font-size: 0.8rem;
@@ -1297,6 +1312,9 @@
   white-space: nowrap;
   rotate: 7deg;
 }
+.site .destaque__saiba[data-preco] {
+  font-size: 1.55rem;
+}
 @keyframes site-colar {
   from {
     opacity: 0;
@@ -2047,6 +2065,9 @@
   gap: 0.6rem;
   margin-top: auto;
   padding-top: 0.45rem;
+}
+.site .cartao__saiba .saiba__preco {
+  font-size: clamp(2rem, 2.6vw, 2.35rem);
 }
 .site .cartao__saiba .saiba__pergunta {
   font-size: clamp(1.25rem, 1.7vw, 1.45rem);
@@ -2881,6 +2902,9 @@
   font-size: clamp(2rem, 3.6vw, 2.8rem);
   line-height: 1;
 }
+.site .produto__saiba .saiba__preco {
+  font-size: clamp(2.6rem, 4.6vw, 3.8rem);
+}
 .site .produto__saiba .saiba__apoio {
   font-size: 0.95rem;
   color: var(--tinta);
@@ -2968,6 +2992,9 @@
   translate: 0 0;
   visibility: visible;
   transition: translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.site .barra-compra__saiba .saiba__preco {
+  font-size: 1.9rem;
 }
 .site .barra-compra__saiba .saiba__pergunta {
   font-size: 1.3rem;

@@ -9,10 +9,11 @@ português salva), com os desenhos em `estoque_inicial/ilustracoes/`. Colunas:
 
     ilustracao;marca;modelo;ano_fabricacao;ano_modelo;cor;km;placa;valor_compra;preco_venda;observacoes
 
-- `valor_compra` é obrigatório (o lucro sai dele): sem ele a linha é recusada, nada é chutado.
-- Com `preco_venda` o veículo entra "à venda" e aparece no site (o site não mostra o valor: o
-  preço é referência da equipe); sem preço entra em "preparação" e fica fora do site até alguém
-  informar o preço na tela do veículo.
+- `valor_compra` e `preco_venda` podem ficar em branco: nada é chutado. O veículo entra em
+  "preparação" (fora do site) com o aviso "falta valor de compra" no estoque, e a equipe
+  informa os valores na tela do veículo.
+- Com os dois valores o veículo entra "à venda" e aparece no site (o preço só aparece no site
+  se alguém ligar "Mostrar preço no site" no veículo).
 - Pode rodar de novo: o veículo que já existe (mesma placa, ou mesma marca, modelo, anos e cor)
   é pulado. O cadastro passa por `criar_veiculo`, como na tela: audit log com o dono como autor.
 """
@@ -111,8 +112,6 @@ def _interpretar(numero: int, campo: dict[str, str], pasta: Path) -> Linha:
             numeros[chave] = conversor(campo[chave])
         except ValueError as exc:
             erros.append(f"{chave}: {exc}")
-    if not erros and numeros["valor_compra"] is None:
-        erros.append("falta o valor de compra (obrigatório; o lucro sai dele)")
 
     ilustracao = None
     if campo["ilustracao"]:
@@ -131,7 +130,9 @@ def _interpretar(numero: int, campo: dict[str, str], pasta: Path) -> Linha:
                 cor=campo["cor"] or None,
                 placa=campo["placa"] or None,
                 observacoes=campo["observacoes"] or None,
-                situacao=Situacao.a_venda if numeros["preco_venda"] else Situacao.preparacao,
+                situacao=Situacao.a_venda
+                if numeros["valor_compra"] is not None and numeros["preco_venda"]
+                else Situacao.preparacao,
                 **numeros,
             )
         except ValidationError as exc:
@@ -175,6 +176,15 @@ def cadastrar(db, linha: Linha, autor: Usuario) -> Veiculo:
     return veiculo
 
 
+def _faltam(dados: schemas.VeiculoCriar) -> str:
+    faltam = [
+        nome
+        for nome, valor in (("valor de compra", dados.valor_compra), ("preço", dados.preco_venda))
+        if valor is None
+    ]
+    return " e ".join(faltam)
+
+
 def executar(caminho: Path, gravar: bool) -> int:
     linhas = ler_planilha(caminho)
     recusadas = [linha for linha in linhas if linha.erros]
@@ -196,7 +206,11 @@ def executar(caminho: Path, gravar: bool) -> int:
             if existente is not None:
                 print(f"= {linha.nome}: já está no estoque (veículo {existente.id}), pulei.")
                 continue
-            onde = "à venda (no site)" if linha.dados.preco_venda else "preparação (sem preço)"
+            onde = (
+                "à venda (no site)"
+                if linha.dados.situacao == Situacao.a_venda
+                else "preparação (faltam " + _faltam(linha.dados) + ")"
+            )
             if gravar:
                 veiculo = cadastrar(db, linha, autor)
                 print(f"+ {linha.nome}: cadastrado como veículo {veiculo.id}, {onde}.")

@@ -37,6 +37,7 @@ export function FormVeiculo({
   });
   const [valorCompra, setValorCompra] = useState(valorParaCampo(veiculo?.valor_compra));
   const [precoVenda, setPrecoVenda] = useState(valorParaCampo(veiculo?.preco_venda));
+  const [mostrarPreco, setMostrarPreco] = useState(veiculo?.mostrar_preco ?? false);
   const { ocupado, erro, executar } = useAcao();
   // Avaliação FIPE (opcional): o que for escolhido na consulta vai junto ao salvar.
   const pode = usePode();
@@ -77,6 +78,7 @@ export function FormVeiculo({
         observacoes: f.observacoes || null,
         valor_compra: valorParaApi(valorCompra),
         preco_venda: valorParaApi(precoVenda),
+        mostrar_preco: mostrarPreco,
         fipe_codigo: fipe?.codigo || null,
         fipe_valor: fipe?.valor ?? null,
         fipe_referencia: fipe?.referencia ?? null,
@@ -118,7 +120,12 @@ export function FormVeiculo({
         <Campo rotulo="RENAVAM" inputMode="numeric" maxLength={11} {...campo("renavam")} />
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <CampoValor rotulo="Valor de compra" valor={valorCompra} aoMudar={setValorCompra} required />
+        <CampoValor
+          rotulo="Valor de compra"
+          valor={valorCompra}
+          aoMudar={setValorCompra}
+          dica="Ainda não sabe? Deixe em branco: sem ele o veículo não vai à venda"
+        />
         <Campo rotulo="Data da compra" type="date" {...campo("data_compra")} />
         <CampoValor
           rotulo="Preço de venda"
@@ -127,6 +134,20 @@ export function FormVeiculo({
           dica="Obrigatório para colocar à venda"
         />
       </div>
+      <label className="flex items-start gap-2.5 py-1 text-sm">
+        <input
+          type="checkbox"
+          checked={mostrarPreco}
+          onChange={(e) => setMostrarPreco(e.target.checked)}
+          className="mt-0.5 size-4 accent-azul"
+        />
+        <span>
+          <span className="font-semibold">Mostrar preço no site</span>
+          <span className="block text-xs text-suave">
+            Desmarcado, o site mostra “Quer saber mais?” e o WhatsApp da loja no lugar do valor.
+          </span>
+        </span>
+      </label>
       {/* Bloco interno (gelo, sem borda); a legenda flutua para ficar dentro do bloco, como sobretítulo */}
       <fieldset className="min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
         <legend className="sobre float-left mb-3 w-full text-suave">Avaliação FIPE (opcional)</legend>

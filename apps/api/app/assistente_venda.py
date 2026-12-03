@@ -673,7 +673,8 @@ def conversar_venda(
     if veiculo is not None and "valor" in dados:
         if veiculo.preco_venda is not None and dados["valor"] < veiculo.preco_venda:
             avisos.append(f"Valor abaixo do anunciado ({_moeda(veiculo.preco_venda)}).")
-        if ve_custos and dados["valor"] < veiculo.custo_total:
+        custo = veiculo.custo_total
+        if ve_custos and custo is not None and dados["valor"] < custo:
             avisos.append("Venda abaixo do que a loja investiu no veículo: lucro negativo.")
     return seguir()
 

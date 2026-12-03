@@ -4,7 +4,7 @@ import { useState } from "react";
 import { moeda, valorParaApi, valorParaCampo } from "@/lib/formato";
 import { linkWhats } from "@/lib/loja";
 import type { VeiculoPublico } from "@/lib/tipos";
-import { nomeComAno } from "./anuncio";
+import { nomeComAno, precoVeiculo } from "./anuncio";
 import { contarClique } from "./contagem";
 import { Etiqueta, IconeZap, LinhaInflada } from "./pecas";
 
@@ -113,7 +113,9 @@ export function Pagamento({
 
   const linhas = [
     "Olá! Quero fazer uma proposta pelo site.",
-    veiculo ? `• Veículo: ${nomeComAno(veiculo)}` : "• Veículo: ainda estou escolhendo",
+    veiculo
+      ? `• Veículo: ${nomeComAno(veiculo)}${veiculo.preco ? ` (R$ ${precoVeiculo(veiculo.preco)})` : ""}`
+      : "• Veículo: ainda estou escolhendo",
   ];
   if (ofertaApi && Number(ofertaApi) > 0) linhas.push(`• Minha oferta: ${moeda(ofertaApi)}`);
   linhas.push(`• Pagamento: ${FORMAS.find((f) => f.valor === forma)!.rotulo.toLowerCase()}`);
@@ -158,6 +160,7 @@ export function Pagamento({
               {veiculos.map((v) => (
                 <option key={v.id} value={v.id}>
                   {nomeComAno(v)}
+                  {v.preco ? ` — R$ ${precoVeiculo(v.preco)}` : ""}
                 </option>
               ))}
             </select>

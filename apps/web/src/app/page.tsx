@@ -66,8 +66,10 @@ export default async function Pagina() {
     makesOffer: catalogo.ilustrativo
       ? undefined
       : catalogo.veiculos.map((v) => ({
-          // sem preço: o site não mostra valor (decisão da loja, 03/12/2026)
+          // preço só quando a loja escolheu mostrar neste veículo
           "@type": "Offer",
+          price: v.preco ?? undefined,
+          priceCurrency: v.preco ? "BRL" : undefined,
           availability: "https://schema.org/InStock",
           itemCondition: "https://schema.org/UsedCondition",
           itemOffered: {

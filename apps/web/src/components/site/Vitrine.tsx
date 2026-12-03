@@ -33,7 +33,7 @@ function Vazio({ tipo, titulo, children }: { tipo: TipoVeiculo | ""; titulo: str
   );
 }
 
-/** A vitrine: grade de figurinhas igual ao estoque, com seletor de tipo, busca e ordem (sem preço). */
+/** A vitrine: grade de figurinhas igual ao estoque, com seletor de tipo, busca e ordem. */
 export function Vitrine({
   veiculos,
   ilustrativo,

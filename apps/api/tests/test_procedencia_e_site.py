@@ -103,8 +103,8 @@ def test_catalogo_publico_mostra_so_o_que_esta_a_venda(anonimo, dono, demonstrac
     ] == ["Uno"]
     item = next(v for v in catalogo["veiculos"] if v["id"] == a_venda["id"])
     assert item["semaforo"] == "verde"
-    # o site não mostra valor: nem o preço de venda sai da API pública
-    assert "preco" not in item and "14900" not in anonimo.get("/publico/veiculos").text
+    # o site não mostra valor (padrão): o preço de venda não sai da API pública
+    assert item["preco"] is None and "14900" not in anonimo.get("/publico/veiculos").text
     # Nada interno vaza para o site
     texto = anonimo.get("/publico/veiculos").text
     for segredo in (
@@ -149,6 +149,7 @@ def test_pagina_do_produto_so_para_veiculo_a_venda(anonimo, dono, demonstracao):
         "ano_modelo": 2022,
         "cor": "Vermelha",
         "km": 18500,
+        "preco": None,
         "placa_mascarada": "AAA•••1",
         "fotos": [],
         "ilustracao_url": None,

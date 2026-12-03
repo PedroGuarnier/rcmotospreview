@@ -121,6 +121,8 @@ def _conferir_venda(
             if veiculo.venda_ativa is None
             else "Este veículo já foi vendido.",
         )
+    if veiculo.valor_compra is None:  # "à venda" já exige; aqui é a última barreira do lucro
+        raise erro(422, "Informe o valor de compra do veículo antes de registrar a venda.")
 
     vendedor_id = dados.vendedor_id or usuario.id
     if not pode(usuario, P.vendas_ver_todas) and vendedor_id != usuario.id:
