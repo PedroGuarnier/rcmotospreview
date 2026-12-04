@@ -259,8 +259,16 @@ Pode rodar de novo: o veículo que já está no estoque é pulado.
    - Eventos: todos os de **cobrança** (`PAYMENT_*`: criada, confirmada, recebida, vencida,
      removida, restaurada, estornada, recebimento em dinheiro desfeito...). O sistema ignora com
      segurança os que não usa.
-4. No `.env`: `ASAAS_URL=https://api.asaas.com/v3`, `ASAAS_API_KEY=<chave de produção>`.
-5. `docker compose up -d api tarefas` (recria os dois com as variáveis novas).
+4. No `.env`: `ASAAS_URL=https://api.asaas.com/v3` e a chave **entre aspas simples**. A chave do
+   Asaas começa com `$` (`$aact_prod_...`): sem aspas simples o Docker Compose lê `$aact...` como
+   variável e a chave chega **vazia** na API (só aparece um aviso "variable is not set"). Para
+   gravar sem a chave aparecer na tela nem no histórico do terminal:
+   ```bash
+   sed -i '/^ASAAS_API_KEY=/d' .env && read -rs -p "Cole a chave: " K && printf "ASAAS_API_KEY='%s'\n" "$K" >> .env && unset K; echo
+   ```
+5. `docker compose up -d api tarefas` (recria os dois com as variáveis novas). Confira sem mostrar a
+   chave: `docker compose exec api python -c "import os; k=os.environ['ASAAS_API_KEY']; print(k[:11], len(k))"`
+   tem de mostrar `$aact_prod_` (`$aact_hmlg_` é a do sandbox) e um tamanho bem maior que 11.
 6. Teste: o Asaas tem o botão de reenviar evento do webhook; `docker compose logs api` deve mostrar
    `POST /webhooks/asaas` com 200. Sem token certo, a resposta é 401.
 
