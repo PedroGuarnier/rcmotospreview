@@ -14,6 +14,7 @@ from app.models import (
     DebitoVeiculo,
     FotoVeiculo,
     Situacao,
+    StatusVenda,
     TipoVeiculo,
     Usuario,
     Veiculo,
@@ -320,9 +321,14 @@ def excluir(
 ):
     veiculo = _obter(db, veiculo_id, travar=True)
     if veiculo.vendas:
+        cancelada = all(v.status == StatusVenda.cancelada for v in veiculo.vendas)
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Este veículo tem venda registrada e não pode ser excluído.",
+            "Este veículo teve venda registrada (mesmo cancelada) e não pode ser excluído: o "
+            "histórico da venda, dos documentos e da cobrança fica guardado. Para tirar do site, "
+            "mude a etapa para outra que não seja “à venda”."
+            if cancelada
+            else "Este veículo tem venda registrada e não pode ser excluído.",
         )
     arquivos = [c for f in veiculo.fotos for c in (f.arquivo, f.miniatura)]
     if veiculo.ilustracao:

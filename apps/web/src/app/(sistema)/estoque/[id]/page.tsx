@@ -650,6 +650,7 @@ function Veiculo() {
   );
   const [editando, setEditando] = useState(false);
   const situacao = useAcao();
+  const exclusao = useAcao();
 
   if (error) {
     return (
@@ -675,7 +676,7 @@ function Veiculo() {
 
   function excluir() {
     if (!confirm(`Excluir ${v!.descricao}? Esta ação não pode ser desfeita.`)) return;
-    situacao.executar(async () => {
+    exclusao.executar(async () => {
       await api(`/veiculos/${v!.id}`, { metodo: "DELETE" });
       router.replace("/estoque");
     });
@@ -815,10 +816,16 @@ function Veiculo() {
         )}
 
         {pode("usuarios.gerir") && !v.venda && (
-          <div className="pt-2 text-right">
-            <Botao tom="perigo" pequeno onClick={excluir} disabled={situacao.ocupado}>
-              Excluir veículo
-            </Botao>
+          <div className="space-y-3 pt-2">
+            {/* O motivo de não excluir aparece aqui, junto do botão (e não lá em cima). */}
+            <div className="empty:hidden">
+              <Aviso>{exclusao.erro}</Aviso>
+            </div>
+            <div className="text-right">
+              <Botao tom="perigo" pequeno onClick={excluir} ocupado={exclusao.ocupado}>
+                Excluir veículo
+              </Botao>
+            </div>
           </div>
         )}
       </div>
