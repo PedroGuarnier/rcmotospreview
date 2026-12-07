@@ -651,6 +651,8 @@ function Veiculo() {
   const [editando, setEditando] = useState(false);
   const situacao = useAcao();
   const exclusao = useAcao();
+  // Confirmação na própria tela (o confirm() do navegador some em alguns navegadores de app)
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
 
   if (error) {
     return (
@@ -675,7 +677,6 @@ function Veiculo() {
   }
 
   function excluir() {
-    if (!confirm(`Excluir ${v!.descricao}? Esta ação não pode ser desfeita.`)) return;
     exclusao.executar(async () => {
       await api(`/veiculos/${v!.id}`, { metodo: "DELETE" });
       router.replace("/estoque");
@@ -816,20 +817,34 @@ function Veiculo() {
         )}
 
         {pode("usuarios.gerir") && !v.venda && (
-          <div className="space-y-3 pt-2">
-            {/* O motivo de não excluir aparece aqui, junto do botão (e não lá em cima). */}
-            <div className="empty:hidden">
-              <Aviso>{exclusao.erro}</Aviso>
-            </div>
-            <div className="text-right">
-              <Botao tom="perigo" pequeno onClick={excluir} ocupado={exclusao.ocupado}>
-                Excluir veículo
-              </Botao>
-            </div>
+          <div className="pt-2 text-right">
+            <Botao tom="perigo" pequeno onClick={() => setConfirmarExclusao(true)}>
+              Excluir veículo
+            </Botao>
           </div>
         )}
       </div>
 
+      {confirmarExclusao && (
+        <Modal titulo="Excluir veículo?" aoFechar={() => setConfirmarExclusao(false)}>
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed">
+              <b className="font-semibold">{v.descricao}</b> sai do estoque e do site, com as fotos, os custos e os
+              documentos anexados. Não dá para desfazer (fica só o registro no Histórico).
+            </p>
+            {/* O motivo de não excluir aparece aqui, junto do botão. */}
+            <Aviso>{exclusao.erro}</Aviso>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Botao tom="neutro" onClick={() => setConfirmarExclusao(false)}>
+                Cancelar
+              </Botao>
+              <Botao tom="perigo" onClick={excluir} ocupado={exclusao.ocupado}>
+                Excluir de vez
+              </Botao>
+            </div>
+          </div>
+        </Modal>
+      )}
       {editando && (
         <Modal titulo="Editar veículo" aoFechar={() => setEditando(false)} largo>
           <FormVeiculo
