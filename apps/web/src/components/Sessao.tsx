@@ -8,6 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -417,8 +418,36 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   const avisosMinhaArea = useAvisosMinhaArea(eu);
   // Sino: avisos do sistema e "Sua semana" (abre sozinho na primeira entrada do dia)
   const sino = useAvisos(eu);
+  // Menu do celular (<details>): a navegação do Next não recarrega a página, então ele
+  // fecha por conta própria ao tocar num item, ao mudar de página, ao tocar fora e com Esc.
+  const menuCelular = useRef<HTMLDetailsElement>(null);
+  const fecharMenu = useCallback(() => menuCelular.current?.removeAttribute("open"), []);
+  useEffect(() => {
+    fecharMenu();
+  }, [caminho, fecharMenu]);
+  useEffect(() => {
+    function fora(e: PointerEvent) {
+      const menu = menuCelular.current;
+      if (menu?.open && !menu.contains(e.target as Node)) fecharMenu();
+    }
+    function tecla(e: KeyboardEvent) {
+      if (e.key === "Escape" && menuCelular.current?.open) {
+        fecharMenu();
+        menuCelular.current?.querySelector("summary")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", fora);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("pointerdown", fora);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [fecharMenu]);
   const [semanaAberta, setSemanaAberta] = useState(false);
-  const abrirSemana = useCallback(() => setSemanaAberta(true), []);
+  const abrirSemana = useCallback(() => {
+    fecharMenu();
+    setSemanaAberta(true);
+  }, [fecharMenu]);
   useAbrirNoDia(eu, abrirSemana);
   const { avisos: avisosSino, marcarVistos, recarregar: recarregarSino } = sino;
   useEffect(() => {
@@ -580,7 +609,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                   )}
                 </button>
               )}
-              <details className="relative">
+              <details ref={menuCelular} className="relative">
                 <summary className="relative flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
                   Menu
                   {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
@@ -604,6 +633,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                         key={item.href}
                         href={item.href}
                         aria-current={ativo(item.href) ? "page" : undefined}
+                        onClick={fecharMenu}
                         className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] ${
                           ativo(item.href)
                             ? "bg-amarelo font-semibold"
