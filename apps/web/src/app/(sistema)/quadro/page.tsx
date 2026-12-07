@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { PONTO, PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -214,25 +214,26 @@ function Coluna({
         const id = Number(e.dataTransfer.getData("text/plain"));
         if (id) aoSoltar(id, situacao);
       }}
-      className={`flex min-h-40 flex-col rounded-cartao border-[1.5px] p-2.5 transition-colors lg:w-[17rem] lg:shrink-0 lg:p-3 ${
+      className={`flex min-h-40 flex-col rounded-cartao border-[1.5px] p-2.5 transition-colors lg:h-full lg:min-h-0 lg:w-[17rem] lg:shrink-0 lg:p-3 ${
         sobre ? "border-azul/50 bg-azul/10" : "border-transparent bg-tinta/[0.04]"
       }`}
     >
-      <header className="mb-3 hidden items-center justify-between px-2 pt-1 lg:flex">
+      <header className="mb-3 hidden shrink-0 items-center justify-between px-2 pt-1 lg:flex">
         <Etiqueta cor={COR_SITUACAO[situacao]}>{SITUACAO[situacao]}</Etiqueta>
         <span className="num text-sm font-semibold text-suave">{total}</span>
       </header>
       {cartoes.length === 0 ? (
         <p className="px-1 py-6 text-center text-sm text-suave">Nenhum veículo.</p>
       ) : (
-        <div className="space-y-2.5">
+        // No computador cada coluna rola sozinha: o quadro cabe na tela e a barra de lado fica à vista.
+        <div className="space-y-2.5 lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1 lg:pb-1">
           {cartoes.map((c) => (
             <Cartao key={c.id} c={c} editar={editar} ocupado={ocupado} aoMover={aoMover} />
           ))}
         </div>
       )}
       {situacao === "concluido" && total > cartoes.length && (
-        <p className="mt-3 px-2 text-xs text-suave">
+        <p className="mt-3 shrink-0 px-2 text-xs text-suave">
           Mostrando os concluídos dos últimos 60 dias e os com pendência ({cartoes.length} de {total}).
         </p>
       )}
@@ -250,6 +251,9 @@ function Conteudo() {
   const [soParados, setSoParados] = useState(false);
   const [etapaCelular, setEtapaCelular] = useState<Situacao>("a_venda");
   const trilho = useRef<HTMLDivElement>(null);
+  const quadro = useRef<HTMLDivElement>(null);
+  const [altura, setAltura] = useState<number | null>(null);
+  const [bordas, setBordas] = useState({ inicio: true, fim: true });
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
   const { mutate: mutar } = useSWRConfig();
@@ -266,6 +270,38 @@ function Conteudo() {
     const escolhida = trilho.current?.querySelector<HTMLElement>("[aria-pressed=true]");
     if (trilho.current && escolhida) trilho.current.scrollLeft = escolhida.offsetLeft - trilho.current.offsetLeft - 16;
   }, [etapaCelular, carregou]);
+
+  // Computador: o quadro ocupa o resto da tela (do topo dele até o pé da janela). Só apresentação.
+  const medir = useCallback(() => {
+    const el = quadro.current;
+    if (!el) return;
+    const topo = el.getBoundingClientRect().top + window.scrollY;
+    setAltura(Math.max(360, window.innerHeight - topo - 24));
+    setBordas({ inicio: el.scrollLeft <= 1, fim: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+  }, []);
+  useLayoutEffect(() => {
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [medir, carregou, erro]);
+
+  function andar(sentido: 1 | -1) {
+    const el = quadro.current;
+    if (!el) return;
+    const coluna = el.querySelector("section")?.getBoundingClientRect().width ?? 272;
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: sentido * (coluna + 12) * 2, behavior: suave ? "smooth" : "auto" });
+  }
+
+  // Arrastando um cartão perto da borda do quadro, ele anda sozinho para o lado.
+  function arrastandoSobre(e: DragEvent<HTMLDivElement>) {
+    const el = quadro.current;
+    if (!el || !editar) return;
+    const r = el.getBoundingClientRect();
+    const margem = 72;
+    if (e.clientX < r.left + margem) el.scrollLeft -= 14;
+    else if (e.clientX > r.right - margem) el.scrollLeft += 14;
+  }
 
   async function mover(c: CartaoQuadro, para: Situacao) {
     if (para === c.situacao) return;
@@ -345,10 +381,32 @@ function Conteudo() {
         <Carregando />
       ) : (
         <>
-          <p className="mb-4 pl-1 text-xs text-suave">
-            Destaque laranja: parado há {q.dias_parado_alerta} dias ou mais na mesma etapa.
-            {editar && <span className="hidden lg:inline"> Arraste o cartão para outra coluna ou use “Mover”.</span>}
-          </p>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <p className="pl-1 text-xs text-suave">
+              Destaque laranja: parado há {q.dias_parado_alerta} dias ou mais na mesma etapa.
+              {editar && <span className="hidden lg:inline"> Arraste o cartão para outra coluna ou use “Mover”.</span>}
+            </p>
+            <div className="hidden shrink-0 gap-2 lg:flex" role="group" aria-label="Andar pelo quadro">
+              <button
+                type="button"
+                className={classeBotao("neutro", true)}
+                disabled={bordas.inicio}
+                onClick={() => andar(-1)}
+                aria-label="Etapas anteriores"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className={classeBotao("neutro", true)}
+                disabled={bordas.fim}
+                onClick={() => andar(1)}
+                aria-label="Próximas etapas"
+              >
+                ›
+              </button>
+            </div>
+          </div>
 
           {/* Celular: uma etapa por vez, escolhida no menu de etapas */}
           <div className="lg:hidden">
@@ -376,7 +434,14 @@ function Conteudo() {
           </div>
 
           {/* Computador: todas as etapas lado a lado */}
-          <div className="-mx-10 hidden gap-3 overflow-x-auto px-10 pb-3 lg:flex">
+          <div
+            ref={quadro}
+            data-quadro
+            style={altura ? { height: altura } : undefined}
+            onScroll={medir}
+            onDragOver={arrastandoSobre}
+            className="-mx-10 hidden gap-3 overflow-x-auto px-10 pb-3 lg:flex"
+          >
             {q.colunas.map((col) => (
               <Coluna
                 key={col.situacao}
