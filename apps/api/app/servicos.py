@@ -15,6 +15,7 @@ from app.models import (
     DevolucaoVenda,
     RegraComissao,
     Situacao,
+    SituacaoParcela,
     StatusComissao,
     StatusVenda,
     TipoPagamento,
@@ -502,3 +503,48 @@ def recalcular_venda_do_veiculo(veiculo: Veiculo) -> None:
         comissao.valor = calcular_comissao(
             comissao.regra, comissao.regra_valor, venda.valor, venda.lucro
         )
+
+
+def motivo_para_manter_vendas(veiculo: Veiculo) -> str | None:
+    """Veículo cadastrado por engano que teve venda (cancelada): pode ser excluído junto com a
+    venda, menos quando houve dinheiro ou cobrança de verdade fora do sistema. Nesses casos o
+    histórico fica (o Asaas é a fonte da verdade e a conciliação depende dele)."""
+    for venda in veiculo.vendas:
+        if venda.status != StatusVenda.cancelada:
+            return "Este veículo tem venda registrada e não pode ser excluído."
+        cobranca = venda.cobranca
+        if cobranca is not None:
+            reais = not cobranca.ilustrativa and any(p.asaas_id for p in cobranca.parcelas)
+            if reais or any(p.situacao != SituacaoParcela.cancelada for p in cobranca.parcelas):
+                return (
+                    f"A venda cancelada nº {venda.id} teve carnê no Asaas: o histórico da cobrança "
+                    "fica guardado e o veículo não pode ser excluído. Para tirar do site, mude a "
+                    "etapa para outra que não seja “à venda”."
+                )
+        if venda.comissao is not None and venda.comissao.status == StatusComissao.paga:
+            return (
+                f"A venda cancelada nº {venda.id} tem comissão paga: o veículo não pode ser "
+                "excluído."
+            )
+    return None
+
+
+def apagar_vendas_canceladas(db: Session, veiculo: Veiculo) -> None:
+    """Apaga as vendas canceladas do veículo e o que pendura nelas (pelo ORM: cada exclusão fica
+    no Histórico). Os eventos de cobrança ficam, sem a venda. O cliente continua no cadastro.
+    Chame só depois de `motivo_para_manter_vendas` devolver None."""
+    from app.models import AvisoLinha, DocumentoEmitido, EventoCobranca, PosVenda
+
+    for venda in list(veiculo.vendas):
+        for evento in db.scalars(select(EventoCobranca).where(EventoCobranca.venda_id == venda.id)):
+            evento.venda_id = None
+        for modelo in (AvisoLinha, PosVenda, DocumentoEmitido):
+            for linha_ in db.scalars(select(modelo).where(modelo.venda_id == venda.id)):
+                db.delete(linha_)
+        if venda.cobranca is not None:
+            db.delete(venda.cobranca)  # parcelas vão junto (cascade)
+        if venda.comissao is not None:
+            db.delete(venda.comissao)
+        db.flush()
+        db.delete(venda)  # partes do pagamento e devolução vão junto (cascade)
+    db.flush()

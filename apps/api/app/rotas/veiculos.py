@@ -23,7 +23,9 @@ from app.models import (
 from app.permissoes import P, exigir, pode
 from app.servicos import (
     aliquota_imposto,
+    apagar_vendas_canceladas,
     calcular_imposto,
+    motivo_para_manter_vendas,
     mudar_situacao,
     recalcular_venda_do_veiculo,
 )
@@ -115,6 +117,9 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
     dados["troca_da_venda"] = venda_pagamentos.veiculos_da_troca(
         object_session(veiculo), [veiculo.id]
     ).get(veiculo.id)
+    if pode(usuario, P.usuarios_gerir) and veiculo.vendas:
+        dados["vendas_canceladas"] = sum(v.status == StatusVenda.cancelada for v in veiculo.vendas)
+        dados["exclusao_bloqueada"] = motivo_para_manter_vendas(veiculo)
     venda = veiculo.venda_ativa
     # O vendedor só enxerga os dados da venda se ela for dele.
     if venda is not None and (pode(usuario, P.vendas_ver_todas) or venda.vendedor_id == usuario.id):
@@ -316,20 +321,25 @@ def atualizar(
 @router.delete("/{veiculo_id}", status_code=status.HTTP_204_NO_CONTENT)
 def excluir(
     veiculo_id: int,
+    com_vendas_canceladas: bool = False,
     _: Usuario = Depends(exigir(P.usuarios_gerir)),  # só o dono
     db: Session = Depends(obter_db),
 ):
+    """Exclui o veículo. Cadastrado por engano e com venda já cancelada: só com
+    `com_vendas_canceladas=true` (a tela avisa antes), e a venda cancelada sai junto, menos
+    quando houve carnê no Asaas ou comissão paga."""
     veiculo = _obter(db, veiculo_id, travar=True)
     if veiculo.vendas:
-        cancelada = all(v.status == StatusVenda.cancelada for v in veiculo.vendas)
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Este veículo teve venda registrada (mesmo cancelada) e não pode ser excluído: o "
-            "histórico da venda, dos documentos e da cobrança fica guardado. Para tirar do site, "
-            "mude a etapa para outra que não seja “à venda”."
-            if cancelada
-            else "Este veículo tem venda registrada e não pode ser excluído.",
-        )
+        motivo = motivo_para_manter_vendas(veiculo)
+        if motivo is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, motivo)
+        if not com_vendas_canceladas:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Este veículo teve venda cancelada. Confirme para excluir o veículo e a venda "
+                "cancelada junto.",
+            )
+        apagar_vendas_canceladas(db, veiculo)
     arquivos = [c for f in veiculo.fotos for c in (f.arquivo, f.miniatura)]
     if veiculo.ilustracao:
         arquivos.append(veiculo.ilustracao)

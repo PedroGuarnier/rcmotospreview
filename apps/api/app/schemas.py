@@ -344,6 +344,10 @@ class VeiculoDetalhe(VeiculoOut):
     venda: VendaDoVeiculo | None = None
     # Venda nova: o veículo entrou no estoque na troca desta venda
     troca_da_venda: int | None = None
+    # Só para quem exclui veículo (dono): vendas canceladas que sairiam junto na exclusão e o
+    # motivo de não poder excluir (carnê no Asaas, comissão paga, venda ativa)
+    vendas_canceladas: int = 0
+    exclusao_bloqueada: str | None = None
     # ---- Avaliação FIPE guardada no veículo (referência pública: vê quem vê o estoque)
     fipe_codigo: str | None = None
     fipe_valor: Decimal | None = None

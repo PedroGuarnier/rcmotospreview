@@ -147,6 +147,10 @@ export interface VeiculoDetalhe extends Veiculo {
   custos: Custo[] | null;
   /** venda nova: entrou no estoque na troca desta venda */
   troca_da_venda?: number | null;
+  /** só para quem exclui veículo (dono): vendas canceladas que saem junto na exclusão */
+  vendas_canceladas?: number;
+  /** só para o dono: por que não dá para excluir (carnê no Asaas, comissão paga…) */
+  exclusao_bloqueada?: string | null;
   venda: {
     id: number;
     data_venda: string;

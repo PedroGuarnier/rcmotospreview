@@ -678,7 +678,8 @@ function Veiculo() {
 
   function excluir() {
     exclusao.executar(async () => {
-      await api(`/veiculos/${v!.id}`, { metodo: "DELETE" });
+      const junto = v!.vendas_canceladas ? "?com_vendas_canceladas=true" : "";
+      await api(`/veiculos/${v!.id}${junto}`, { metodo: "DELETE" });
       router.replace("/estoque");
     });
   }
@@ -828,19 +829,35 @@ function Veiculo() {
       {confirmarExclusao && (
         <Modal titulo="Excluir veículo?" aoFechar={() => setConfirmarExclusao(false)}>
           <div className="space-y-4">
-            <p className="text-sm leading-relaxed">
-              <b className="font-semibold">{v.descricao}</b> sai do estoque e do site, com as fotos, os custos e os
-              documentos anexados. Não dá para desfazer (fica só o registro no Histórico).
-            </p>
+            {v.exclusao_bloqueada ? (
+              <Aviso>{v.exclusao_bloqueada}</Aviso>
+            ) : (
+              <>
+                <p className="text-sm leading-relaxed">
+                  <b className="font-semibold">{v.descricao}</b> sai do estoque e do site, com as fotos, os custos e os
+                  documentos anexados. Não dá para desfazer (fica só o registro no Histórico).
+                </p>
+                {!!v.vendas_canceladas && (
+                  <Aviso tom="info">
+                    {v.vendas_canceladas === 1
+                      ? "Este veículo teve uma venda cancelada. Ela sai junto, com os documentos dela."
+                      : `Este veículo teve ${v.vendas_canceladas} vendas canceladas. Elas saem junto, com os documentos delas.`}{" "}
+                    O comprador continua em Clientes.
+                  </Aviso>
+                )}
+              </>
+            )}
             {/* O motivo de não excluir aparece aqui, junto do botão. */}
             <Aviso>{exclusao.erro}</Aviso>
             <div className="flex flex-wrap justify-end gap-2">
               <Botao tom="neutro" onClick={() => setConfirmarExclusao(false)}>
-                Cancelar
+                {v.exclusao_bloqueada ? "Fechar" : "Cancelar"}
               </Botao>
-              <Botao tom="perigo" onClick={excluir} ocupado={exclusao.ocupado}>
-                Excluir de vez
-              </Botao>
+              {!v.exclusao_bloqueada && (
+                <Botao tom="perigo" onClick={excluir} ocupado={exclusao.ocupado}>
+                  Excluir de vez
+                </Botao>
+              )}
             </div>
           </div>
         </Modal>
