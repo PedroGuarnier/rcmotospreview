@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import useSWR from "swr";
 import useSWRInfinite from "swr/infinite";
 import { ListaEventos } from "@/components/Eventos";
-import { Exigir } from "@/components/Sessao";
+import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Carregando, Cartao, Selecao, Titulo, Vazio } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
-import type { Evento } from "@/lib/tipos";
+import { PERFIL } from "@/lib/formato";
+import type { Evento, Usuario } from "@/lib/tipos";
 
 const LIMITE = 50;
 const ENTIDADES = [
@@ -22,15 +24,25 @@ const ENTIDADES = [
   { valor: "usuario", rotulo: "Equipe" },
   { valor: "sessao", rotulo: "Entradas no sistema" },
   { valor: "seguranca", rotulo: "Duas etapas" },
+  // o que o vendedor abriu (fichas) e escreveu ao assistente
+  { valor: "consulta", rotulo: "Consultas (fichas e assistente)" },
 ];
 
 function Conteudo() {
+  const pode = usePode();
   const [entidade, setEntidade] = useState("");
+  const [pessoa, setPessoa] = useState("");
+  const { data: equipe } = useSWR<Usuario[]>(pode("usuarios.gerir") ? "/usuarios" : null, buscar);
+  const pessoas = [
+    { valor: "", rotulo: "Todos" },
+    ...(equipe ?? []).map((u) => ({ valor: String(u.id), rotulo: `${u.nome} (${PERFIL[u.perfil].toLowerCase()})` })),
+  ];
   const { data, error, size, setSize, isValidating } = useSWRInfinite<Evento[]>(
     (indice, anterior: Evento[] | null) => {
       if (anterior && anterior.length < LIMITE) return null;
       const params = new URLSearchParams({ limite: String(LIMITE) });
       if (entidade) params.set("entidade", entidade);
+      if (pessoa) params.set("usuario_id", pessoa);
       if (indice > 0 && anterior) params.set("antes_de", String(anterior[anterior.length - 1].id));
       return `/historico?${params}`;
     },
@@ -43,8 +55,9 @@ function Conteudo() {
   return (
     <>
       <Titulo sobre="Quem fez o quê, e quando">Histórico</Titulo>
-      <div className="mb-4 max-w-xs lg:mb-6">
+      <div className="mb-4 grid gap-3 sm:max-w-xl sm:grid-cols-2 lg:mb-6">
         <Selecao rotulo="Mostrar" valor={entidade} aoMudar={setEntidade} opcoes={ENTIDADES} />
+        {equipe && <Selecao rotulo="Pessoa" valor={pessoa} aoMudar={setPessoa} opcoes={pessoas} />}
       </div>
       {error && <Aviso>{mensagemDe(error)}</Aviso>}
       {!data && !error && <Carregando />}

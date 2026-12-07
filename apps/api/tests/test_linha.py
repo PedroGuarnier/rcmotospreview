@@ -115,8 +115,9 @@ def test_mover_pelo_quadro_segue_as_regras_da_edicao(dono, vendedor, financeiro)
     v = novo_veiculo(dono, situacao="preparacao", preco_venda=None)
     cartao = coluna(dono.get("/linha/quadro").json(), "preparacao")[0]
     assert cartao["bloqueio_a_venda"] is None  # sem preço vai à venda (site: "Quer saber mais?")
-    # Vendedor e financeiro veem o quadro, mas não movem
-    assert vendedor.get("/linha/quadro").status_code == 200
+    # O financeiro vê o quadro, mas não move; o vendedor nem vê (07/12/2026)
+    assert vendedor.get("/linha/quadro").status_code == 403
+    assert vendedor.get("/linha/pendencias").status_code == 403
     assert financeiro.get("/linha/quadro").status_code == 200
     assert vendedor.patch(f"/veiculos/{v['id']}", json={"situacao": "compra"}).status_code == 403
     assert dono.patch(f"/veiculos/{v['id']}", json={"situacao": "compra"}).status_code == 200
@@ -627,10 +628,8 @@ def test_quem_ve_e_quem_mexe(dono, gerente, financeiro, vendedor, db):
     v = novo_veiculo(dono)
     venda = nova_venda(dono, v["id"], data_venda=(hoje() - timedelta(days=35)).isoformat())
     debito(dono, v["id"])
-    # Vendedor: vê a linha e o quadro, sem pós-venda nem valores; não mexe
-    lv = vendedor.get(f"/veiculos/{v['id']}/linha").json()
-    assert lv["pos_venda"] is None and lv["debitos"][0]["valor"] is None
-    assert "transferencia" not in tipos(lv)
+    # Vendedor: não vê a linha nem o quadro (07/12/2026) e não mexe
+    assert vendedor.get(f"/veiculos/{v['id']}/linha").status_code == 403
     assert (
         vendedor.post(
             f"/veiculos/{v['id']}/debitos",

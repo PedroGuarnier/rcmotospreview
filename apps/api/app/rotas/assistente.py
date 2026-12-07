@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app import schemas
+from app import audit, schemas
 from app.db import obter_db
 from app.ia import atendimento
 from app.ia.provedores import Provedor, provedor_ia
@@ -21,4 +21,8 @@ def mensagem(
     provedor: Provedor | None = Depends(provedor_ia),
 ):
     """Uma rodada da conversa. O `estado` devolvido volta na mensagem seguinte."""
+    # Quem é rastreado (vendedor): cada mensagem vai para o Histórico (CPF/CNPJ mascarado).
+    audit.registrar_consulta(
+        db, usuario, "enviou", f"Escreveu ao assistente: “{dados.mensagem.strip()}”", repetir=True
+    )
     return atendimento.atender(db, usuario, dados.mensagem, dados.estado, provedor)

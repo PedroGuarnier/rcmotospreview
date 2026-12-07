@@ -621,7 +621,7 @@ function Conteudo() {
 
 export default function Pagina() {
   return (
-    <Exigir permissao="estoque.ver">
+    <Exigir permissao="quadro.ver">
       <Suspense fallback={<Carregando />}>
         <Conteudo />
       </Suspense>

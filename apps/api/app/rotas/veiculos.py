@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, object_session, selectinload
 
-from app import documentos, fotos, linha, procedencia, schemas, venda_pagamentos
+from app import audit, documentos, fotos, linha, procedencia, schemas, venda_pagamentos
 from app.db import obter_db
 from app.models import (
     SITUACOES_EM_ESTOQUE,
@@ -20,7 +20,7 @@ from app.models import (
     Veiculo,
     Venda,
 )
-from app.permissoes import P, exigir, pode
+from app.permissoes import P, exigir, pode, ve_a_venda, ve_valores
 from app.servicos import (
     aliquota_imposto,
     apagar_vendas_canceladas,
@@ -94,9 +94,10 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
         renavam=veiculo.renavam,
         data_compra=veiculo.data_compra,
         observacoes=veiculo.observacoes,
-        # avaliação FIPE guardada (referência pública)
+        # avaliação FIPE guardada (referência pública); o valor só para quem edita o estoque
+        # (o vendedor vê, de valores, só o preço de vitrine)
         fipe_codigo=veiculo.fipe_codigo,
-        fipe_valor=veiculo.fipe_valor,
+        fipe_valor=veiculo.fipe_valor if ve_valores(usuario) else None,
         fipe_referencia=veiculo.fipe_referencia,
         fipe_descricao=veiculo.fipe_descricao,
         fipe_chave=veiculo.fipe_chave,
@@ -121,8 +122,8 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
         dados["vendas_canceladas"] = sum(v.status == StatusVenda.cancelada for v in veiculo.vendas)
         dados["exclusao_bloqueada"] = motivo_para_manter_vendas(veiculo)
     venda = veiculo.venda_ativa
-    # O vendedor só enxerga os dados da venda se ela for dele.
-    if venda is not None and (pode(usuario, P.vendas_ver_todas) or venda.vendedor_id == usuario.id):
+    # Os dados da venda só para quem acompanha a venda (o vendedor não: só o preço de vitrine).
+    if venda is not None and ve_a_venda(usuario, venda.vendedor_id):
         dados["venda"] = schemas.VendaDoVeiculo(
             id=venda.id,
             data_venda=venda.data_venda,
@@ -135,7 +136,7 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
             lucro_liquido=venda.lucro - venda.imposto if com_custos else None,
         )
         if pode(usuario, P.comissoes_ver_todas) or venda.vendedor_id == usuario.id:
-            c = venda.comissao
+            c = venda.comissao  # (quem chega aqui sem ver todas acompanha as próprias)
             dados["venda"].comissao_visivel = True
             dados["venda"].comissao = (
                 schemas.ComissaoResumo(
@@ -262,7 +263,16 @@ def detalhar(
     usuario: Usuario = Depends(exigir(P.estoque_ver)),
     db: Session = Depends(obter_db),
 ):
-    return _detalhe(_obter(db, veiculo_id), usuario)
+    veiculo = _obter(db, veiculo_id)
+    detalhe = _detalhe(veiculo, usuario)
+    audit.registrar_consulta(
+        db,
+        usuario,
+        "abriu",
+        f"Abriu a ficha do veículo {veiculo.descricao}",
+        entidade_id=veiculo.id,
+    )
+    return detalhe
 
 
 def conferir_atualizacao(db: Session, veiculo: Veiculo, campos: dict) -> None:

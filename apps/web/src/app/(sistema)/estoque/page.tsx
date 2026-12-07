@@ -150,7 +150,7 @@ function Estoque() {
       </Titulo>
 
       {/* Meta do mês em destaque para quem vende e não acompanha o painel (o vendedor) */}
-      {!pode("painel.ver") && pode("vendas.registrar") && <MinhaMeta />}
+      {!pode("painel.ver") && pode("vendas.acompanhar") && <MinhaMeta />}
       {/* Tela inicial de quem não vê o painel (vendedor): os retornos e avisos de interessados */}
       {!pode("painel.ver") && (
         <div className="mb-8 empty:hidden">

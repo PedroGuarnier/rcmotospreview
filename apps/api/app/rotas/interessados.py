@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import Select, Text, cast, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import fotos, interessados, schemas
+from app import audit, fotos, interessados, schemas
 from app.db import obter_db
 from app.models import (
     INTERESSADO_ATIVO,
@@ -364,7 +364,16 @@ def detalhar(
     usuario: Usuario = Depends(exigir(P.interessados_ver)),
     db: Session = Depends(obter_db),
 ):
-    return _detalhe(db, _obter(db, interessado_id, usuario))
+    interessado = _obter(db, interessado_id, usuario)
+    detalhe = _detalhe(db, interessado)
+    audit.registrar_consulta(
+        db,
+        usuario,
+        "abriu",
+        f"Abriu a ficha do interessado {interessado.nome}",
+        entidade_id=interessado.id,
+    )
+    return detalhe
 
 
 @router.patch("/interessados/{interessado_id}", response_model=schemas.InteressadoDetalhe)

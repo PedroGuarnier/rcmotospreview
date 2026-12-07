@@ -178,6 +178,9 @@ function Criado({
 }
 
 function VendaRegistrada({ venda }: { venda: NonNullable<Mensagem["venda"]> }) {
+  const pode = usePode();
+  // o vendedor registra e não acompanha a venda depois (a lista de vendas não abre para ele)
+  const acompanha = pode("vendas.ver_todas") || pode("vendas.acompanhar");
   return (
     <div className="entrar ml-[2.625rem] rounded-bloco border-[1.5px] border-verde/30 bg-white p-4 sm:max-w-2xl sm:p-5">
       <Sucesso titulo="Venda registrada" />
@@ -186,10 +189,12 @@ function VendaRegistrada({ venda }: { venda: NonNullable<Mensagem["venda"]> }) {
         Para {venda.comprador} · <b className="num font-semibold text-tinta">{moeda(venda.valor)}</b>
       </p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Link href="/vendas" className={classeBotao("primario", true)}>
-          Ver vendas
-        </Link>
-        <Link href={`/estoque/${venda.veiculo_id}`} className={classeBotao("neutro", true)}>
+        {acompanha && (
+          <Link href="/vendas" className={classeBotao("primario", true)}>
+            Ver vendas
+          </Link>
+        )}
+        <Link href={`/estoque/${venda.veiculo_id}`} className={classeBotao(acompanha ? "neutro" : "primario", true)}>
           Abrir o veículo
         </Link>
       </div>

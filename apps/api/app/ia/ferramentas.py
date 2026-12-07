@@ -38,7 +38,7 @@ from app.models import (
     Veiculo,
     Venda,
 )
-from app.permissoes import P, pode
+from app.permissoes import VALORES_ALEM_DA_VITRINE, P, pode
 from app.rotas import aportes as rotas_aportes
 from app.rotas import comissoes as rotas_comissoes
 from app.rotas import despesas as rotas_despesas
@@ -649,8 +649,12 @@ class Ferramenta:
     executar: Callable[[Session, Usuario, dict], dict]
     # None: todo perfil usa, com o recorte da tela; várias: precisa de todas
     permissao: P | tuple[P, ...] | None = None
+    # basta uma destas (além de `permissao`)
+    alguma: tuple[P, ...] | None = None
 
     def liberada(self, usuario: Usuario) -> bool:
+        if self.alguma and not any(pode(usuario, p) for p in self.alguma):
+            return False
         if self.permissao is None:
             return True
         exigidas = self.permissao if isinstance(self.permissao, tuple) else (self.permissao,)
@@ -681,6 +685,8 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         },
         ("inicio", "fim"),
         consultar_vendas,
+        # o vendedor registra e não acompanha as vendas (decisão de 07/12/2026)
+        alguma=(P.vendas_ver_todas, P.vendas_acompanhar),
     ),
     Ferramenta(
         "consultar_estoque",
@@ -716,6 +722,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         },
         (),
         consultar_comissoes,
+        alguma=(P.comissoes_ver_todas, P.vendas_acompanhar),
     ),
     Ferramenta(
         "consultar_painel",
@@ -767,6 +774,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         {"mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"}},
         (),
         consultar_metas,
+        alguma=(P.metas_ver_todas, P.vendas_acompanhar),
     ),
     Ferramenta(
         "consultar_fipe",
@@ -782,7 +790,8 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         },
         ("tipo", "marca", "modelo"),
         consultar_fipe,
-        P.estoque_ver,
+        # de valores, o vendedor vê só o preço de vitrine (07/12/2026)
+        alguma=VALORES_ALEM_DA_VITRINE,
     ),
 )
 _POR_NOME = {f.nome: f for f in FERRAMENTAS}

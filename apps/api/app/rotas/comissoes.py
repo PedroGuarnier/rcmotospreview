@@ -10,7 +10,7 @@ from app import schemas
 from app.config import obter_config
 from app.db import obter_db
 from app.models import Comissao, StatusComissao, StatusVenda, Usuario, Venda
-from app.permissoes import P, exigir, pode, usuario_atual
+from app.permissoes import P, acompanha_proprias, exigir, pode, usuario_atual
 from app.rotas.vendas import intervalo_do_mes
 from app.tempo import agora, hoje
 
@@ -173,8 +173,11 @@ def listar(
     usuario: Usuario = Depends(usuario_atual),
     db: Session = Depends(obter_db),
 ):
-    """Relatório de comissões do mês. O vendedor vê só as próprias."""
+    """Relatório de comissões do mês. Quem acompanha as próprias vê só as dele; o vendedor
+    (que não acompanha, decisão de 07/12/2026) não vê."""
     if not pode(usuario, P.comissoes_ver_todas):
+        if not acompanha_proprias(usuario):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil não acompanha comissões.")
         vendedor_id = usuario.id
     return relatorio(db, mes or hoje().strftime("%Y-%m"), vendedor_id, usuario)
 

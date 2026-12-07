@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import PurePath
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import false, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import documentos_venda as docs
@@ -19,7 +19,7 @@ from app import importar_docx, linha, schemas
 from app import modelos_documento as biblioteca
 from app.db import obter_db
 from app.models import ModeloDocumento, OrigemModelo, StatusVenda, Usuario, Venda
-from app.permissoes import P, exigir, pode
+from app.permissoes import P, acompanha_proprias, exigir, pode
 from app.rotas.vendas import _obter as obter_venda
 from app.tempo import hoje
 
@@ -243,7 +243,9 @@ def vendas_para_previa(
         .limit(20)
     )
     if not pode(usuario, P.vendas_ver_todas):
-        consulta = consulta.where(Venda.vendedor_id == usuario.id)
+        consulta = consulta.where(
+            Venda.vendedor_id == usuario.id if acompanha_proprias(usuario) else false()
+        )
     return [
         schemas.VendaParaPreviaOut(
             id=v.id,

@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import false, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app import schemas
+from app import audit, schemas
 from app.db import obter_db
 from app.interessados import filtro_visiveis, resumo_interesse
 from app.models import Cliente, Interessado, Usuario, Venda
-from app.permissoes import P, exigir, pode
+from app.permissoes import P, acompanha_proprias, exigir, pode
 from app.validacao import so_digitos
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
@@ -97,7 +97,10 @@ def ficha(
         .order_by(Venda.data_venda.desc(), Venda.id.desc())
     )
     if not pode(usuario, P.vendas_ver_todas):
-        consulta = consulta.where(Venda.vendedor_id == usuario.id)  # vendedor: só as dele
+        # quem acompanha as próprias vê só as dele; quem não acompanha (vendedor) não vê compras
+        consulta = consulta.where(
+            Venda.vendedor_id == usuario.id if acompanha_proprias(usuario) else false()
+        )
     compras = [
         schemas.CompraDoCliente(
             venda_id=v.id,
@@ -125,6 +128,10 @@ def ficha(
                 .order_by(Interessado.id.desc())
             )
         ]
-    return schemas.ClienteFicha(
+    ficha = schemas.ClienteFicha(
         cliente=schemas.ClienteOut.model_validate(cliente), compras=compras, interessados=ligados
     )
+    audit.registrar_consulta(
+        db, usuario, "abriu", f"Abriu a ficha do cliente {cliente.nome}", entidade_id=cliente.id
+    )
+    return ficha

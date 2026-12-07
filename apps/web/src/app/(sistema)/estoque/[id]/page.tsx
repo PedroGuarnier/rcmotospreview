@@ -773,13 +773,15 @@ function Veiculo() {
           </Secao>
         )}
 
-        <LinhaDoVeiculo
-          v={v}
-          aoMudarVeiculo={() => {
-            mutate();
-            recarregarHistorico();
-          }}
-        />
+        {pode("quadro.ver") && (
+          <LinhaDoVeiculo
+            v={v}
+            aoMudarVeiculo={() => {
+              mutate();
+              recarregarHistorico();
+            }}
+          />
+        )}
 
         <Fotos v={v} aoMudar={atualizar} />
         <Ilustracao v={v} aoMudar={atualizar} />

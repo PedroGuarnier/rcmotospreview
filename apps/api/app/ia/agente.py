@@ -101,11 +101,14 @@ class RespostaIA:
 def contexto(usuario: Usuario) -> str:
     """Parte do prompt que muda por pessoa e por dia (fica depois da parte fixa)."""
     dia = agora().date()
+    acompanha = pode(usuario, P.vendas_acompanhar)
     ve = [
-        "todas as vendas" if pode(usuario, P.vendas_ver_todas) else "só as próprias vendas",
+        "todas as vendas"
+        if pode(usuario, P.vendas_ver_todas)
+        else ("só as próprias vendas" if acompanha else "nenhuma venda depois de registrada"),
         "todas as comissões"
         if pode(usuario, P.comissoes_ver_todas)
-        else "só as próprias comissões",
+        else ("só as próprias comissões" if acompanha else "nenhuma comissão"),
         "custos, lucro e imposto" if pode(usuario, P.custos_ver) else "não vê custos nem lucro",
     ]
     texto = (
@@ -114,6 +117,12 @@ def contexto(usuario: Usuario) -> str:
         f"Quem pergunta: {usuario.nome}, perfil {_PERFIL[usuario.perfil]}. "
         f"Esse perfil vê: {'; '.join(ve)}."
     )
+    if not (pode(usuario, P.custos_ver) or pode(usuario, P.vendas_ver_todas) or acompanha):
+        texto += (
+            "\nDe valores, esse perfil vê só o preço de venda (vitrine) dos veículos: não "
+            "informe faturamento, valor de venda fechada, parcelas, comissões, metas em R$ nem "
+            "FIPE. Se pedir, diga que essas informações ficam com a gerência."
+        )
     if not pode(usuario, P.estoque_editar):
         texto += (
             "\nEsse perfil não cadastra veículo: se pedir cadastro, diga que quem cuida do "

@@ -11,7 +11,7 @@ import {
   FormVendedorComissao,
   type VendaParaComissao,
 } from "@/components/comissoes/Comissao";
-import { usePode } from "@/components/Sessao";
+import { Exigir, usePode } from "@/components/Sessao";
 import {
   Aviso,
   Botao,
@@ -37,9 +37,11 @@ import type { Comissao, RelatorioComissoes } from "@/lib/tipos";
 
 export default function Comissoes() {
   return (
-    <Suspense fallback={<Carregando />}>
-      <PaginaComissoes />
-    </Suspense>
+    <Exigir permissao={["comissoes.ver_todas", "vendas.acompanhar"]}>
+      <Suspense fallback={<Carregando />}>
+        <PaginaComissoes />
+      </Suspense>
+    </Exigir>
   );
 }
 

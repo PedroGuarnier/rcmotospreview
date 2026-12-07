@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from app.config import obter_config
@@ -208,7 +210,8 @@ def test_procedencia_publica(anonimo, dono, demonstracao):
     # O texto do provedor e os detalhes internos não saem para o público
     texto = anonimo.get(f"/publico/veiculos/{v['id']}/procedencia").text
     assert "2019" not in texto and "Motor refeito" not in texto
-    assert "937" not in texto and "11500" not in texto and "14900" not in texto
+    # número solto (o "937" pode aparecer dentro dos microssegundos de uma data)
+    assert not re.search(r"(?<![\d.])(937|11500|14900)(?!\d)", texto)
     assert [m["titulo"] for m in laudo["historico"]] == [
         "Fabricação",
         "Chegou à RC Motos",

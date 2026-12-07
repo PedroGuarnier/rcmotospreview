@@ -220,6 +220,8 @@ function valorLegivel(campo: string, valor: unknown): string {
 
 function frase(e: Evento): string {
   if (e.entidade === "sessao" || e.entidade === "seguranca") return e.resumo ?? e.acao;
+  // consultas de quem é rastreado (o vendedor): fichas abertas e o que escreveu ao assistente
+  if (e.entidade === "consulta" && e.resumo) return e.resumo.charAt(0).toLowerCase() + e.resumo.slice(1);
   if (e.entidade === "foto") return e.acao === "excluiu" ? "removeu uma foto" : "adicionou uma foto";
   const alvo = [ENTIDADE[e.entidade] ?? e.entidade, e.resumo].filter(Boolean).join(" ");
   return `${e.acao} ${alvo}`;

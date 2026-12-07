@@ -18,7 +18,7 @@ from app.models import (
     Venda,
     VendaPagamento,
 )
-from app.permissoes import P, exigir, pode, usuario_atual
+from app.permissoes import P, acompanha_proprias, exigir, pode, usuario_atual, ve_a_venda
 from app.tempo import hoje
 
 router = APIRouter(prefix="/vendas", tags=["vendas"])
@@ -134,7 +134,9 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
             imposto=venda.imposto,
             lucro_liquido=venda.lucro - venda.imposto,
         )
-    if venda.comissao is not None and (pode(usuario, P.comissoes_ver_todas) or propria):
+    if venda.comissao is not None and (
+        pode(usuario, P.comissoes_ver_todas) or (propria and acompanha_proprias(usuario))
+    ):
         c = venda.comissao
         dados["comissao"] = schemas.ComissaoResumo(
             id=c.id,
@@ -149,8 +151,8 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
 
 def _obter(db: Session, venda_id: int, usuario: Usuario) -> Venda:
     venda = db.scalar(select(Venda).where(Venda.id == venda_id).options(*_CARGA))
-    # Venda de outro vendedor responde 404, para não revelar que existe.
-    if venda is None or not (pode(usuario, P.vendas_ver_todas) or venda.vendedor_id == usuario.id):
+    # Venda que a pessoa não acompanha responde 404, para não revelar que existe.
+    if venda is None or not ve_a_venda(usuario, venda.vendedor_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Venda não encontrada.")
     return venda
 
@@ -163,6 +165,8 @@ def listar(
     usuario: Usuario = Depends(usuario_atual),
     db: Session = Depends(obter_db),
 ):
+    if not (pode(usuario, P.vendas_ver_todas) or acompanha_proprias(usuario)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Seu perfil não acompanha as vendas.")
     consulta = select(Venda).options(*_CARGA)
     if not pode(usuario, P.vendas_ver_todas):
         consulta = consulta.where(Venda.vendedor_id == usuario.id)
@@ -196,6 +200,12 @@ def registrar(
     # Venda gravada; agora o carnê no Asaas (falha fica registrada, a venda não se perde).
     if venda.forma == FormaPagamento.parcelado_loja:
         cobranca.criar_carne(db, venda.id, usuario=usuario)
+    # Quem registra mas não acompanha (vendedor) recebe só a confirmação do que acabou de
+    # informar: depois disso a venda não aparece mais para ele.
+    if not ve_a_venda(usuario, venda.vendedor_id):
+        db.expire_all()
+        registrada = db.scalar(select(Venda).where(Venda.id == venda.id).options(*_CARGA))
+        return serializar(registrada, usuario)
     return serializar(_obter(db, venda.id, usuario), usuario)
 
 

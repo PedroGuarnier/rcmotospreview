@@ -6,11 +6,12 @@ Quem está agindo vem de `session.info["usuario"]` (preenchido em `usuario_atual
 """
 
 import enum
-from datetime import date, datetime, time
+import re
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import event, insert
+from sqlalchemy import event, insert, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
@@ -382,3 +383,51 @@ def registrar_evento(
 def instalar(fabrica_sessao: Any) -> None:
     if not event.contains(fabrica_sessao, "after_flush", _apos_flush):
         event.listen(fabrica_sessao, "after_flush", _apos_flush)
+
+
+# ---------- Consultas (fichas abertas e mensagens ao assistente) ----------
+# Só dos perfis em `permissoes.RASTREAR_CONSULTAS` (o vendedor; pedido da loja, 07/12/2026).
+# Vão para o Histórico como entidade "consulta"; o resumo já diz o que foi.
+
+_INTERVALO_CONSULTA = timedelta(minutes=10)
+_CPF_CNPJ = re.compile(r"\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}")
+
+
+def rastreia_consultas(usuario: Usuario) -> bool:
+    from app.permissoes import RASTREAR_CONSULTAS
+
+    return usuario.perfil in RASTREAR_CONSULTAS
+
+
+def registrar_consulta(
+    session: Session,
+    usuario: Usuario,
+    acao: str,
+    resumo: str,
+    *,
+    entidade_id: int | None = None,
+    repetir: bool = False,
+) -> None:
+    """Registra e grava (commit) uma consulta de quem é rastreado. A mesma ficha aberta de
+    novo em menos de 10 minutos (a tela recarrega sozinha) não repete o registro."""
+    if not rastreia_consultas(usuario):
+        return
+    resumo = _CPF_CNPJ.sub("•••", resumo)[:300]
+    if not repetir:
+        recente = session.scalar(
+            select(AuditLog.id)
+            .where(
+                AuditLog.usuario_id == usuario.id,
+                AuditLog.entidade == "consulta",
+                AuditLog.acao == acao,
+                AuditLog.resumo == resumo,
+                AuditLog.criado_em >= datetime.now(UTC) - _INTERVALO_CONSULTA,
+            )
+            .limit(1)
+        )
+        if recente is not None:
+            return
+    registrar_evento(
+        session, acao, "consulta", usuario=usuario, entidade_id=entidade_id, resumo=resumo
+    )
+    session.commit()

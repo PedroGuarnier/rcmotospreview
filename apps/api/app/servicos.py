@@ -351,7 +351,9 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
     if ve_custos and lucro < 0:
         avisos.append("Venda abaixo do que a loja investiu no veículo: lucro negativo.")
 
-    ve_comissao = pode(usuario, P.comissoes_ver_todas) or vendedor.id == usuario.id
+    ve_comissao = pode(usuario, P.comissoes_ver_todas) or (
+        vendedor.id == usuario.id and pode(usuario, P.vendas_acompanhar)
+    )
     return schemas.VendaPrevia(
         comprador=nome,
         veiculo=veiculo.descricao,

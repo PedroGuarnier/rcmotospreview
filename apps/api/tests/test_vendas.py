@@ -151,11 +151,15 @@ def test_vendedor_so_vende_em_seu_nome_e_so_ve_as_suas(dono, vendedor, usuario_v
     minha = nova_venda(vendedor, a["id"])
     assert minha["vendedor"]["id"] == usuario_vendedor.id
     assert minha["lucro"] is None and minha["valor_compra"] is None  # sem custos.ver
-    assert minha["comissao"]["valor"] == "300.00"  # mas vê a própria comissão
+    assert minha["comissao"] is None  # nem a comissão (de valores, só a vitrine)
+    assert dono.get(f"/vendas/{minha['id']}").json()["comissao"]["valor"] == "300.00"
 
+    # depois de registrada, ele não acompanha mais nada (07/12/2026)
     alheia = nova_venda(dono, b["id"], vendedor_id=outro.id)
-    assert [v["id"] for v in vendedor.get("/vendas").json()] == [minha["id"]]
+    assert vendedor.get("/vendas").status_code == 403
+    assert vendedor.get(f"/vendas/{minha['id']}").status_code == 404
     assert vendedor.get(f"/vendas/{alheia['id']}").status_code == 404
+    assert vendedor.get(f"/veiculos/{a['id']}").json()["venda"] is None
     assert vendedor.get(f"/veiculos/{b['id']}").json()["venda"] is None
     assert vendedor.post(f"/vendas/{minha['id']}/cancelar", json={"motivo": "x"}).status_code == 403
 
@@ -226,11 +230,13 @@ def test_relatorio_de_comissoes(dono, financeiro, gerente, vendedor, usuario_ven
     mes_passado = financeiro.get(f"/comissoes?mes={antiga[:7]}").json()
     assert mes_passado["total"] == "150.00"
 
-    # Vendedor só enxerga as dele, mesmo pedindo as de outro
-    proprio = vendedor.get(f"/comissoes?vendedor_id={fixo.id}").json()
-    assert [i["vendedor"]["id"] for i in proprio["itens"]] == [usuario_vendedor.id]
+    # O vendedor não acompanha comissões (07/12/2026)
+    assert vendedor.get(f"/comissoes?vendedor_id={fixo.id}").status_code == 403
+    assert vendedor.get("/comissoes").status_code == 403
 
     # Pagar: financeiro e dono sim; gerente e vendedor não
+    proprio = financeiro.get(f"/comissoes?vendedor_id={usuario_vendedor.id}").json()
+    assert [i["vendedor"]["id"] for i in proprio["itens"]] == [usuario_vendedor.id]
     comissao_id = proprio["itens"][0]["id"]
     assert gerente.post(f"/comissoes/{comissao_id}/pagar").status_code == 403
     assert vendedor.post(f"/comissoes/{comissao_id}/pagar").status_code == 403

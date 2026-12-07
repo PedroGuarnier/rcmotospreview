@@ -47,8 +47,7 @@ def test_comissao_paga_de_venda_cancelada_pede_acerto(dono, financeiro, vendedor
     # o aviso chega a quem paga comissões, não ao vendedor
     assert any(a["chave"] == f"comissao-acerto-{cid}" for a in financeiro.get("/avisos").json())
     assert not any(a["chave"].startswith("comissao-acerto") for a in vendedor.get("/avisos").json())
-    # o vendedor vê a própria comissão com o aviso de acerto em Comissões
-    assert vendedor.get("/comissoes").json()["pendentes_acerto"][0]["id"] == cid
+    assert vendedor.get("/comissoes").status_code == 403  # o vendedor não acompanha comissões
 
     assert vendedor.post(f"/comissoes/{cid}/acerto", json={"forma": "devolvida"}).status_code == 403
     assert dono.post(f"/comissoes/{cid}/acerto", json={"forma": "sumiu"}).status_code == 422
@@ -116,10 +115,11 @@ def test_resumo_da_semana_conforme_o_perfil(dono, vendedor, usuario_vendedor):
     assert any("Vendido nesta semana" in d for d in s["destaques"])
     assert s["perguntas"]
 
+    # o vendedor não acompanha vendas nem comissões (07/12/2026): fica o estoque
     s = vendedor.get("/avisos/semana").json()
     numeros = {n["chave"]: n for n in s["numeros"]}
-    assert numeros["vendas"]["rotulo"] == "Suas vendas" and numeros["vendas"]["valor"] == "1"
-    assert numeros["vendas"]["anterior"] == "0"  # a venda de 9 dias atrás é do dono
-    assert numeros["comissoes"]["rotulo"] == "Sua comissão a receber"
-    assert numeros["comissoes"]["valor"] == "300.00"
-    assert not {"lucro", "visitas", "recebido", "a_receber"} & set(numeros)
+    assert "estoque" in numeros
+    assert not {"vendas", "faturamento", "comissoes", "lucro", "visitas", "recebido"} & set(numeros)
+    assert not any("Vendido" in d for d in s["destaques"])
+    assert "Quais motos estão à venda e por quanto?" in s["perguntas"]
+    assert not any("comiss" in p.lower() for p in s["perguntas"])

@@ -164,7 +164,8 @@ def test_nao_encontrado_e_codigo_invalido(dono, falsa):
 
 def test_precisa_de_login(anonimo, vendedor, falsa):
     assert anonimo.get("/fipe/moto/marcas").status_code == 401
-    assert vendedor.get("/fipe/moto/marcas").status_code == 200  # avaliação da troca na venda
+    # de valores, o vendedor vê só o preço de vitrine (07/12/2026); a troca é com o gerente
+    assert vendedor.get("/fipe/moto/marcas").status_code == 403
 
 
 def test_ler_valor():
@@ -191,7 +192,7 @@ def test_veiculo_guarda_a_avaliacao(dono, vendedor):
     }
     v = novo_veiculo(dono, **fipe_ok)
     assert {k: v[k] for k in fipe_ok} == fipe_ok
-    assert vendedor.get(f"/veiculos/{v['id']}").json()["fipe_valor"] == "14729.00"
+    assert vendedor.get(f"/veiculos/{v['id']}").json()["fipe_valor"] is None  # só vitrine
     r = dono.patch(f"/veiculos/{v['id']}", json={"fipe_codigo": "abc"})
     assert r.status_code == 422
     r = dono.patch(f"/veiculos/{v['id']}", json={"fipe_chave": "moto:80"})
@@ -207,8 +208,10 @@ def test_assistente_responde_valor_fipe(db, falsa):
     from app.models import Perfil
     from tests.conftest import criar_usuario
 
-    vendedor = criar_usuario(Perfil.vendedor)
-    assert "consultar_fipe" in [f.nome for f in ferramentas.disponiveis(vendedor)]
+    assert "consultar_fipe" not in [
+        f.nome for f in ferramentas.disponiveis(criar_usuario(Perfil.vendedor))
+    ]
+    vendedor = criar_usuario(Perfil.gerente, "gerente-fipe@teste.local")
     texto, erro = ferramentas.executar(
         db,
         vendedor,

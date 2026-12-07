@@ -615,7 +615,8 @@ def test_permissoes_da_biblioteca(dono, gerente, financeiro, vendedor, usuario_v
     assert "documentos.modelos" in eu["permissoes"]
     assert "documentos.modelos" not in vendedor.get("/auth/eu").json()["permissoes"]
 
-    # emissão: o vendedor emite só da venda dele (a de outro vendedor nem aparece)
+    # emissão: o vendedor não emite (nem da venda dele: depois de registrada, a venda fica
+    # com a gerência, 07/12/2026); o gerente emite
     outro = criar_usuario(Perfil.vendedor, email="outro@teste.com")
     v1 = novo_veiculo(dono)
     venda_outro = vender(
@@ -627,13 +628,14 @@ def test_permissoes_da_biblioteca(dono, gerente, financeiro, vendedor, usuario_v
     ).json()
     for tipo in ("contrato", "responsabilidade"):
         assert vendedor.get(f"/vendas/{venda_outro['id']}/documentos/{tipo}").status_code == 404
-        r = vendedor.get(f"/vendas/{venda_dele['id']}/documentos/{tipo}")
+        assert vendedor.get(f"/vendas/{venda_dele['id']}/documentos/{tipo}").status_code == 404
+        r = gerente.get(f"/vendas/{venda_dele['id']}/documentos/{tipo}")
         assert r.status_code == 200 and r.json()["modelo_id"] == (
             m["id"] if tipo == "contrato" else None
         )
     assert (
         cliente_logado(outro).get(f"/vendas/{venda_outro['id']}/documentos/contrato").status_code
-        == 200
+        == 404
     )
 
 
@@ -710,7 +712,7 @@ def test_termo_de_responsabilidade_com_data_e_hora_da_entrega(dono, vendedor, us
     antes = agora()
     venda = vender(vendedor, v["id"], [{"tipo": "entrada", "valor": "14900", "meio": "pix"}]).json()
     assert venda["entregue_em"] is not None and venda["km_entrega"] == 18500
-    doc = vendedor.get(f"/vendas/{venda['id']}/documentos/responsabilidade").json()
+    doc = dono.get(f"/vendas/{venda['id']}/documentos/responsabilidade").json()
     assert doc["titulo"] == "Termo de responsabilidade" and doc["provisorio"] is True
     val = doc["valores"]
     assert val["data_entrega"] == hoje().strftime("%d/%m/%Y")
@@ -722,16 +724,19 @@ def test_termo_de_responsabilidade_com_data_e_hora_da_entrega(dono, vendedor, us
     for trecho in ("art. 123, § 1º", "art. 134", "{hora_entrega}", "Chave reserva"):
         assert trecho in doc["modelo"]
 
-    # corrigir a entrega (o vendedor, na venda dele); sem fuso = horário da loja
+    # corrigir a entrega (a gerência; o vendedor não mexe na venda depois de registrada)
+    r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"km_entrega": 18510})
+    assert r.status_code == 404
+    # sem fuso = horário da loja
     pouco_antes = (agora() - timedelta(minutes=2)).replace(second=0, microsecond=0)
     if pouco_antes.date() < agora().date():  # teste rodando logo depois da meia-noite
         pouco_antes = agora().replace(second=0, microsecond=0)
-    r = vendedor.patch(
+    r = dono.patch(
         f"/vendas/{venda['id']}/entrega",
         json={"entregue_em": pouco_antes.replace(tzinfo=None).isoformat(), "km_entrega": 18510},
     )
     assert r.status_code == 200, r.text
-    val = vendedor.get(f"/vendas/{venda['id']}/documentos/responsabilidade").json()["valores"]
+    val = dono.get(f"/vendas/{venda['id']}/documentos/responsabilidade").json()["valores"]
     assert (val["data_entrega"], val["hora_entrega"], val["km_entrega"]) == (
         pouco_antes.strftime("%d/%m/%Y"),
         documentos_venda.hora(pouco_antes),
@@ -739,19 +744,19 @@ def test_termo_de_responsabilidade_com_data_e_hora_da_entrega(dono, vendedor, us
     )
     # antes da venda, não (um erro no ano poria o comprador respondendo desde 2019)
     ontem = (agora() - timedelta(days=1)).replace(hour=9, minute=5, second=0, microsecond=0)
-    r = vendedor.patch(
+    r = dono.patch(
         f"/vendas/{venda['id']}/entrega",
         json={"entregue_em": ontem.replace(tzinfo=None).isoformat()},
     )
     assert r.status_code == 422 and "antes da venda" in r.json()["detail"]
-    r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"entregue_em": "2019-01-05T10:00"})
+    r = dono.patch(f"/vendas/{venda['id']}/entrega", json={"entregue_em": "2019-01-05T10:00"})
     assert r.status_code == 422
     # só o km: a data continua
-    r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"km_entrega": 18520})
+    r = dono.patch(f"/vendas/{venda['id']}/entrega", json={"km_entrega": 18520})
     assert r.json()["km_entrega"] == 18520 and r.json()["entregue_em"] is not None
     # no futuro, não
     amanha = (agora() + timedelta(days=1)).isoformat()
-    r = vendedor.patch(f"/vendas/{venda['id']}/entrega", json={"entregue_em": amanha})
+    r = dono.patch(f"/vendas/{venda['id']}/entrega", json={"entregue_em": amanha})
     assert r.status_code == 422
 
     # venda com data passada: a hora fica para preencher (o sistema não chuta)

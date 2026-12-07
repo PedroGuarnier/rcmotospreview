@@ -184,9 +184,11 @@ function Conteudo({ veiculoId }: { veiculoId: number }) {
   }
   if (!v) return <Carregando />;
   if (v.situacao !== "a_venda" || v.venda) {
+    // quem não acompanha vendas não recebe `v.venda`: a etapa diz que já foi vendido
+    const vendido = v.venda || ["vendido", "pos_venda", "concluido"].includes(v.situacao);
     return (
       <Aviso>
-        {v.venda
+        {vendido
           ? "Este veículo já foi vendido."
           : "Este veículo não está à venda. Mude a etapa para “à venda” na página dele antes de registrar a venda."}{" "}
         <Link href={`/estoque/${v.id}`} className="underline">
@@ -677,6 +679,9 @@ function Resumo({ previa, cliente, dados, cpf }: { previa: Previa; cliente: Clie
 }
 
 function VendaRegistrada({ venda }: { venda: Venda }) {
+  const pode = usePode();
+  // o vendedor registra e não acompanha: depois desta confirmação, a venda fica com a gerência
+  const acompanha = pode("vendas.ver_todas") || pode("vendas.acompanhar");
   const trocas = (venda.pagamentos ?? []).filter((p) => p.tipo === "troca" && p.veiculo_troca_id);
   return (
     <div className="space-y-4">
@@ -703,7 +708,8 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
           {venda.cobranca.status === "criada"
             ? `Carnê criado no Asaas: ${venda.cobranca.parcelas} parcelas`
             : `Carnê: ${STATUS_COBRANCA[venda.cobranca.status]}`}
-          {venda.cobranca.ultimo_erro && ` — ${venda.cobranca.ultimo_erro}`}. Acompanhe em Parcelas, na página do veículo.
+          {venda.cobranca.ultimo_erro && ` — ${venda.cobranca.ultimo_erro}`}.
+          {acompanha && " Acompanhe em Parcelas, na página do veículo."}
         </Aviso>
       )}
       {trocas.map((p) => (
@@ -716,19 +722,33 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
         </Aviso>
       ))}
 
-      <Cartao className="pad-cartao">
-        <TituloBloco className="mb-2">Documentos para imprimir</TituloBloco>
-        <p className="mb-4 text-sm text-suave">Contrato, recibo, termo de garantia e termo de responsabilidade, prontos para imprimir, salvar em PDF ou baixar em Word.</p>
-        <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} temGarantia={venda.tem_garantia} />
-      </Cartao>
+      {acompanha ? (
+        <Cartao className="pad-cartao">
+          <TituloBloco className="mb-2">Documentos para imprimir</TituloBloco>
+          <p className="mb-4 text-sm text-suave">Contrato, recibo, termo de garantia e termo de responsabilidade, prontos para imprimir, salvar em PDF ou baixar em Word.</p>
+          <DocumentosDaVenda vendaId={venda.id} pagamentos={venda.pagamentos} temGarantia={venda.tem_garantia} />
+        </Cartao>
+      ) : (
+        <Aviso tom="info">
+          A partir daqui, o acompanhamento da venda e os documentos (contrato, recibo e termos) ficam com a gerência.
+        </Aviso>
+      )}
 
       <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-        <Link href={`/estoque/${venda.veiculo.id}`} className={classeBotao("primario")}>
-          Ver o veículo vendido
-        </Link>
-        <Link href="/vendas" className={classeBotao("secundario")}>
-          Ir para Vendas
-        </Link>
+        {acompanha ? (
+          <>
+            <Link href={`/estoque/${venda.veiculo.id}`} className={classeBotao("primario")}>
+              Ver o veículo vendido
+            </Link>
+            <Link href="/vendas" className={classeBotao("secundario")}>
+              Ir para Vendas
+            </Link>
+          </>
+        ) : (
+          <Link href="/estoque" className={classeBotao("primario")}>
+            Voltar ao estoque
+          </Link>
+        )}
       </div>
     </div>
   );

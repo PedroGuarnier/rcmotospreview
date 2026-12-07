@@ -90,8 +90,8 @@ def test_previsao_no_veiculo_e_total_no_painel(dono, vendedor):
 def test_vendedor_nao_ve_imposto_e_a_mudanca_fica_no_historico(dono, vendedor, usuario_vendedor):
     _aliquota(dono, "6")
     venda = nova_venda(dono, novo_veiculo(dono)["id"], vendedor_id=usuario_vendedor.id)
-    sua = vendedor.get(f"/vendas/{venda['id']}").json()
-    assert sua["imposto"] is None and sua["lucro_liquido"] is None
+    # o vendedor não vê a venda depois de registrada (07/12/2026)
+    assert vendedor.get(f"/vendas/{venda['id']}").status_code == 404
 
     _aliquota(dono, "7")
     eventos = dono.get("/historico?entidade=configuracao").json()

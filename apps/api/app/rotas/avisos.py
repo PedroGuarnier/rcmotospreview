@@ -17,8 +17,8 @@ from app.config import obter_config
 from app.db import obter_db
 from app.models import (
     INTERESSADO_ATIVO,
-    SITUACOES_EM_ESTOQUE,
     PARCELA_EM_ABERTO,
+    SITUACOES_EM_ESTOQUE,
     Cobranca,
     Comissao,
     ContagemSite,
@@ -35,7 +35,7 @@ from app.models import (
     Veiculo,
     Venda,
 )
-from app.permissoes import P, pode, usuario_atual
+from app.permissoes import P, acompanha_proprias, pode, usuario_atual
 from app.rotas import comissoes as rotas_comissoes
 from app.tempo import hoje
 from app.venda_pagamentos import moeda
@@ -160,9 +160,7 @@ def _avisos_estoque(db: Session, usuario: Usuario, dia: date) -> list[schemas.Av
                 link=f"/estoque/{d.veiculo_id}",
             )
         )
-    em_estoque = db.scalars(
-        select(Veiculo).where(Veiculo.situacao.in_(SITUACOES_EM_ESTOQUE))
-    ).all()
+    em_estoque = db.scalars(select(Veiculo).where(Veiculo.situacao.in_(SITUACOES_EM_ESTOQUE))).all()
     parados = [v for v in em_estoque if linha.parado(v)]
     if parados:
         dias = obter_config().dias_parado_alerta
@@ -320,55 +318,58 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
     ilustrativo = False
     propria = not pode(usuario, P.vendas_ver_todas)
 
-    vendas, faturamento, lucro = _numeros_vendas(db, usuario, inicio, dia)
-    vendas_antes, fat_antes, lucro_antes = _numeros_vendas(db, usuario, antes_inicio, antes_fim)
-    numeros.append(
-        schemas.NumeroSemana(
-            chave="vendas",
-            rotulo="Suas vendas" if propria else "Vendas",
-            valor=Decimal(len(vendas)),
-            formato="numero",
-            anterior=Decimal(len(vendas_antes)),
-            link="/vendas",
-        )
-    )
-    numeros.append(
-        schemas.NumeroSemana(
-            chave="faturamento",
-            rotulo="Faturamento",
-            valor=faturamento,
-            formato="moeda",
-            anterior=fat_antes,
-            link="/vendas",
-        )
-    )
-    if pode(usuario, P.custos_ver):
+    # O vendedor registra e não acompanha as vendas (07/12/2026): sem números de venda.
+    acompanha = pode(usuario, P.vendas_ver_todas) or acompanha_proprias(usuario)
+    if acompanha:
+        vendas, faturamento, lucro = _numeros_vendas(db, usuario, inicio, dia)
+        vendas_antes, fat_antes, lucro_antes = _numeros_vendas(db, usuario, antes_inicio, antes_fim)
         numeros.append(
             schemas.NumeroSemana(
-                chave="lucro",
-                rotulo="Lucro bruto",
-                valor=lucro,
+                chave="vendas",
+                rotulo="Suas vendas" if propria else "Vendas",
+                valor=Decimal(len(vendas)),
+                formato="numero",
+                anterior=Decimal(len(vendas_antes)),
+                link="/vendas",
+            )
+        )
+        numeros.append(
+            schemas.NumeroSemana(
+                chave="faturamento",
+                rotulo="Faturamento",
+                valor=faturamento,
                 formato="moeda",
-                anterior=lucro_antes,
-                link="/painel" if pode(usuario, P.painel_ver) else None,
+                anterior=fat_antes,
+                link="/vendas",
             )
         )
-    if vendas:
-        nomes = ", ".join(v.veiculo.descricao for v in vendas[:4])
-        resto = f" e mais {len(vendas) - 4}" if len(vendas) > 4 else ""
-        destaques.append(f"Vendido nesta semana: {nomes}{resto}.")
-    canceladas = db.scalar(
-        select(func.count()).select_from(
-            _vendas(usuario)
-            .where(
-                Venda.status == StatusVenda.cancelada,
-                Venda.cancelada_em >= _inicio_do_dia(inicio),
+        if pode(usuario, P.custos_ver):
+            numeros.append(
+                schemas.NumeroSemana(
+                    chave="lucro",
+                    rotulo="Lucro bruto",
+                    valor=lucro,
+                    formato="moeda",
+                    anterior=lucro_antes,
+                    link="/painel" if pode(usuario, P.painel_ver) else None,
+                )
             )
-            .subquery()
+        if vendas:
+            nomes = ", ".join(v.veiculo.descricao for v in vendas[:4])
+            resto = f" e mais {len(vendas) - 4}" if len(vendas) > 4 else ""
+            destaques.append(f"Vendido nesta semana: {nomes}{resto}.")
+        canceladas = db.scalar(
+            select(func.count()).select_from(
+                _vendas(usuario)
+                .where(
+                    Venda.status == StatusVenda.cancelada,
+                    Venda.cancelada_em >= _inicio_do_dia(inicio),
+                )
+                .subquery()
+            )
         )
-    )
-    if canceladas:
-        destaques.append(f"{_plural(canceladas, 'venda cancelada', 'vendas canceladas')}.")
+        if canceladas:
+            destaques.append(f"{_plural(canceladas, 'venda cancelada', 'vendas canceladas')}.")
 
     if pode(usuario, P.estoque_ver):
         entraram = db.scalars(
@@ -443,7 +444,7 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
         )
         perguntas.append("Quem está com parcela atrasada?")
 
-    if pode(usuario, P.comissoes_ver_todas) or pode(usuario, P.vendas_registrar):
+    if pode(usuario, P.comissoes_ver_todas) or acompanha_proprias(usuario):
         consulta = select(func.coalesce(func.sum(Comissao.valor), 0)).where(
             Comissao.status == StatusComissao.pendente
         )
@@ -499,15 +500,18 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
             )
         )
 
-    perguntas = [
-        "Como foram as vendas desta semana?" if not propria else "Quantas vendas fiz este mês?",
-        *perguntas,
-    ]
+    if acompanha:
+        perguntas.insert(
+            0,
+            "Como foram as vendas desta semana?" if not propria else "Quantas vendas fiz este mês?",
+        )
     if pode(usuario, P.estoque_ver):
         perguntas.append("Quais veículos estão à venda há mais tempo?")
+        if not acompanha:
+            perguntas.append("Quais motos estão à venda e por quanto?")
     if pode(usuario, P.comissoes_ver_todas):
         perguntas.append("Quanto tenho de comissão a pagar este mês?")
-    elif pode(usuario, P.vendas_registrar):
+    elif acompanha_proprias(usuario):
         perguntas.append("Quanto tenho de comissão este mês?")
 
     return schemas.ResumoSemana(

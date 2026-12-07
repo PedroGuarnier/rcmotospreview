@@ -215,7 +215,9 @@ def _nao_futura(dia: date | None, o_que: str) -> None:
 @router.get("/veiculos/{veiculo_id}/linha", response_model=schemas.LinhaVeiculoOut)
 def ver_linha(
     veiculo_id: int,
-    usuario: Usuario = Depends(exigir(P.estoque_ver)),
+    # a linha (etapas, débitos com valores, RENAVE, pós-venda) é a parte do quadro: o vendedor
+    # não vê (07/12/2026)
+    usuario: Usuario = Depends(exigir(P.quadro_ver)),
     db: Session = Depends(obter_db),
 ):
     return _linha_out(db, _carregar(db, veiculo_id), usuario)
@@ -602,7 +604,7 @@ def _pos_das_vendas(db: Session, veiculos: list[Veiculo]) -> dict[int, PosVenda]
 def quadro(
     tipo: TipoVeiculo | None = None,
     busca: str | None = None,
-    usuario: Usuario = Depends(exigir(P.estoque_ver)),
+    usuario: Usuario = Depends(exigir(P.quadro_ver)),
     db: Session = Depends(obter_db),
 ):
     dia = hoje()
@@ -664,7 +666,7 @@ TIPOS_DO_PAINEL = {
 
 @router.get("/linha/pendencias", response_model=schemas.PendenciasOut)
 def pendencias(
-    usuario: Usuario = Depends(exigir(P.estoque_ver)),
+    usuario: Usuario = Depends(exigir(P.quadro_ver)),
     db: Session = Depends(obter_db),
 ):
     dia = hoje()

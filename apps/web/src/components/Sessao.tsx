@@ -218,7 +218,7 @@ const MENU: ItemMenu[] = [
     href: "/quadro",
     rotulo: "Quadro",
     icone: "quadro",
-    permissao: "estoque.ver",
+    permissao: "quadro.ver",
   },
   // por mensagem: cadastrar e alterar veículo (estoque.editar), registrar venda
   // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
@@ -235,7 +235,23 @@ const MENU: ItemMenu[] = [
     icone: "procedencia",
     permissao: "procedencia.consultar",
   },
-  { href: "/vendas", rotulo: "Vendas", icone: "vendas", principal: true },
+  {
+    href: "/vendas",
+    rotulo: "Vendas",
+    icone: "vendas",
+    permissao: ["vendas.ver_todas", "vendas.acompanhar"],
+    principal: true,
+  },
+  // quem registra e não acompanha (o vendedor) vai direto para a venda nova
+  {
+    href: "/vendas/nova",
+    rotulo: "Registrar venda",
+    icone: "vendas",
+    visivel: (eu) =>
+      temAlguma(eu, "vendas.registrar") &&
+      !temAlguma(eu, ["vendas.ver_todas", "vendas.acompanhar"]),
+    principal: true,
+  },
   // quem procurou a loja (retornos e "chegou o que procurava") e a ficha de quem comprou
   {
     href: "/interessados",
@@ -265,9 +281,10 @@ const MENU: ItemMenu[] = [
     href: "/comissoes",
     rotulo: "Comissões",
     icone: "comissoes",
+    permissao: ["comissoes.ver_todas", "vendas.acompanhar"],
     principal: true,
   },
-  // ---------- Despesas da loja e metas por vendedor (o vendedor vê a própria meta)
+  // ---------- Despesas da loja e metas por vendedor (o vendedor não acompanha metas)
   {
     href: "/despesas",
     rotulo: "Despesas",
@@ -278,7 +295,7 @@ const MENU: ItemMenu[] = [
     href: "/metas",
     rotulo: "Metas",
     icone: "metas",
-    permissao: ["metas.ver_todas", "vendas.registrar"],
+    permissao: ["metas.ver_todas", "vendas.acompanhar"],
   },
   {
     href: "/aportes",

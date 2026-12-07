@@ -22,6 +22,11 @@ export type Permissao =
   | "procedencia.consultar"
   | "vendas.registrar"
   | "vendas.ver_todas"
+  // acompanhar as próprias vendas depois de registradas (nenhum perfil base: o vendedor
+  // registra e a venda fica com a gerência, decisão da loja de 07/12/2026)
+  | "vendas.acompanhar"
+  // quadro da linha do veículo (o vendedor não vê)
+  | "quadro.ver"
   | "vendas.cancelar"
   | "clientes.ver"
   | "comissoes.ver_todas"

@@ -74,6 +74,13 @@ class P(enum.StrEnum):
     # relação com a loja). Não vem do perfil: o dono libera pessoa a pessoa
     # (`Usuario.acesso_area_pessoal`), inclusive para si. Ninguém vê a área de outra pessoa.
     area_pessoal = "area_pessoal"
+    # ---- Quadro da linha do veículo (etapas, pendências, mover). O vendedor não vê (07/12/2026).
+    quadro_ver = "quadro.ver"
+    # ---- Acompanhar depois as PRÓPRIAS vendas (lista, ficha, documentos), comissões e meta.
+    # Quem vê todas (vendas/comissões/metas.ver_todas) não precisa. O vendedor NÃO tem (decisão
+    # da loja, 07/12/2026): registra a venda (valor, forma, parcelas) e não acompanha mais nada;
+    # dos valores, só vê o preço de vitrine do veículo.
+    vendas_acompanhar = "vendas.acompanhar"
 
 
 # Permissões que não vêm do perfil (nem do perfil dono): dependem de uma chave no usuário.
@@ -95,6 +102,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.comissoes_ver_todas,
             P.comissoes_definir,
             P.painel_ver,
+            P.quadro_ver,
             P.historico_veiculo_ver,
             P.cobranca_ver,
             P.cobranca_gerir,
@@ -119,6 +127,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.clientes_ver,
             P.comissoes_ver_todas,
             P.comissoes_pagar,
+            P.quadro_ver,
             P.cobranca_ver,
             P.cobranca_gerir,
             P.linha_pos_venda,
@@ -162,6 +171,30 @@ def pode(usuario: Usuario, permissao: P) -> bool:
     return permissao in permissoes_de(usuario)
 
 
+def ve_a_venda(usuario: Usuario, vendedor_id: int) -> bool:
+    """Vê uma venda depois de registrada: quem vê todas, ou o próprio vendedor se acompanha."""
+    return pode(usuario, P.vendas_ver_todas) or (
+        vendedor_id == usuario.id and pode(usuario, P.vendas_acompanhar)
+    )
+
+
+def acompanha_proprias(usuario: Usuario) -> bool:
+    return pode(usuario, P.vendas_acompanhar)
+
+
+# Quem vê valores além do preço de vitrine (FIPE, por exemplo). O vendedor não (07/12/2026).
+VALORES_ALEM_DA_VITRINE = (P.custos_ver, P.vendas_ver_todas, P.estoque_editar, P.vendas_troca)
+
+
+def ve_valores(usuario: Usuario) -> bool:
+    return any(pode(usuario, p) for p in VALORES_ALEM_DA_VITRINE)
+
+
+# Perfis cujas consultas (fichas abertas, perguntas ao assistente) vão para o Histórico, além
+# das alterações (que vão para todos). Pedido da loja, 07/12/2026.
+RASTREAR_CONSULTAS: frozenset[Perfil] = frozenset({Perfil.vendedor})
+
+
 def usuario_e_sessao(
     request: Request, db: Session = Depends(obter_db)
 ) -> tuple[Usuario, SessaoLogin]:
@@ -201,6 +234,19 @@ def exigir(*permissoes: P):
     def _dep(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
         faltando = [p for p in permissoes if not pode(usuario, p)]
         if faltando:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, "Seu perfil não tem acesso a esta função."
+            )
+        return usuario
+
+    return _dep
+
+
+def exigir_alguma(*permissoes: P):
+    """Dependência: basta ter uma das permissões informadas."""
+
+    def _dep(usuario: Usuario = Depends(usuario_atual)) -> Usuario:
+        if not any(pode(usuario, p) for p in permissoes):
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, "Seu perfil não tem acesso a esta função."
             )

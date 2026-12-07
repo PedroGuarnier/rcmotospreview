@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import { usePode } from "@/components/Sessao";
+import { Exigir, usePode } from "@/components/Sessao";
 import { DocumentosDaVenda, PartesDaVenda } from "@/components/venda/Documentos";
 import {
   CamposDevolucao,
@@ -267,6 +267,14 @@ function DetalheVenda({
 }
 
 export default function Vendas() {
+  return (
+    <Exigir permissao={["vendas.ver_todas", "vendas.acompanhar"]}>
+      <ListaDeVendas />
+    </Exigir>
+  );
+}
+
+function ListaDeVendas() {
   const pode = usePode();
   const [mes, setMes] = useState(mesAtual());
   const [canceladas, setCanceladas] = useState(false);

@@ -415,25 +415,27 @@ def test_garantia_contada_da_entrega(dono):
 # ---------- a 2ª via sai com o mesmo modelo
 
 
-def test_segunda_via_com_o_modelo_da_emissao(dono, gerente, vendedor, usuario_vendedor):
+def test_segunda_via_com_o_modelo_da_emissao(dono, gerente, financeiro, vendedor, usuario_vendedor):
     a = _criar(dono, nome="Advogado A", texto="CONTRATO A {comprador}", padrao=True).json()
     v = novo_veiculo(dono)
     venda = vender(vendedor, v["id"], [{"tipo": "entrada", "valor": "14900"}]).json()
     url = f"/vendas/{venda['id']}/documentos/contrato"
-    doc = vendedor.get(url).json()
+    # o vendedor registra e não acompanha a venda (07/12/2026): nem os documentos
+    assert vendedor.get(url).status_code == 404
+    doc = financeiro.get(url).json()
     assert doc["modelo_id"] == a["id"] and doc["emitido"] is None
-    # o vendedor não escolhe modelo: não vê opções e não passa modelo_id
+    # o financeiro não escolhe modelo: não vê opções e não passa modelo_id
     assert doc["opcoes"] == []
-    assert vendedor.get(f"{url}?provisorio=true").status_code == 403
+    assert financeiro.get(f"{url}?provisorio=true").status_code == 403
     # imprimiu: fica registrado
-    assert vendedor.post(f"{url}/emissao").status_code == 204
+    assert financeiro.post(f"{url}/emissao").status_code == 204
     # o gerente põe outro modelo em uso e edita o A
     b = _criar(gerente, nome="Advogado B", texto="CONTRATO B {comprador}", padrao=True).json()
     assert (
         gerente.put(f"{URL}/{a['id']}", json={"texto": "CONTRATO A2 {comprador}"}).status_code
         == 200
     )
-    doc = vendedor.get(url).json()
+    doc = financeiro.get(url).json()
     assert doc["modelo"] == "CONTRATO A {comprador}"  # o texto daquela via
     assert doc["usa_emitido"] is True and doc["difere_do_em_uso"] is True
     assert doc["em_uso_nome"] == "Advogado B"
@@ -453,7 +455,7 @@ def test_segunda_via_com_o_modelo_da_emissao(dono, gerente, vendedor, usuario_ve
     lista = gerente.get(f"{URL}/tipos/contrato").json()["modelos"]
     assert next(m for m in lista if m["id"] == c["id"])["pode_excluir"] is False
     # o registro agora é o C (a última via)
-    assert vendedor.get(url).json()["modelo"].startswith("CONTRATO C")
+    assert financeiro.get(url).json()["modelo"].startswith("CONTRATO C")
     assert b["padrao"] is True
 
 

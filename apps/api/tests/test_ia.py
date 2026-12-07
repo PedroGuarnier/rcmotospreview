@@ -188,14 +188,11 @@ def test_vendas_do_dono_com_lucro_e_divisoes(loja, db):
     assert do_vendedor["vendas"] == 1 and do_vendedor["faturamento"] == "R$ 14.500,00"
 
 
-def test_vendedor_ve_so_as_proprias_vendas_e_sem_lucro(loja, db):
+def test_vendedor_nao_consulta_vendas(loja, db):
+    # o vendedor registra e não acompanha as vendas (07/12/2026): nem as próprias
     vendedor = usuario(db, Perfil.vendedor)
-    # mesmo pedindo as vendas do dono, recebe só as próprias
-    dados, erro = rodar(db, vendedor, "consultar_vendas", {**OUTUBRO, "vendedor": "Dono"})
-    assert not erro
-    assert dados["escopo"] == "só as vendas de quem pergunta"
-    assert dados["vendas"] == 1 and dados["faturamento"] == "R$ 14.500,00"
-    assert not chaves(dados) & {"lucro", "lucro_liquido", "imposto_estimado", "por_vendedor"}
+    dados, erro = rodar(db, vendedor, "consultar_vendas", OUTUBRO)
+    assert erro and "vendas" not in dados and "faturamento" not in dados
 
 
 def test_financeiro_ve_todas_as_vendas_mas_sem_custos(loja, db):
@@ -242,7 +239,7 @@ def test_estoque_por_perfil_busca_e_parados(loja, db):
     assert dados["quantidade"] == 1 and dados["lista"][0]["dias_na_situacao"] == 60
 
 
-def test_comissoes_vendedor_ve_so_as_proprias(loja, db, gerente):
+def test_comissoes_so_para_quem_ve_todas(loja, db, gerente):
     vendedor = usuario(db, Perfil.vendedor)
     outro = criar_usuario(
         Perfil.vendedor, "outro@teste.com", nome="Outro", comissao_regra="valor_fixo",
@@ -252,11 +249,9 @@ def test_comissoes_vendedor_ve_so_as_proprias(loja, db, gerente):
     gerente.patch(f"/veiculos/{pop.id}", json={"situacao": "a_venda"})
     nova_venda(gerente, pop.id, valor="9000.00", data_venda="2026-10-25", vendedor_id=outro.id)
 
-    dados, _ = rodar(db, vendedor, "consultar_comissoes", {"mes": "2026-10"})
-    assert dados["escopo"] == "só as comissões de quem pergunta"
-    assert dados["total"] == "R$ 300,00"  # 10% de 3.000 de lucro
-    assert {v["vendedor"] for v in dados["por_vendedor"]} == {"Vendedor"}
-    assert {c["vendedor"] for c in dados["lista"]} == {"Vendedor"}
+    # o vendedor não acompanha comissões (07/12/2026)
+    dados, erro = rodar(db, vendedor, "consultar_comissoes", {"mes": "2026-10"})
+    assert erro and "total" not in dados
 
     dados, _ = rodar(db, usuario(db, Perfil.gerente), "consultar_comissoes", {"mes": "2026-10"})
     assert dados["total"] == "R$ 800,00"
@@ -296,17 +291,12 @@ def test_ferramentas_oferecidas_por_perfil(db):
     assert "consultar_painel" in nomes[Perfil.gerente]
     assert "consultar_aportes" not in nomes[Perfil.gerente]
     assert "consultar_resultado" in nomes[Perfil.gerente]  # custos + despesas
-    # consultar_fipe: tabela FIPE ("quanto vale uma Biz 125 2021 na FIPE?"), quem vê o estoque
-    # consultar_metas: todo perfil (quem não vê todas recebe só a própria)
+    # consultar_fipe: quem vê valores além da vitrine; consultar_metas: quem vê todas ou
+    # acompanha a própria. O vendedor (07/12/2026) só consulta o estoque (preço de vitrine).
     base = ["consultar_vendas", "consultar_estoque", "consultar_comissoes"]
     # o financeiro vê despesas, mas não o lucro real (não vê custos)
-    assert nomes[Perfil.financeiro] == [
-        *base,
-        "consultar_despesas",
-        "consultar_metas",
-        "consultar_fipe",
-    ]
-    assert nomes[Perfil.vendedor] == [*base, "consultar_metas", "consultar_fipe"]
+    assert nomes[Perfil.financeiro] == [*base, "consultar_despesas", "consultar_fipe"]
+    assert nomes[Perfil.vendedor] == ["consultar_estoque"]
 
 
 def test_despesas_resultado_e_metas_respeitam_o_perfil(loja, db):
@@ -351,9 +341,8 @@ def test_despesas_resultado_e_metas_respeitam_o_perfil(loja, db):
     assert dono.put(f"/metas/{outro.id}/{mes}", json={"quantidade": 5}).status_code == 200
     todas, _ = rodar(db, quem[Perfil.dono], "consultar_metas", {"mes": mes})
     assert len(todas["metas"]) == 2
-    minha, _ = rodar(db, vendedor, "consultar_metas", {"mes": mes})
-    assert [m["vendedor"] for m in minha["metas"]] == [vendedor.nome]
-    assert minha["metas"][0]["realizado"]["veiculos"] == 1  # a CG vendida em outubro
+    # o vendedor não acompanha a meta (07/12/2026)
+    assert rodar(db, vendedor, "consultar_metas", {"mes": mes})[1] is True
 
 
 # ---------------------------------------------------------------------------------------
@@ -448,24 +437,18 @@ def test_vendedor_pergunta_e_ferramentas_respeitam_o_perfil(loja, ia, usuario_ve
     vendedor = cliente_logado(usuario_vendedor)
     ia.roteiro = [
         pedir(
-            ("consultar_vendas", OUTUBRO, "call_a"),
+            ("consultar_vendas", OUTUBRO, "call_a"),  # não oferecida ao vendedor (07/12/2026)
             ("consultar_aportes", {}, "call_b"),  # não oferecida: o modelo inventou
         ),
-        texto("Em outubro você vendeu 1 moto."),
+        texto("Essas informações ficam com a gerência."),
     ]
     r = perguntar(vendedor, "quanto eu vendi em outubro?")
-    assert r["resposta"] == "Em outubro você vendeu 1 moto." and r["origem"] == "ia"
-    assert ia.ferramentas_oferecidas() == [
-        "consultar_vendas",
-        "consultar_estoque",
-        "consultar_comissoes",
-        "consultar_metas",
-        "consultar_fipe",
-    ]
+    assert r["origem"] == "ia"
+    assert ia.ferramentas_oferecidas() == ["consultar_estoque"]
     assert "perfil vendedor" in ia.sistema()
+    assert "só o preço de venda (vitrine)" in ia.sistema()
     vendas, aportes = ia.resultados()
-    assert json.loads(vendas["content"])["vendas"] == 1
-    assert "lucro" not in json.loads(vendas["content"])
+    assert "erro" in json.loads(vendas["content"]) and "faturamento" not in vendas["content"]
     assert "erro" in json.loads(aportes["content"]) and "total" not in aportes["content"]
 
 

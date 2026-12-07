@@ -557,8 +557,9 @@ def test_permissoes_da_configuracao_e_dos_documentos(dono, gerente, financeiro, 
     venda = vender(dono, v["id"], [{"tipo": "entrada", "valor": "14900"}], vendedor_id=outro.id)
     venda = venda.json()
     assert vendedor.get(f"/vendas/{venda['id']}/documentos/contrato").status_code == 404
+    # nem o vendedor da venda emite: depois de registrada, a venda fica com a gerência
     assert (
-        cliente_logado(outro).get(f"/vendas/{venda['id']}/documentos/contrato").status_code == 200
+        cliente_logado(outro).get(f"/vendas/{venda['id']}/documentos/contrato").status_code == 404
     )
     assert financeiro.get(f"/vendas/{venda['id']}/documentos/recibo").status_code == 200
     assert dono.get(f"/vendas/{venda['id']}/documentos/nota").status_code == 422
@@ -917,7 +918,7 @@ def test_previa_nao_grava_e_filtra_pelo_perfil(dono, vendedor, usuario_vendedor,
     assert r.status_code == 200, r.text
     previa = r.json()
     assert previa["lucro"] is None and previa["imposto"] is None  # vendedor não vê custos
-    assert previa["comissao"] == "300.00"  # mas vê a própria comissão prevista
+    assert previa["comissao"] is None  # nem a comissão (de valores, só a vitrine)
     assert previa["pagamentos"][1]["valor_parcela"] == "3333.34"
     assert previa["pagamentos"][1]["total_parcelado"] == "10000.02"
     assert any("Carnê de 3× R$ 3.333,34" in a for a in previa["acontece"])

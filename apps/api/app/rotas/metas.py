@@ -11,7 +11,7 @@ from app import schemas
 from app.db import obter_db
 from app.despesas import mes_de, primeiro_dia, somar_meses, texto_mes
 from app.models import MetaVendedor, Perfil, Usuario
-from app.permissoes import P, exigir, pode, usuario_atual
+from app.permissoes import P, exigir, exigir_alguma, pode
 from app.tempo import hoje
 
 router = APIRouter(prefix="/metas", tags=["metas"])
@@ -58,7 +58,7 @@ def do_mes(
 @router.get("/minha", response_model=schemas.MinhaMeta)
 def minha(
     mes: str | None = Query(None, description="AAAA-MM (padrão: mês atual)"),
-    usuario: Usuario = Depends(usuario_atual),
+    usuario: Usuario = Depends(exigir_alguma(P.metas_ver_todas, P.vendas_acompanhar)),
     db: Session = Depends(obter_db),
 ):
     """A meta de quem está logado (o vendedor só vê a própria)."""
@@ -78,7 +78,7 @@ def minha(
 def historico(
     vendedor_id: int | None = None,
     meses: int = Query(12, ge=1, le=36),
-    usuario: Usuario = Depends(usuario_atual),
+    usuario: Usuario = Depends(exigir_alguma(P.metas_ver_todas, P.vendas_acompanhar)),
     db: Session = Depends(obter_db),
 ):
     """Metas e resultado dos últimos meses. Sem `metas.ver_todas`, sempre o próprio."""

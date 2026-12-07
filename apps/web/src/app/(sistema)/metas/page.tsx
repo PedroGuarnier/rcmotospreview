@@ -370,7 +370,7 @@ function Conteudo() {
 
 export default function Pagina() {
   return (
-    <Exigir permissao={["metas.ver_todas", "vendas.registrar"]}>
+    <Exigir permissao={["metas.ver_todas", "vendas.acompanhar"]}>
       <Conteudo />
     </Exigir>
   );

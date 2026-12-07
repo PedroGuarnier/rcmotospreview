@@ -55,16 +55,18 @@ def test_so_dono_e_gerente_definem_a_comissao(dono, financeiro, usuario_vendedor
     }
     r = vendedor.post("/vendas", json=corpo)
     assert r.status_code == 403
-    # sem o campo, o vendedor registra normalmente (vale a regra dele)
+    # sem o campo, o vendedor registra normalmente (vale a regra dele, que ele não vê)
     sem = {k: c for k, c in corpo.items() if k != "comissao"}
-    assert vendedor.post("/vendas", json=sem).json()["comissao"]["valor"] == "300.00"
+    registrada = vendedor.post("/vendas", json=sem)
+    assert registrada.status_code == 201 and registrada.json()["comissao"] is None
+    assert dono.get(f"/vendas/{registrada.json()['id']}").json()["comissao"]["valor"] == "300.00"
 
     r = dono.post(
         "/vendas", json={**corpo, "comissao": {"regra": "percentual_lucro", "valor": "101"}}
     )
     assert r.status_code == 422
 
-    venda_id = vendedor.get("/vendas").json()[0]["id"]
+    venda_id = registrada.json()["id"]
     corpo_troca = {"vendedor_id": usuario_vendedor.id, "comissao": None}
     assert vendedor.put(f"/vendas/{venda_id}/vendedor", json=corpo_troca).status_code == 403
     assert financeiro.put(f"/vendas/{venda_id}/vendedor", json=corpo_troca).status_code == 403
@@ -158,8 +160,8 @@ def test_veiculo_mostra_vendedor_e_comissao_conforme_o_perfil(dono, usuario_vend
     detalhe = dono.get(f"/veiculos/{v['id']}").json()["venda"]
     assert detalhe["comissao_visivel"] is True
     assert detalhe["comissao"]["valor"] == "300.00"
-    # o próprio vendedor vê a dele
-    assert vendedor.get(f"/veiculos/{v['id']}").json()["venda"]["comissao"]["valor"] == "300.00"
+    # o próprio vendedor não acompanha a venda nem a comissão (07/12/2026)
+    assert vendedor.get(f"/veiculos/{v['id']}").json().get("venda") is None
 
     # outro vendedor não vê a venda (nem a comissão)
     outro = cliente_logado(criar_usuario(Perfil.vendedor, "outro@teste.local"))

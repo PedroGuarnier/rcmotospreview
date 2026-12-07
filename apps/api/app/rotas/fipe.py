@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import fipe, schemas
 from app.db import obter_db
 from app.models import TipoVeiculo, Usuario
-from app.permissoes import P, exigir
+from app.permissoes import VALORES_ALEM_DA_VITRINE, exigir_alguma
 
 router = APIRouter(prefix="/fipe", tags=["FIPE"])
 
@@ -30,7 +30,7 @@ def _lista(itens: list[dict[str, str]], r: fipe.Resposta) -> schemas.ListaFipe:
 @router.get("/{tipo}/marcas", response_model=schemas.ListaFipe)
 def marcas(
     tipo: TipoVeiculo,
-    _: Usuario = Depends(exigir(P.estoque_ver)),
+    _: Usuario = Depends(exigir_alguma(*VALORES_ALEM_DA_VITRINE)),
     db: Session = Depends(obter_db),
 ):
     try:
@@ -43,7 +43,7 @@ def marcas(
 def modelos(
     tipo: TipoVeiculo,
     marca: str,
-    _: Usuario = Depends(exigir(P.estoque_ver)),
+    _: Usuario = Depends(exigir_alguma(*VALORES_ALEM_DA_VITRINE)),
     db: Session = Depends(obter_db),
 ):
     try:
@@ -57,7 +57,7 @@ def anos(
     tipo: TipoVeiculo,
     marca: str,
     modelo: str,
-    _: Usuario = Depends(exigir(P.estoque_ver)),
+    _: Usuario = Depends(exigir_alguma(*VALORES_ALEM_DA_VITRINE)),
     db: Session = Depends(obter_db),
 ):
     try:
@@ -72,7 +72,7 @@ def valor(
     marca: str,
     modelo: str,
     ano: str,
-    _: Usuario = Depends(exigir(P.estoque_ver)),
+    _: Usuario = Depends(exigir_alguma(*VALORES_ALEM_DA_VITRINE)),
     db: Session = Depends(obter_db),
 ):
     try:
@@ -84,7 +84,7 @@ def valor(
 @router.get("/valor", response_model=schemas.ValorFipe)
 def valor_pela_chave(
     chave: str = Query(..., max_length=60),
-    _: Usuario = Depends(exigir(P.estoque_ver)),
+    _: Usuario = Depends(exigir_alguma(*VALORES_ALEM_DA_VITRINE)),
     db: Session = Depends(obter_db),
 ):
     """Refaz a consulta guardada no veículo (`fipe_chave`): o valor do mês atual."""

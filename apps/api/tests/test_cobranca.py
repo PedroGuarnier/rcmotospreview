@@ -530,7 +530,7 @@ def test_cpf_de_outro_cliente_e_recusado(dono, asaas_falso, db, monkeypatch):
     assert r.status_code == 409
 
 
-def test_vendedor_ve_o_status_do_carne_da_propria_venda(dono, usuario_vendedor, asaas_falso):
+def test_vendedor_ve_o_carne_so_na_confirmacao(dono, usuario_vendedor, asaas_falso):
     api = cliente_logado(usuario_vendedor)
     v = novo_veiculo(dono)
     r = api.post(
@@ -546,7 +546,9 @@ def test_vendedor_ve_o_status_do_carne_da_propria_venda(dono, usuario_vendedor, 
         },
     )
     assert r.status_code == 201, r.text
-    assert api.get(f"/vendas/{r.json()['id']}").json()["cobranca"]["status"] == "criada"
+    # na confirmação ele vê o carnê criado; depois não acompanha a venda (07/12/2026)
+    assert r.json()["cobranca"]["status"] == "criada"
+    assert api.get(f"/vendas/{r.json()['id']}").status_code == 404
     assert api.get(f"/cobranca/vendas/{r.json()['id']}").status_code == 403
 
 

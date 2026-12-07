@@ -61,19 +61,17 @@ def test_meta_progresso_e_visibilidade(dono, gerente, financeiro, vendedor, usua
     assert dados["sem_meta"] == []  # todo vendedor tem meta
     assert [p["nome"] for p in dados["outros_sem_meta"]] == ["Dono", "Gerente"]  # também vendem
 
-    # o vendedor vê só a própria
-    minha = vendedor.get("/metas/minha").json()
-    assert minha["meta"]["vendedor"]["id"] == usuario_vendedor.id
-    assert api_outro.get("/metas/minha").json()["meta"]["vendedor"]["nome"] == "Ana"
+    # o vendedor não acompanha a meta (07/12/2026): nem a própria
+    assert vendedor.get("/metas/minha").status_code == 403
+    assert api_outro.get("/metas/minha").status_code == 403
     assert vendedor.get("/metas").status_code == 403
-    historico = vendedor.get(f"/metas/historico?vendedor_id={outro.id}").json()
-    assert historico["vendedor"]["id"] == usuario_vendedor.id  # pediu o da Ana, veio o próprio
+    assert vendedor.get(f"/metas/historico?vendedor_id={outro.id}").status_code == 403
     assert gerente.get(f"/metas/historico?vendedor_id={outro.id}").json()["vendedor"]["nome"] == (
         "Ana"
     )
-    # o financeiro não acompanha metas; sem meta, a "minha" vem vazia
+    # o financeiro não acompanha metas
     assert financeiro.get("/metas").status_code == 403
-    assert financeiro.get("/metas/minha").json()["meta"] is None
+    assert financeiro.get("/metas/minha").status_code == 403
 
 
 def test_copiar_do_mes_anterior_historico_e_validacoes(dono, usuario_vendedor):
