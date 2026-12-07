@@ -1932,7 +1932,8 @@
   }
   .site .campo--ordem select {
     max-width: 8rem;
-    font-size: 0.92rem;
+    /* 16px: abaixo disso o iPhone dá zoom na página ao tocar no campo */
+    font-size: 1rem;
   }
   /* o texto digitado fica em 16px (abaixo disso o iPhone dá zoom no campo); só a dica encolhe */
   .site .campo--busca {
@@ -1943,6 +1944,20 @@
   }
   .site .vitrine__conta {
     margin-bottom: 0.9rem;
+  }
+}
+/* Celular estreito (até 429px): lado a lado, a busca encolhia até cortar a dica ("Marca ou…").
+   A busca ganha a linha toda e a ordem vai para a linha de baixo, inteira. */
+@media (max-width: 429px) {
+  .site .filtros__campos {
+    flex-wrap: wrap;
+  }
+  .site .campo--busca,
+  .site .campo--ordem {
+    flex: 1 1 100%;
+  }
+  .site .campo--ordem select {
+    max-width: none;
   }
 }
 
@@ -2167,6 +2182,9 @@
 /* ---------- 3. Como pagar ---------- */
 .site .pagar__grade {
   display: grid;
+  /* minmax(0, 1fr): sem isso a coluna cresce até o nome mais comprido da lista de veículos
+     (largura natural do <select>) e o cartão da proposta passa da tela no celular. */
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(2rem, 4vw, 3rem);
   align-items: start;
 }
@@ -2259,7 +2277,9 @@
 /* cartão-formulário (proposta e "me avise") */
 .site .proposta {
   scroll-margin-top: calc(var(--nav) + 0.5rem);
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.15rem;
   padding: clamp(1.25rem, 3.5vw, 2.25rem);
   border: var(--contorno);
@@ -2290,6 +2310,8 @@
 .site .proposta select,
 .site .proposta textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 3rem;
   padding: 0 1.1rem;
   border: 2px solid var(--tinta);
