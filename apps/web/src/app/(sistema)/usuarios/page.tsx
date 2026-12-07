@@ -26,7 +26,7 @@ const ACESSOS: Record<Perfil, string> = {
   dono: "Tudo, inclusive aportes e equipe.",
   gerente: "Estoque, vendas, painel e comissões.",
   financeiro: "Vendas e comissões (marca como paga).",
-  vendedor: "Estoque, registrar venda e as próprias comissões.",
+  vendedor: "Estoque (só o preço de vitrine) e registrar venda; não acompanha a venda depois.",
 };
 
 // --- Segurança: o dono redefine as duas etapas de quem perdeu o celular e os códigos ---
