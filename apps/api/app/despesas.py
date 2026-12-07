@@ -241,9 +241,12 @@ def nome_original(nome: str | None) -> str:
     return base[:120] or "comprovante"
 
 
-def salvar_comprovante(despesa_id: int, dados: bytes) -> tuple[str, str]:
-    """Grava o comprovante (PDF, ou foto convertida em JPEG). Devolve (caminho relativo a
-    COMPROVANTES_DIR, tipo)."""
+def salvar_comprovante(
+    despesa_id: int, dados: bytes, *, pasta: str = "despesas"
+) -> tuple[str, str]:
+    """Grava o comprovante (PDF, ou foto convertida em JPEG) em COMPROVANTES_DIR/<pasta>/<id>/.
+    Devolve (caminho relativo a COMPROVANTES_DIR, tipo). A área pessoal usa
+    `pasta="pessoal/<usuário>"`."""
     if dados.startswith(b"%PDF-"):
         conteudo, tipo = dados, "application/pdf"
     else:
@@ -251,11 +254,11 @@ def salvar_comprovante(despesa_id: int, dados: bytes) -> tuple[str, str]:
         if jpeg is None:
             raise HTTPException(422, "Envie o comprovante em PDF, JPG, PNG ou WebP.")
         conteudo, tipo = jpeg, "image/jpeg"
-    pasta = _pasta() / "despesas" / str(despesa_id)
-    pasta.mkdir(parents=True, exist_ok=True)
+    destino = _pasta() / pasta / str(despesa_id)
+    destino.mkdir(parents=True, exist_ok=True)
     nome = f"{uuid.uuid4().hex}.{TIPOS_COMPROVANTE[tipo]}"
-    (pasta / nome).write_bytes(conteudo)
-    return f"despesas/{despesa_id}/{nome}", tipo
+    (destino / nome).write_bytes(conteudo)
+    return f"{pasta}/{despesa_id}/{nome}", tipo
 
 
 def caminho_comprovante(relativo: str) -> Path:

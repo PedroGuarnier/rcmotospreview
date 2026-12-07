@@ -93,6 +93,9 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
   const [perfil, setPerfil] = useState<Perfil>(usuario?.perfil ?? "vendedor");
   const [ativo, setAtivo] = useState(usuario?.ativo ?? true);
   const [aportes, setAportes] = useState(usuario?.acesso_aportes ?? false);
+  // Minha área: pessoa nova do perfil dono já vem liberada (a API faz o mesmo)
+  const [areaPessoal, setAreaPessoal] = useState<boolean | null>(usuario ? usuario.acesso_area_pessoal : null);
+  const areaLigada = areaPessoal ?? perfil === "dono";
   const [regra, setRegra] = useState<RegraComissao | "">(usuario?.comissao_regra ?? "");
   const [regraValor, setRegraValor] = useState(
     usuario?.comissao_valor
@@ -112,6 +115,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
         email,
         perfil,
         acesso_aportes: aportes,
+        acesso_area_pessoal: areaLigada,
         comissao_regra: regra || null,
         comissao_valor: regra ? valorParaApi(regraValor) : null,
       };
@@ -198,6 +202,22 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
             </span>
           </label>
         )}
+        <label className="flex items-start gap-2.5 py-1 text-sm">
+          <input
+            type="checkbox"
+            checked={areaLigada}
+            onChange={(e) => setAreaPessoal(e.target.checked)}
+            className="mt-0.5 size-4 accent-azul"
+          />
+          <span>
+            <span className="font-semibold">Liberar a “Minha área”</span>
+            <span className="block text-xs text-suave">
+              Área pessoal para as contas, receitas e veículos {euMesmo ? "seus" : "da pessoa"}, fora dos números da
+              loja. Só {euMesmo ? "você vê" : "ela vê"} o que lança lá: nenhum dono tem acesso. Desligar esconde, não
+              apaga.
+            </span>
+          </span>
+        </label>
         {/* --- Segurança: redefinir as duas etapas de quem perdeu o celular */}
         {usuario && !euMesmo && usuario.dois_fatores_ativo && (
           <RedefinirDoisFatores usuario={usuario} aoRedefinir={aoSalvar} />
@@ -259,6 +279,7 @@ function Conteudo() {
                     {!u.ativo && <Etiqueta cor="vermelho">Desativado</Etiqueta>}
                     {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
                     {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
+                    {u.ativo && u.acesso_area_pessoal && <Etiqueta cor="cinza">Minha área</Etiqueta>}
                   </span>
                   <span className="mt-0.5 block truncate text-sm text-suave">
                     {u.email}

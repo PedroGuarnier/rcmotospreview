@@ -10,8 +10,9 @@ quitação) e roda a régua do dia (só no horário comercial configurado). Duas
 ao mesmo tempo não disparam nada em dobro: o ciclo pega uma trava no Postgres e, além
 disso, cada disparo tem chave única no banco.
 
-Também gera as despesas recorrentes da loja (aluguel, internet…) de cada competência que já
-começou, uma vez só (e, na simulação, mostra as que seriam geradas até a data simulada).
+Também gera as despesas recorrentes da loja (aluguel, internet…) e os lançamentos recorrentes da
+área pessoal de cada usuário, de cada competência que já começou, uma vez só (e, na simulação,
+mostra as despesas da loja que seriam geradas até a data simulada).
 
 --simular-ate roda a régua dia a dia com datas simuladas e mostra o que seria enviado, sem
 gravar nada (com --gravar, grava como se os dias tivessem passado). Recusado em produção.
@@ -24,7 +25,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from app import acordos, audit, cobranca, despesas, interessados, linha, regua
+from app import acordos, area_pessoal, audit, cobranca, despesas, interessados, linha, regua
 from app.config import obter_config
 from app.db import SessionLocal
 from app.tempo import agora, hoje
@@ -56,6 +57,8 @@ def ciclo(conciliar_agora: bool) -> dict:
             # Primeiro: só mexe no banco, e uma falha do Asaas ou da régua mais abaixo não pode
             # deixar o aluguel do mês sem lançar.
             feito: dict = {"despesas": len(despesas.gerar_recorrentes(db, hoje()))}
+            # Minha área: os lançamentos recorrentes de cada pessoa (só de quem tem a área).
+            feito["pessoal"] = area_pessoal.gerar_recorrentes(db, hoje())
             feito["carnes"] = cobranca.criar_carnes_pendentes(db)
             feito["acordos_efetivados"] = acordos.efetivar_pendentes(db)
             if conciliar_agora:

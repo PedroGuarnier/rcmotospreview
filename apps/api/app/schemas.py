@@ -23,6 +23,7 @@ from app.models import (
     FormaDespesa,
     FormaDevolucao,
     FormaPagamento,
+    ItemVeiculoPessoal,
     MeioPagamento,
     OrigemInteressado,
     OrigemModelo,
@@ -42,7 +43,9 @@ from app.models import (
     TipoDebito,
     TipoDocumento,
     TipoPagamento,
+    TipoPessoal,
     TipoVeiculo,
+    TipoVeiculoPessoal,
 )
 
 
@@ -93,6 +96,7 @@ class UsuarioOut(Modelo):
     perfil: Perfil
     ativo: bool
     acesso_aportes: bool
+    acesso_area_pessoal: bool = False  # Minha área liberada pelo dono
     comissao_regra: RegraComissao | None
     comissao_valor: Decimal | None
     # --- Segurança ---
@@ -129,6 +133,7 @@ class UsuarioCriar(_RegraComissaoMixin):
     senha: Senha
     perfil: Perfil
     acesso_aportes: bool = False
+    acesso_area_pessoal: bool | None = None  # vazio: liberada para dono, fechada para os outros
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -139,6 +144,7 @@ class UsuarioAtualizar(_RegraComissaoMixin):
     perfil: Perfil | None = None
     ativo: bool | None = None
     acesso_aportes: bool | None = None
+    acesso_area_pessoal: bool | None = None
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -2610,3 +2616,244 @@ class VendaParaPreviaOut(BaseModel):
     comprador: str
     veiculo: str
     cancelada: bool
+
+
+# ---------- Minha área (área pessoal: só a própria pessoa vê) ----------
+
+
+class CategoriaPessoalOut(BaseModel):
+    id: int
+    tipo: TipoPessoal
+    nome: str
+    ativa: bool
+    ordem: int
+    usos: int  # lançamentos + recorrentes (com uso, só desativa)
+
+
+class CategoriaPessoalCriar(BaseModel):
+    tipo: TipoPessoal
+    nome: Texto60
+
+
+class CategoriaPessoalEditar(BaseModel):
+    nome: Texto60 | None = None
+    ativa: bool | None = None
+
+
+class VeiculoPessoalRef(BaseModel):
+    id: int
+    descricao: str
+    tipo: TipoVeiculoPessoal
+
+
+class VeiculoPessoalCriar(BaseModel):
+    tipo: TipoVeiculoPessoal = TipoVeiculoPessoal.carro
+    descricao: Texto = Field(max_length=120)
+    placa: Placa = None
+    ano: int | None = Field(None, ge=1900, le=2100)
+    cor: TextoOpcional = Field(None, max_length=40)
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class VeiculoPessoalEditar(BaseModel):
+    """Só os campos enviados mudam (null em placa/ano/cor/observação limpa)."""
+
+    tipo: TipoVeiculoPessoal | None = None
+    descricao: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+        | None
+    ) = None
+    placa: Placa = None
+    ano: int | None = Field(None, ge=1900, le=2100)
+    cor: TextoOpcional = Field(None, max_length=40)
+    observacao: TextoOpcional = Field(None, max_length=2000)
+    ativo: bool | None = None
+
+
+class LancamentoPessoalOut(BaseModel):
+    id: int
+    tipo: TipoPessoal
+    categoria: PessoaRef
+    veiculo: VeiculoPessoalRef | None
+    item_veiculo: ItemVeiculoPessoal | None
+    descricao: str
+    valor: Decimal
+    competencia: str  # AAAA-MM
+    vencimento: date | None
+    data_pagamento: date | None  # pago / recebido em
+    quitado: bool
+    atrasado: bool  # pendente e com vencimento antes de hoje
+    dias_para_vencer: int | None  # pendente com vencimento: negativo = vencido há N dias
+    observacao: str | None
+    comprovante: bool
+    comprovante_nome: str | None
+    recorrente_id: int | None
+
+
+class LancamentoPessoalCriar(BaseModel):
+    tipo: TipoPessoal = TipoPessoal.despesa
+    categoria_id: int | None = None  # vazio só com veículo: vai para "Veículos"
+    veiculo_id: int | None = None
+    item_veiculo: ItemVeiculoPessoal | None = None
+    descricao: Texto = Field(max_length=200)
+    valor: ValorPositivo
+    vencimento: date | None = None
+    data_pagamento: date | None = None  # vazia = a pagar / a receber
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class LancamentoPessoalEditar(BaseModel):
+    """Só os campos enviados mudam. `data_pagamento: null` volta para "a pagar"."""
+
+    categoria_id: int | None = None
+    veiculo_id: int | None = None
+    item_veiculo: ItemVeiculoPessoal | None = None
+    descricao: Texto200 | None = None
+    valor: ValorPositivo | None = None
+    vencimento: date | None = None
+    data_pagamento: date | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class RecorrentePessoalOut(BaseModel):
+    id: int
+    tipo: TipoPessoal
+    categoria: PessoaRef
+    veiculo: VeiculoPessoalRef | None
+    item_veiculo: ItemVeiculoPessoal | None
+    descricao: str
+    valor: Decimal
+    dia: int
+    observacao: str | None
+    inicio: str
+    fim: str | None
+    ativa: bool
+    proxima: str | None  # próximo mês que será lançado (None = pausada ou encerrada)
+
+
+class RecorrentePessoalCriar(BaseModel):
+    tipo: TipoPessoal = TipoPessoal.despesa
+    categoria_id: int | None = None
+    veiculo_id: int | None = None
+    item_veiculo: ItemVeiculoPessoal | None = None
+    descricao: Texto = Field(max_length=200)
+    valor: ValorPositivo
+    dia: int = Field(ge=1, le=31)
+    inicio: Mes | None = None  # padrão: este mês
+    fim: Mes | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+
+
+class RecorrentePessoalEditar(BaseModel):
+    categoria_id: int | None = None
+    veiculo_id: int | None = None
+    item_veiculo: ItemVeiculoPessoal | None = None
+    descricao: Texto200 | None = None
+    valor: ValorPositivo | None = None
+    dia: int | None = Field(None, ge=1, le=31)
+    fim: Mes | None = None
+    observacao: TextoOpcional = Field(None, max_length=2000)
+    ativa: bool | None = None
+
+
+class TotaisPessoais(BaseModel):
+    entradas: Decimal
+    recebido: Decimal
+    a_receber: Decimal
+    saidas: Decimal
+    pago: Decimal
+    a_pagar: Decimal
+    vencido: Decimal
+    saldo_previsto: Decimal  # entradas − saídas do mês
+    saldo_realizado: Decimal  # recebido − pago
+
+
+class LancamentosPessoaisOut(BaseModel):
+    mes: str
+    hoje: date
+    itens: list[LancamentoPessoalOut]  # do mês, com os filtros
+    totais: TotaisPessoais  # do mês inteiro, sem filtro
+
+
+class AlertaPessoal(BaseModel):
+    lancamento: LancamentoPessoalOut
+    dias: int  # negativo = vencido há N dias
+    gravidade: Literal["vencido", "hoje", "semana", "quinzena"]
+
+
+class AlertasPessoaisOut(BaseModel):
+    quantidade: int  # o número do menu
+    urgentes: int  # vencidos e de hoje
+    itens: list[AlertaPessoal]
+
+
+class TotalCategoriaPessoal(BaseModel):
+    categoria: PessoaRef
+    total: Decimal
+    quantidade: int
+
+
+class MesPessoal(BaseModel):
+    mes: str
+    entradas: Decimal
+    saidas: Decimal
+
+
+class VeiculoResumoPessoal(BaseModel):
+    veiculo: VeiculoPessoalRef
+    gasto_no_ano: Decimal
+    proximo: LancamentoPessoalOut | None  # o próximo item pendente (IPVA, seguro…)
+
+
+class ResumoPessoalOut(BaseModel):
+    mes: str
+    hoje: date
+    totais: TotaisPessoais
+    anterior: TotaisPessoais  # mês anterior, para comparar
+    saidas_por_categoria: list[TotalCategoriaPessoal]
+    entradas_por_categoria: list[TotalCategoriaPessoal]
+    por_mes: list[MesPessoal]  # últimos 6 meses
+    alertas: AlertasPessoaisOut
+    proximos: list[LancamentoPessoalOut]  # pendentes que vencem nos próximos 30 dias
+    veiculos: list[VeiculoResumoPessoal]
+    vazio: bool  # a pessoa ainda não lançou nada (primeira visita)
+
+
+class ItemVeiculoTotal(BaseModel):
+    item: ItemVeiculoPessoal | None
+    total: Decimal
+
+
+class VeiculoPessoalOut(BaseModel):
+    id: int
+    tipo: TipoVeiculoPessoal
+    descricao: str
+    placa: str | None
+    ano: int | None
+    cor: str | None
+    observacao: str | None
+    ativo: bool
+    gasto_no_ano: Decimal
+    gasto_total: Decimal
+    pendentes: int
+
+
+class VeiculoPessoalDetalhe(VeiculoPessoalOut):
+    lancamentos: list[LancamentoPessoalOut]  # do mais novo para o mais antigo
+    por_item_no_ano: list[ItemVeiculoTotal]
+    proximos: list[LancamentoPessoalOut]
+
+
+class EventoPessoalOut(Modelo):
+    id: int
+    acao: str
+    entidade: str
+    entidade_id: int | None
+    resumo: str | None
+    alteracoes: dict | None
+    criado_em: datetime
+
+
+class ApagarAreaPessoal(BaseModel):
+    senha: str
+    confirmacao: str  # tem de ser "APAGAR"

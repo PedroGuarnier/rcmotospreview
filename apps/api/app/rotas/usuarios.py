@@ -61,6 +61,12 @@ def criar(
         senha_hash=gerar_hash(dados.senha),
         perfil=dados.perfil,
         acesso_aportes=dados.acesso_aportes or dados.perfil == Perfil.dono,
+        # Minha área: o dono decide; sem escolha, dono entra liberado e os outros não.
+        acesso_area_pessoal=(
+            dados.acesso_area_pessoal
+            if dados.acesso_area_pessoal is not None
+            else dados.perfil == Perfil.dono
+        ),
         comissao_regra=dados.comissao_regra,
         comissao_valor=dados.comissao_valor if dados.comissao_regra else None,
     )

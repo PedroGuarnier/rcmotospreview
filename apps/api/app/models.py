@@ -126,6 +126,11 @@ class Usuario(Base):
     acesso_aportes: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # "Minha área": área pessoal da pessoa (despesas, receitas e veículos dela, sem relação com a
+    # loja). Liberada pelo dono; só a própria pessoa vê o que está lá (nem o dono).
+    acesso_area_pessoal: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Regra de comissão do vendedor (nula = não gera comissão).
     comissao_regra: Mapped[RegraComissao | None] = mapped_column(_enum(RegraComissao))
     comissao_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
@@ -1715,3 +1720,178 @@ class ConfiguracaoSeguranca(Base):
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+# ---------- Minha área (área pessoal de cada usuário) ----------
+#
+# Coisas da pessoa que não têm relação com a RC Motos (contas de casa, salário, o carro dela).
+# Tabelas próprias, todas com `usuario_id`: nada daqui entra no painel, no resultado do mês, no
+# relatório do contador nem nas respostas do assistente, e as rotas (`/minha-area`) só leem e
+# gravam o que é da pessoa logada — não há rota para ver a área de outra pessoa, nem para o dono.
+# O histórico dessas tabelas vai para `pessoal_historico` (não para `audit_log`, que o dono vê).
+
+
+class TipoPessoal(enum.StrEnum):
+    despesa = "despesa"  # saída: conta, compra, gasto com o veículo
+    receita = "receita"  # entrada: salário, aluguel recebido, pró-labore
+
+
+class TipoVeiculoPessoal(enum.StrEnum):
+    moto = "moto"
+    carro = "carro"
+    outro = "outro"
+
+
+class ItemVeiculoPessoal(enum.StrEnum):
+    ipva = "ipva"
+    licenciamento = "licenciamento"
+    seguro = "seguro"
+    revisao = "revisao"
+    manutencao = "manutencao"
+    multa = "multa"
+    financiamento = "financiamento"
+    combustivel = "combustivel"
+    outro = "outro"
+
+
+class CategoriaPessoal(Base):
+    """Categoria da área pessoal (de despesa ou de receita), de cada pessoa."""
+
+    __tablename__ = "pessoal_categorias"
+    __table_args__ = (
+        Index(
+            "uq_pessoal_categorias_nome",
+            "usuario_id",
+            "tipo",
+            text("lower(nome)"),
+            unique=True,
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    tipo: Mapped[TipoPessoal] = mapped_column(_enum(TipoPessoal))
+    nome: Mapped[str] = mapped_column(String(60))
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    ordem: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+
+
+class VeiculoPessoal(Base):
+    """Veículo da pessoa (não é do estoque da loja): IPVA, licenciamento, seguro e revisão são
+    lançamentos ligados a ele, com aviso 15 dias, 7 dias e no dia do vencimento."""
+
+    __tablename__ = "pessoal_veiculos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    tipo: Mapped[TipoVeiculoPessoal] = mapped_column(_enum(TipoVeiculoPessoal))
+    descricao: Mapped[str] = mapped_column(String(120))  # "Hilux prata", "CG da Ana"
+    placa: Mapped[str | None] = mapped_column(String(10))
+    ano: Mapped[int | None] = mapped_column(Integer)
+    cor: Mapped[str | None] = mapped_column(String(40))
+    observacao: Mapped[str | None] = mapped_column(Text)
+    # Falso = vendido ou guardado: sai das listas e dos avisos, o histórico de gastos fica.
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class RecorrentePessoal(Base):
+    """Lançamento que se repete todo mês (aluguel da casa, salário, plano de saúde). Gerado uma vez
+    por mês, como o da loja (`gerada_ate` e a chave única do lançamento)."""
+
+    __tablename__ = "pessoal_recorrentes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"), index=True)
+    tipo: Mapped[TipoPessoal] = mapped_column(_enum(TipoPessoal))
+    categoria_id: Mapped[int] = mapped_column(ForeignKey("pessoal_categorias.id"))
+    veiculo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pessoal_veiculos.id", ondelete="SET NULL")
+    )
+    item_veiculo: Mapped[ItemVeiculoPessoal | None] = mapped_column(_enum(ItemVeiculoPessoal))
+    descricao: Mapped[str] = mapped_column(String(200))
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    dia: Mapped[int] = mapped_column(Integer)  # 31 = último dia do mês
+    observacao: Mapped[str | None] = mapped_column(Text)
+    inicio: Mapped[date] = mapped_column(Date)  # dia 1
+    fim: Mapped[date | None] = mapped_column(Date)  # dia 1; vazio = sem fim
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    gerada_ate: Mapped[date | None] = mapped_column(Date)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    categoria: Mapped[CategoriaPessoal] = relationship()
+    veiculo: Mapped[VeiculoPessoal | None] = relationship()
+
+
+class LancamentoPessoal(Base):
+    """Despesa ou receita da pessoa. Sem `data_pagamento` = a pagar (ou a receber).
+
+    O comprovante fica em COMPROVANTES_DIR/pessoal/<usuário>/ e só sai para a própria pessoa."""
+
+    __tablename__ = "pessoal_lancamentos"
+    __table_args__ = (
+        Index("ix_pessoal_lancamentos_mes", "usuario_id", "competencia"),
+        Index("ix_pessoal_lancamentos_vencimento", "usuario_id", "vencimento"),
+        Index(
+            "uq_pessoal_lancamentos_recorrente",
+            "recorrente_id",
+            "competencia",
+            unique=True,
+            postgresql_where=text("recorrente_id IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    tipo: Mapped[TipoPessoal] = mapped_column(_enum(TipoPessoal))
+    categoria_id: Mapped[int] = mapped_column(ForeignKey("pessoal_categorias.id"), index=True)
+    veiculo_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pessoal_veiculos.id", ondelete="SET NULL"), index=True
+    )
+    item_veiculo: Mapped[ItemVeiculoPessoal | None] = mapped_column(_enum(ItemVeiculoPessoal))
+    descricao: Mapped[str] = mapped_column(String(200))
+    valor: Mapped[Decimal] = mapped_column(Dinheiro)
+    competencia: Mapped[date] = mapped_column(Date)  # mês do lançamento (dia 1)
+    vencimento: Mapped[date | None] = mapped_column(Date)  # ou data prevista da receita
+    data_pagamento: Mapped[date | None] = mapped_column(Date)  # pago / recebido em
+    observacao: Mapped[str | None] = mapped_column(Text)
+    comprovante_arquivo: Mapped[str | None] = mapped_column(String(255))
+    comprovante_nome: Mapped[str | None] = mapped_column(String(200))
+    comprovante_tipo: Mapped[str | None] = mapped_column(String(60))
+    recorrente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pessoal_recorrentes.id", ondelete="SET NULL")
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    categoria: Mapped[CategoriaPessoal] = relationship()
+    veiculo: Mapped[VeiculoPessoal | None] = relationship()
+
+    @property
+    def quitado(self) -> bool:
+        return self.data_pagamento is not None
+
+
+class HistoricoPessoal(Base):
+    """Histórico da área pessoal (quem, quando, o quê), visível só para a própria pessoa.
+    Preenchido pelo mesmo listener do audit log (`app/audit.py`), em tabela separada."""
+
+    __tablename__ = "pessoal_historico"
+    __table_args__ = (Index("ix_pessoal_historico_usuario", "usuario_id", "id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id"))
+    acao: Mapped[str] = mapped_column(String(30))
+    entidade: Mapped[str] = mapped_column(String(40))
+    entidade_id: Mapped[int | None] = mapped_column(Integer)
+    resumo: Mapped[str | None] = mapped_column(String(300))
+    alteracoes: Mapped[dict | None] = mapped_column(JSONB)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

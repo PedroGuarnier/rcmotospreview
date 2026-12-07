@@ -67,10 +67,18 @@ class P(enum.StrEnum):
     # criar, importar do Word, editar, duplicar, definir o padrão, arquivar. Dono e gerente.
     # Emitir o documento continua com quem vê a venda.
     documentos_modelos = "documentos.modelos"
+    # ---- Minha área: a área pessoal da própria pessoa (contas, receitas e veículos dela, sem
+    # relação com a loja). Não vem do perfil: o dono libera pessoa a pessoa
+    # (`Usuario.acesso_area_pessoal`), inclusive para si. Ninguém vê a área de outra pessoa.
+    area_pessoal = "area_pessoal"
+
+
+# Permissões que não vêm do perfil (nem do perfil dono): dependem de uma chave no usuário.
+POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal})
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
-    Perfil.dono: frozenset(P),
+    Perfil.dono: frozenset(P) - POR_CHAVE,
     Perfil.gerente: frozenset(
         {
             P.estoque_ver,
@@ -141,6 +149,8 @@ def permissoes_de(usuario: Usuario) -> frozenset[P]:
     base = MATRIZ[usuario.perfil]
     if usuario.acesso_aportes:
         base = base | {P.aportes_ver}
+    if usuario.acesso_area_pessoal:
+        base = base | {P.area_pessoal}
     return base
 
 

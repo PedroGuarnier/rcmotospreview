@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { ErroApi, api, buscar } from "@/lib/api";
 import { PERFIL } from "@/lib/formato";
-import type { Eu, Permissao } from "@/lib/tipos";
+import type { AlertasPessoais, Eu, Permissao } from "@/lib/tipos";
 import { esquecerConversas } from "./assistente/conversa";
 import { Carregando } from "./ui";
 
@@ -132,6 +132,13 @@ const ICONES = {
       <path d="M14 3.5V8h4.5M9 12.5h6M9 16h4" />
     </>
   ),
+  // Minha área (área pessoal): uma casa
+  minhaArea: (
+    <>
+      <path d="M3.5 10.5 12 4l8.5 6.5" />
+      <path d="M5.5 9v11h13V9M10 20v-5.5h4V20" />
+    </>
+  ),
   clientes: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
@@ -168,6 +175,8 @@ interface ItemMenu {
   visivel?: (eu: Eu) => boolean;
   /** aparece na barra inferior do celular */
   principal?: boolean;
+  /** número ao lado do rótulo (avisos) */
+  contador?: "minhaArea";
 }
 
 /** Quem usa o assistente: quem cadastra veículo ou quem registra venda. */
@@ -216,8 +225,36 @@ const MENU: ItemMenu[] = [
     permissao: "documentos.modelos",
   },
   { href: "/configuracoes", rotulo: "Configurações", icone: "configuracoes", permissao: "configuracoes.editar" },
+  // Minha área: a área pessoal (contas, receitas e veículos da pessoa). Só a própria pessoa vê;
+  // o dono libera em Equipe. O número = contas vencidas ou vencendo.
+  { href: "/minha-area", rotulo: "Minha área", icone: "minhaArea", permissao: "area_pessoal", contador: "minhaArea" },
   { href: "/conta", rotulo: "Minha conta", icone: "conta" },
 ];
+
+/** Número de avisos da Minha área (só busca quem tem a área liberada). */
+function useAvisosMinhaArea(eu: Eu | undefined): AlertasPessoais | undefined {
+  const liberada = eu?.permissoes.includes("area_pessoal") && !eu.dois_fatores_pendente;
+  const { data } = useSWR<AlertasPessoais>(liberada ? "/minha-area/alertas" : null, buscar, {
+    refreshInterval: 10 * 60 * 1000,
+    shouldRetryOnError: false,
+  });
+  return data;
+}
+
+function Contador({ avisos, escuro }: { avisos?: AlertasPessoais; escuro?: boolean }) {
+  if (!avisos?.quantidade) return null;
+  const urgente = avisos.urgentes > 0;
+  return (
+    <span
+      className={`ml-auto inline-grid min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold leading-6 ${
+        urgente ? "bg-vermelho text-white" : escuro ? "bg-white/15 text-white" : "bg-amarelo text-tinta"
+      }`}
+      aria-label={`${avisos.quantidade} ${avisos.quantidade === 1 ? "aviso" : "avisos"}${urgente ? `, ${avisos.urgentes} para hoje ou vencido` : ""}`}
+    >
+      {avisos.quantidade}
+    </span>
+  );
+}
 
 export function paginaInicial(eu: Eu): string {
   if (eu.permissoes.includes("painel.ver")) return "/painel";
@@ -232,6 +269,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     shouldRetryOnError: false,
     revalidateOnFocus: true,
   });
+  const avisosMinhaArea = useAvisosMinhaArea(eu);
 
   const deslogado = error instanceof ErroApi && error.status === 401;
   useEffect(() => {
@@ -302,6 +340,8 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
               >
                 <Icone nome={item.icone} />
                 {item.rotulo}
+                {item.contador && !ativo(item.href) && <Contador avisos={avisosMinhaArea} escuro />}
+                {item.contador && ativo(item.href) && <Contador avisos={avisosMinhaArea} />}
               </Link>
             ))}
           </nav>
@@ -329,8 +369,11 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
               </span>
             </Link>
             <details className="relative">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
+              <summary className="relative flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
                 Menu
+                {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
+                  <span aria-label="Há contas para hoje ou vencidas na Minha área" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-tinta bg-vermelho" />
+                )}
               </summary>
               <div className="absolute right-0 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto rounded-bloco border border-borda bg-white p-2 text-tinta">
                 <p className="divisor-baixo mb-1 px-3 pb-3 pt-2 text-sm">
@@ -344,11 +387,12 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                       key={item.href}
                       href={item.href}
                       aria-current={ativo(item.href) ? "page" : undefined}
-                      className={`flex min-h-11 items-center rounded-full px-4 text-[15px] ${
+                      className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] ${
                         ativo(item.href) ? "bg-amarelo font-semibold" : "hover:bg-gelo"
                       }`}
                     >
                       {item.rotulo}
+                      {item.contador && <Contador avisos={avisosMinhaArea} />}
                     </Link>
                   ))}
                 <button

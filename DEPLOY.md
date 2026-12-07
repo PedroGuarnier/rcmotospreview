@@ -421,6 +421,17 @@ nova já tinha migrado o banco, restaure o backup feito antes da atualização (
 - **Cabeçalhos:** HSTS (Caddy), `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`,
   `frame-ancestors 'none'`/`X-Frame-Options` (web, `apps/web/next.config.ts`).
 
+## 15.1 Minha área (finanças pessoais) e privacidade
+
+- Cada pessoa da equipe pode ter uma área pessoal (Equipe → abrir a pessoa → "Liberar a Minha área"). A migração
+  `0017` cria as tabelas `pessoal_*` e já libera para os donos ativos; ela roda sozinha quando a API sobe.
+- No sistema ninguém vê a área de outra pessoa, nem o dono. **No servidor**, porém, quem tem acesso ao banco (o
+  administrador técnico) consegue ler essas tabelas, e o **backup copia tudo** (banco e comprovantes em
+  `comprovantes/pessoal/`). A tela "Privacidade e ajustes" diz isso às pessoas. Não abra essas tabelas sem um
+  motivo técnico (restauração, correção) e sem avisar a pessoa.
+- Desligar o acesso de alguém esconde a área, sem apagar. Só a própria pessoa apaga ("Apagar minha área", com
+  senha); a cópia nos backups some quando eles giram (seção 12).
+
 ## 16. Checklist de go-live
 
 - [ ] Todas as contas da seção 2 no nome da RC Motos, com o desenvolvedor como administrador.

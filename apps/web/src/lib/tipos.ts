@@ -53,7 +53,9 @@ export type Permissao =
   | "documentos.cliente_ver"
   | "documentos.cliente_editar"
   // biblioteca de modelos de documentos (contrato, recibo, termos, notificação): dono e gerente
-  | "documentos.modelos";
+  | "documentos.modelos"
+  // Minha área: a área pessoal da própria pessoa (o dono libera pessoa a pessoa em Equipe)
+  | "area_pessoal";
 
 export interface Usuario {
   id: number;
@@ -62,6 +64,8 @@ export interface Usuario {
   perfil: Perfil;
   ativo: boolean;
   acesso_aportes: boolean;
+  /** Minha área liberada pelo dono */
+  acesso_area_pessoal: boolean;
   comissao_regra: RegraComissao | null;
   comissao_valor: string | null;
   // --- Segurança ---
@@ -1840,4 +1844,179 @@ export interface PerfilSeguranca {
 export interface ConfiguracaoSeguranca {
   dois_fatores_perfis: Perfil[];
   perfis: PerfilSeguranca[];
+}
+
+// ---------- Minha área (área pessoal: só a própria pessoa vê; fora dos números da loja)
+
+export type TipoPessoal = "despesa" | "receita";
+export type TipoVeiculoPessoal = "moto" | "carro" | "outro";
+export type ItemVeiculoPessoal =
+  | "ipva"
+  | "licenciamento"
+  | "seguro"
+  | "revisao"
+  | "manutencao"
+  | "multa"
+  | "financiamento"
+  | "combustivel"
+  | "outro";
+
+export interface CategoriaPessoal {
+  id: number;
+  tipo: TipoPessoal;
+  nome: string;
+  ativa: boolean;
+  ordem: number;
+  /** lançamentos + recorrentes (com uso, só desativa) */
+  usos: number;
+}
+
+export interface VeiculoPessoalRef {
+  id: number;
+  descricao: string;
+  tipo: TipoVeiculoPessoal;
+}
+
+export interface LancamentoPessoal {
+  id: number;
+  tipo: TipoPessoal;
+  categoria: PessoaRef;
+  veiculo: VeiculoPessoalRef | null;
+  item_veiculo: ItemVeiculoPessoal | null;
+  descricao: string;
+  valor: string;
+  /** AAAA-MM */
+  competencia: string;
+  vencimento: string | null;
+  /** pago / recebido em */
+  data_pagamento: string | null;
+  quitado: boolean;
+  /** pendente e com vencimento antes de hoje */
+  atrasado: boolean;
+  /** pendente com vencimento: negativo = vencido há N dias */
+  dias_para_vencer: number | null;
+  observacao: string | null;
+  comprovante: boolean;
+  comprovante_nome: string | null;
+  recorrente_id: number | null;
+}
+
+export interface RecorrentePessoal {
+  id: number;
+  tipo: TipoPessoal;
+  categoria: PessoaRef;
+  veiculo: VeiculoPessoalRef | null;
+  item_veiculo: ItemVeiculoPessoal | null;
+  descricao: string;
+  valor: string;
+  dia: number;
+  observacao: string | null;
+  inicio: string;
+  fim: string | null;
+  ativa: boolean;
+  /** próximo mês que será lançado (null = pausada ou encerrada) */
+  proxima: string | null;
+}
+
+export interface TotaisPessoais {
+  entradas: string;
+  recebido: string;
+  a_receber: string;
+  saidas: string;
+  pago: string;
+  a_pagar: string;
+  vencido: string;
+  saldo_previsto: string;
+  saldo_realizado: string;
+}
+
+export interface LancamentosPessoais {
+  mes: string;
+  hoje: string;
+  itens: LancamentoPessoal[];
+  /** do mês inteiro, sem filtro */
+  totais: TotaisPessoais;
+}
+
+export type GravidadePessoal = "vencido" | "hoje" | "semana" | "quinzena";
+
+export interface AlertaPessoal {
+  lancamento: LancamentoPessoal;
+  /** negativo = vencido há N dias */
+  dias: number;
+  gravidade: GravidadePessoal;
+}
+
+export interface AlertasPessoais {
+  /** o número do menu */
+  quantidade: number;
+  /** vencidos e de hoje */
+  urgentes: number;
+  itens: AlertaPessoal[];
+}
+
+export interface TotalCategoriaPessoal {
+  categoria: PessoaRef;
+  total: string;
+  quantidade: number;
+}
+
+export interface MesPessoal {
+  mes: string;
+  entradas: string;
+  saidas: string;
+}
+
+export interface VeiculoResumoPessoal {
+  veiculo: VeiculoPessoalRef;
+  gasto_no_ano: string;
+  proximo: LancamentoPessoal | null;
+}
+
+export interface ResumoPessoal {
+  mes: string;
+  hoje: string;
+  totais: TotaisPessoais;
+  anterior: TotaisPessoais;
+  saidas_por_categoria: TotalCategoriaPessoal[];
+  entradas_por_categoria: TotalCategoriaPessoal[];
+  /** últimos 6 meses */
+  por_mes: MesPessoal[];
+  alertas: AlertasPessoais;
+  /** pendentes que vencem nos próximos 30 dias */
+  proximos: LancamentoPessoal[];
+  veiculos: VeiculoResumoPessoal[];
+  /** ainda não lançou nada (primeira visita) */
+  vazio: boolean;
+}
+
+export interface VeiculoPessoal {
+  id: number;
+  tipo: TipoVeiculoPessoal;
+  descricao: string;
+  placa: string | null;
+  ano: number | null;
+  cor: string | null;
+  observacao: string | null;
+  ativo: boolean;
+  gasto_no_ano: string;
+  gasto_total: string;
+  pendentes: number;
+}
+
+export interface VeiculoPessoalDetalhe extends VeiculoPessoal {
+  /** do mais novo para o mais antigo */
+  lancamentos: LancamentoPessoal[];
+  por_item_no_ano: { item: ItemVeiculoPessoal | null; total: string }[];
+  proximos: LancamentoPessoal[];
+}
+
+export interface EventoPessoal {
+  id: number;
+  acao: string;
+  entidade: string;
+  entidade_id: number | null;
+  resumo: string | null;
+  alteracoes: Record<string, unknown> | null;
+  criado_em: string;
 }

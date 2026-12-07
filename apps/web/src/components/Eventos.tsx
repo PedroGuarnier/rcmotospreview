@@ -27,6 +27,11 @@ const ENTIDADE: Record<string, string> = {
   devolucao_venda: "",
   // "criou via impressa: contrato da venda nº 3 · modelo: Advogado — dez/2026"
   documento_emitido: "via impressa:",
+  // Minha área (histórico pessoal): o resumo já diz o que é ("despesa: Escola (12/2026)")
+  pessoal_lancamento: "",
+  pessoal_recorrente: "",
+  pessoal_veiculo: "",
+  pessoal_categoria: "",
 };
 
 const CAMPO: Record<string, string> = {
@@ -56,6 +61,17 @@ const CAMPO: Record<string, string> = {
   perfil: "perfil",
   ativo: "ativo",
   acesso_aportes: "acesso aos aportes",
+  acesso_area_pessoal: "Minha área liberada",
+  // Minha área
+  competencia: "mês",
+  vencimento: "vencimento",
+  data_pagamento: "pago/recebido em",
+  item_veiculo: "item do veículo",
+  inicio: "começa em",
+  fim: "termina em",
+  comprovante_nome: "comprovante",
+  dia: "dia do mês",
+  observacao: "observação",
   comissao_regra: "regra de comissão",
   comissao_valor: "valor da regra de comissão",
   senha: "senha",
@@ -131,6 +147,7 @@ const OCULTOS = new Set([
   "veiculo_id", "cliente_id", "vendedor_id", "venda_id", "registrada_por_id", "registrado_por_id",
   "cancelada_por_id", "cancelada_em", "consultado_por_id", "custo_id", "provedor", "arquivo", "miniatura", "regra", "regra_valor", "ordem",
   "baseado_em_id", "criado_por_id", "texto_alterado_em", "modelo_id", "emitido_por_id", "emitido_em",
+  "categoria_id", "recorrente_id", "comprovante_tipo",
 ]);
 
 const VALOR: Record<string, string> = {
@@ -173,6 +190,13 @@ const VALOR: Record<string, string> = {
   dinheiro: "dinheiro",
   transferencia: "transferência",
   estorno_cartao: "estorno no cartão",
+  // Minha área
+  despesa: "despesa",
+  receita: "receita",
+  seguro: "seguro",
+  revisao: "revisão",
+  financiamento: "financiamento",
+  combustivel: "combustível",
 };
 
 /** Texto longo (o texto inteiro de um modelo de documento) fica curto na linha do tempo. */

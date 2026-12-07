@@ -21,6 +21,7 @@ from app.models import (
     AuditLog,
     AvisoInteressado,
     CategoriaDespesa,
+    CategoriaPessoal,
     Cliente,
     Cobranca,
     Comissao,
@@ -38,15 +39,19 @@ from app.models import (
     EtapaRegua,
     EtapaTransferencia,
     FotoVeiculo,
+    HistoricoPessoal,
     Interessado,
     InteresseVeiculo,
+    LancamentoPessoal,
     LaudoProcedencia,
     MetaVendedor,
     ModeloDocumento,
     Parcela,
     PosVenda,
+    RecorrentePessoal,
     Usuario,
     Veiculo,
+    VeiculoPessoal,
     Venda,
     VendaPagamento,
 )
@@ -103,6 +108,15 @@ ENTIDADES: dict[type, str] = {
     DocumentoEmitido: "documento_emitido",
 }
 
+# Minha área (área pessoal de cada usuário): o histórico vai para `pessoal_historico`, que só a
+# própria pessoa vê — nunca para `audit_log`, que o dono vê no Histórico.
+PESSOAIS: dict[type, str] = {
+    CategoriaPessoal: "categoria",
+    VeiculoPessoal: "veiculo",
+    RecorrentePessoal: "recorrente",
+    LancamentoPessoal: "lancamento",
+}
+
 # Dados pessoais de quem pediu aviso (o cadastro pode ser apagado a pedido, LGPD; o histórico
 # não é alterado): o histórico guarda só o final do telefone.
 MASCARADOS: dict[type, set[str]] = {Interessado: {"telefone"}}
@@ -133,7 +147,11 @@ IGNORAR = {
 }
 SECRETOS = {"senha_hash"}
 # Por entidade: campos que não entram no histórico dela.
-IGNORAR_EM: dict[type, set[str]] = {DocumentoEmitido: {"texto"}}
+IGNORAR_EM: dict[type, set[str]] = {
+    DocumentoEmitido: {"texto"},
+    # na área pessoal o dono do registro é sempre a própria pessoa (já está na linha)
+    **{tipo: {"usuario_id", "comprovante_arquivo"} for tipo in PESSOAIS},
+}
 
 
 def _ignorar(obj: Any, chave: str) -> bool:
@@ -223,6 +241,15 @@ def _rotulo(obj: Any) -> str:
     if isinstance(obj, DocumentoEmitido):
         tipo = getattr(obj.tipo, "value", obj.tipo)
         return f"{_TIPO_MODELO.get(tipo, tipo)} da venda nº {obj.venda_id}"
+    if isinstance(obj, LancamentoPessoal):
+        tipo = "receita" if obj.tipo == "receita" else "despesa"
+        return f"{tipo}: {obj.descricao} ({obj.competencia:%m/%Y})"
+    if isinstance(obj, RecorrentePessoal):
+        return f"recorrente: {obj.descricao}"
+    if isinstance(obj, VeiculoPessoal):
+        return f"veículo: {obj.descricao}"
+    if isinstance(obj, CategoriaPessoal):
+        return f"categoria: {obj.nome}"
     return f"nº {obj.id}"
 
 
@@ -281,21 +308,45 @@ def _linha(session: Session, acao: str, obj: Any, alteracoes: dict | None) -> di
     }
 
 
+def _linha_pessoal(acao: str, obj: Any, alteracoes: dict | None) -> dict:
+    return {
+        "usuario_id": obj.usuario_id,  # a dona do registro (só ela vê este histórico)
+        "acao": acao,
+        "entidade": PESSOAIS[type(obj)],
+        "entidade_id": obj.id,
+        "resumo": _rotulo(obj)[:300],
+        "alteracoes": alteracoes or None,
+    }
+
+
 def _apos_flush(session: Session, _contexto: Any) -> None:
     linhas: list[dict] = []
-    for obj in session.new:
+    pessoais: list[dict] = []
+
+    # As categorias padrão que o sistema cria na primeira visita não enchem o histórico pessoal.
+    silencio = session.info.get("historico_pessoal_silencioso", False)
+
+    def anotar(acao: str, obj: Any, alteracoes: dict | None) -> None:
         if type(obj) in ENTIDADES:
-            linhas.append(_linha(session, "criou", obj, _retrato(obj)))
+            linhas.append(_linha(session, acao, obj, alteracoes))
+        elif type(obj) in PESSOAIS and not silencio:
+            pessoais.append(_linha_pessoal(acao, obj, alteracoes))
+
+    for obj in session.new:
+        if type(obj) in ENTIDADES or type(obj) in PESSOAIS:
+            anotar("criou", obj, _retrato(obj))
     for obj in session.dirty:
-        if type(obj) in ENTIDADES and session.is_modified(obj):
+        if (type(obj) in ENTIDADES or type(obj) in PESSOAIS) and session.is_modified(obj):
             dif = _diferencas(obj)
             if dif:
-                linhas.append(_linha(session, "alterou", obj, dif))
+                anotar("alterou", obj, dif)
     for obj in session.deleted:
-        if type(obj) in ENTIDADES:
-            linhas.append(_linha(session, "excluiu", obj, _retrato(obj)))
+        if type(obj) in ENTIDADES or type(obj) in PESSOAIS:
+            anotar("excluiu", obj, _retrato(obj))
     if linhas:
         session.connection().execute(insert(AuditLog.__table__), linhas)
+    if pessoais:
+        session.connection().execute(insert(HistoricoPessoal.__table__), pessoais)
 
 
 def registrar_evento(

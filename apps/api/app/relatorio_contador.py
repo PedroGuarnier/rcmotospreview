@@ -522,7 +522,7 @@ def _escrever(celula, valor) -> None:
         celula.value = valor
 
 
-def xlsx(abas: list[Aba], mes: date) -> bytes:
+def xlsx(abas: list[Aba], mes: date, *, titulo_livro: str | None = None) -> bytes:
     livro = Workbook()
     livro.remove(livro.active)
     for aba in abas:
@@ -553,7 +553,7 @@ def xlsx(abas: list[Aba], mes: date) -> bytes:
                     celula = folha.cell(row=numero, column=coluna)
                     _escrever(celula, valor)
                     celula.font = Font(bold=True)
-    livro.properties.title = f"RC Motos — {nome_do_mes(mes)}"
+    livro.properties.title = titulo_livro or f"RC Motos — {nome_do_mes(mes)}"
     livro.properties.creator = "RC Motos Digital"
     saida = io.BytesIO()
     livro.save(saida)

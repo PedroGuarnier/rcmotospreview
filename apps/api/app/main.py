@@ -92,6 +92,10 @@ from app.rotas import despesas, metas, relatorios, resultado  # noqa: E402
 conferir_pasta_privada()  # comprovantes nunca dentro da pasta pública de fotos
 for modulo in (despesas, resultado, relatorios, metas):
     app.include_router(modulo.router)
+# Minha área: a área pessoal de cada usuário (só a própria pessoa vê; fora dos números da loja)
+from app.rotas import area_pessoal  # noqa: E402
+
+app.include_router(area_pessoal.router)
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")
