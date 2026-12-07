@@ -16,6 +16,7 @@
 
 export type Silhueta =
   | "moto-street"
+  | "moto-cub"
   | "moto-scooter"
   | "moto-trail"
   | "moto-esportiva"
@@ -27,6 +28,7 @@ export type Silhueta =
 
 export const SILHUETAS: readonly Silhueta[] = [
   "moto-street",
+  "moto-cub",
   "moto-scooter",
   "moto-trail",
   "moto-esportiva",
@@ -135,12 +137,14 @@ export function corDaPintura(cor: string | null | undefined): Pintura {
 
 /** cada regra é uma sequência de palavras (já normalizadas) que precisa aparecer em ordem, colada */
 const REGRAS_MOTO: [Silhueta, string[]][] = [
+  // motoneta (cub): rodas de moto, passagem baixa entre banco e guidão, motor deitado embaixo
+  ["moto-cub", ["biz", "pop", "crypton", "dream", "c 100", "phoenix", "motoneta", "cub", "web", "jonny"]],
   [
     "moto-scooter",
     [
-      "biz", "pop", "pcx", "nmax", "n max", "xmax", "x max", "lead", "elite", "neo", "burgman", "adv",
-      "sh", "citycom", "fluo", "crypton", "dream", "c 100", "jet", "phoenix", "cityclass", "scooter",
-      "motoneta", "cub", "vespa", "lambretta", "zig", "address", "fly", "downtown", "cruisym", "joymax",
+      "pcx", "nmax", "n max", "xmax", "x max", "lead", "elite", "neo", "burgman", "adv", "sh",
+      "citycom", "fluo", "jet", "cityclass", "scooter", "vespa", "lambretta", "zig", "address", "fly",
+      "downtown", "cruisym", "joymax",
     ],
   ],
   [
@@ -310,58 +314,137 @@ function roda(cx: number, cy: number, r: number, estilo: number | "raiada", aro 
   return nos;
 }
 
+/**
+ * Roda de liga das motos de rua (CG, Factor, Pop): pneu navy grosso, friso claro, miolo escuro com
+ * braços claros e cubo cinza — o acabamento dos desenhos feitos à mão da vitrine.
+ */
+function rodaLiga(cx: number, cy: number, r: number, bracos: number): No[] {
+  const nos: No[] = [
+    circulo(cx, cy, r, NAVY),
+    { t: "circle", a: { cx, cy, r: r1(r * 0.74), fill: CROMO, stroke: "none" }, so: "arte" },
+    { t: "circle", a: { cx, cy, r: r1(r * 0.64), fill: ESCURO, "stroke-width": 3 }, so: "arte" },
+  ];
+  for (let i = 0; i < bracos; i++) {
+    const g = 90 + (360 / bracos) * i;
+    nos.push(traco([noCirculo(cx, cy, r * 0.18, g), noCirculo(cx, cy, r * 0.6, g + 14)], MECANICA, 5));
+  }
+  nos.push({ t: "circle", a: { cx, cy, r: r1(r * 0.2), fill: MECANICA, "stroke-width": 4 }, so: "arte" });
+  return nos;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Motos (chão em y = 236; frente para a direita)
 // ---------------------------------------------------------------------------------------------
 
 type Desenho = (p: Pintura) => No[];
 
-/** CG, Factor, Fazer, Twister: motor à mostra, tanque grande, banco reto, farol redondo */
+/**
+ * CG 160, Fan, Titan, Factor, Fazer: a moto de rua de hoje. Rodas grandes de liga, tanque anguloso
+ * com aba lateral, motor escuro com tampa clara, rabeta fina e pontuda com alça, escape longo com
+ * protetor, farol de carenagem pequena.
+ */
 const motoStreet: Desenho = ({ pintura, detalhe }) => {
-  const tras: Ponto = [106, 192];
-  const frente: Ponto = [298, 192];
+  const tras: Ponto = [96, 186];
+  const frente: Ponto = [308, 186];
   return [
-    casca([tras, [150, 150], [250, 140], frente, [250, 212], [150, 212]]),
-    ...roda(...tras, 44, 5),
-    paralama(...tras, 48, 62, 100, 168, ESCURO),
+    casca([tras, [60, 92], [190, 100], [262, 64], [304, 86], frente, [262, 214], [140, 214]]),
+    ...rodaLiga(...tras, 50, 5),
     // balança e amortecedor
-    ...tubo([tras, [188, 178]], 8, ESCURO),
-    ...tubo([[130, 180], [144, 124]], 7, AMARELO),
-    // quadro (berço) atrás do motor
-    ...tubo([[258, 102], [248, 156]], 7, ESCURO),
-    // motor: carcaça + cilindro inclinado para a frente
-    forma("M176,170Q176,154 192,154L214,154L230,120L256,126L248,158Q250,202 222,202L192,202Q176,202 176,188Z", MECANICA),
-    traco([[222, 134], [250, 140]]),
-    traco([[218, 144], [246, 150]]),
-    // escapamento
-    ...tubo([[250, 148], [256, 182], [240, 208], [196, 208]], 6, CROMO),
-    ...tubo([[200, 204], [124, 186]], 12, CROMO),
-    forma("M116,178L130,182L126,196L112,192Z", ESCURO),
-    // rabeta e tampa lateral
-    forma("M190,118L100,108Q80,106 72,116L76,126Q104,130 134,152L180,152L196,134Z", pintura),
-    traco([[122, 134], [172, 138]], detalhe, 5),
-    forma("M72,116L62,114Q57,121 64,127L76,126Z", CORAL),
-    // banco
-    forma("M196,112Q150,98 100,100Q86,101 88,109L94,114L192,122Z", BANCO),
-    traco([[112, 106], [176, 110]], "#4A4987", 4),
-    // tanque com faixa
-    forma("M186,118Q184,96 206,88L246,82Q264,82 264,98L258,122Q232,130 206,128Z", pintura),
-    traco([[204, 108], [254, 100]], detalhe, 6),
-    // roda da frente, para-lama, garfo
-    ...roda(...frente, 44, 5),
-    paralama(...frente, 48, 62, 32, 118, pintura),
-    ...tubo([frente, [260, 90]], 8, CROMO),
+    ...tubo([tras, [192, 182]], 10, ESCURO),
+    ...tubo([[122, 172], [144, 112]], 8, MECANICA),
+    traco([[126, 156], [138, 160]], NAVY, 3),
+    traco([[130, 144], [142, 148]], NAVY, 3),
+    traco([[134, 132], [146, 136]], NAVY, 3),
+    // motor: cárter escuro, cilindro claro inclinado para a frente, com aletas
+    forma("M178,176Q178,158 196,156L250,156Q262,170 252,192Q244,208 224,208L198,208Q178,208 178,192Z", ESCURO),
+    forma("M206,160L222,126L262,132L252,164Z", MECANICA),
+    traco([[218, 136], [256, 141]], NAVY, 4),
+    traco([[214, 145], [253, 150]], NAVY, 4),
+    traco([[210, 154], [250, 159]], NAVY, 4),
+    forma("M188,174Q188,166 198,166L220,166Q230,166 230,176L230,190Q230,198 220,198L198,198Q188,198 188,190Z", MECANICA),
+    // escape: curva por baixo do motor e silencioso longo subindo para trás
+    ...tubo([[254, 170], [258, 196], [240, 214], [204, 214]], 7, CROMO),
+    ...tubo([[210, 208], [118, 182]], 17, CROMO),
+    forma("M172,184L212,194L208,210L168,200Z", ESCURO),
+    forma("M108,172L124,176L120,192L104,188Z", ESCURO),
+    // rabeta fina subindo para trás, tampa lateral
+    forma("M204,116L120,106L70,84Q56,80 54,90L60,102Q104,120 136,150L184,152L204,130Z", pintura),
+    traco([[112, 118], [168, 142]], detalhe, 5),
+    forma("M54,90L46,86Q40,94 46,102L60,102Z", CORAL),
+    ...tubo([[150, 102], [98, 88]], 4, ESCURO),
+    // banco em dois níveis, garupa mais alta
+    forma("M210,112Q182,104 152,100L126,92Q96,82 88,90L92,98L124,102L206,122Z", BANCO),
+    // tanque anguloso, mais baixo na traseira
+    forma("M196,118Q194,98 214,90L254,78Q274,76 280,92L276,110L242,126L210,128Z", pintura),
+    // aba lateral do tanque, na frente do motor, com o grafismo
+    forma("M232,110L282,98L276,128Q266,150 244,152L224,148Z", pintura),
+    forma("M242,140L274,114L268,130Q260,142 246,146Z", detalhe),
+    // roda da frente, garfo (bengala clara embaixo, escura em cima), para-lama
+    ...rodaLiga(...frente, 50, 5),
+    ...tubo([frente, [278, 106]], 10, CROMO),
+    ...tubo([[280, 110], [272, 84]], 11, ESCURO),
+    paralama(...frente, 52, 66, 28, 112, pintura),
     // guidão e retrovisor
-    ...tubo([[260, 86], [254, 72], [232, 68]], 5, ESCURO),
-    ...tubo([[252, 72], [258, 54]], 3, ESCURO),
-    { t: "ellipse", a: { cx: 260, cy: 49, rx: 10, ry: 6, fill: ESCURO } },
-    // farol redondo
-    circulo(280, 100, 17, BRANCO),
-    { t: "circle", a: { cx: 284, cy: 100, r: 8, fill: AMARELO, "stroke-width": 5 }, so: "arte" },
+    ...tubo([[272, 80], [266, 66], [244, 62]], 6, ESCURO),
+    ...tubo([[264, 68], [270, 46]], 3, ESCURO),
+    { t: "ellipse", a: { cx: 272, cy: 41, rx: 10, ry: 6, fill: ESCURO } },
+    // farol com carenagem pequena e pisca
+    forma("M278,82L300,88Q310,102 304,118L288,120Q276,104 278,82Z", ESCURO),
+    forma("M290,96L305,101L302,116L292,114Z", BRANCO),
+    circulo(286, 130, 5, AMARELO),
   ];
 };
 
-/** Biz, Pop, PCX, NMax: rodas pequenas, assoalho, escudo frontal, traseira fechada */
+/**
+ * Pop, Biz, Crypton, Dream: motoneta. Rodas de moto (menores que a da CG), passagem baixa entre o
+ * banco e o escudo, motor deitado embaixo, carenagem do guidão com farol.
+ */
+const motoCub: Desenho = ({ pintura, detalhe }) => {
+  const tras: Ponto = [104, 194];
+  const frente: Ponto = [302, 194];
+  return [
+    casca([tras, [66, 108], [212, 112], [258, 60], [304, 66], frente, [260, 224], [140, 224]]),
+    ...rodaLiga(...tras, 42, 5),
+    // balança e amortecedor
+    ...tubo([tras, [186, 196]], 9, ESCURO),
+    ...tubo([[124, 184], [140, 130]], 7, MECANICA),
+    traco([[128, 168], [138, 171]], NAVY, 3),
+    traco([[131, 156], [141, 159]], NAVY, 3),
+    // motor deitado: carcaça clara e cilindro para a frente
+    forma("M164,200Q164,180 186,178L222,178L256,186L254,206L232,214L186,214Q164,214 164,200Z", MECANICA),
+    traco([[232, 186], [234, 206]], NAVY, 4),
+    traco([[242, 188], [244, 206]], NAVY, 4),
+    { t: "circle", a: { cx: 190, cy: 198, r: 10, fill: CROMO, "stroke-width": 4 }, so: "arte" },
+    // escape por baixo, silencioso cromado
+    ...tubo([[250, 208], [234, 222], [196, 222]], 6, CROMO),
+    ...tubo([[204, 218], [124, 204]], 14, CROMO),
+    forma("M114,196L128,199L125,212L111,209Z", ESCURO),
+    // carenagem de trás: sob o banco, descendo até o motor
+    forma("M212,120L98,110Q72,106 66,118L70,130Q104,134 138,150Q160,162 172,180L214,180Q206,150 212,132Z", pintura),
+    traco([[104, 126], [186, 150]], detalhe, 5),
+    forma("M66,118L58,117Q53,125 59,131L70,130Z", CORAL),
+    ...tubo([[140, 106], [94, 100]], 4, ESCURO),
+    // banco longo
+    forma("M216,118Q166,100 108,102Q86,103 88,112L94,118L212,128Z", BANCO),
+    // espinha: carenagem que desce da coluna de direção até o motor (a passagem baixa fica livre)
+    forma("M252,84L284,80Q292,96 282,114L250,168Q238,188 214,188L200,184Q226,154 240,112Z", pintura),
+    forma("M232,170L272,112L262,140Q252,162 240,172Z", detalhe),
+    // assoalho / pedaleira
+    forma("M196,186L232,188L228,198L194,198Z", ESCURO),
+    // roda da frente, garfo, para-lama
+    ...rodaLiga(...frente, 42, 5),
+    ...tubo([frente, [272, 96]], 9, CROMO),
+    paralama(...frente, 44, 57, 26, 128, pintura),
+    // guidão com carenagem e farol, manopla e retrovisor
+    ...tubo([[262, 64], [242, 60]], 5, ESCURO),
+    ...tubo([[266, 60], [270, 40]], 3, ESCURO),
+    { t: "ellipse", a: { cx: 272, cy: 35, rx: 9, ry: 5, fill: ESCURO } },
+    forma("M256,76Q254,64 266,62L292,64Q304,68 302,78L296,88L260,88Z", pintura),
+    forma("M290,70L304,74Q306,82 298,86L290,84Z", BRANCO),
+  ];
+};
+
+/** PCX, NMax, Lead, Burgman: rodas pequenas, assoalho, escudo frontal, traseira fechada */
 const motoScooter: Desenho = ({ pintura, detalhe }) => {
   const tras: Ponto = [118, 204];
   const frente: Ponto = [294, 204];
@@ -633,6 +716,7 @@ const carroPicape: Desenho = ({ pintura }) => {
 
 const DESENHOS: Record<Silhueta, Desenho> = {
   "moto-street": motoStreet,
+  "moto-cub": motoCub,
   "moto-scooter": motoScooter,
   "moto-trail": motoTrail,
   "moto-esportiva": motoEsportiva,
