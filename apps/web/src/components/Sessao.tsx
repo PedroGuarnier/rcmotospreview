@@ -3,12 +3,19 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, useContext, useEffect } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { ErroApi, api, buscar } from "@/lib/api";
 import { PERFIL } from "@/lib/formato";
 import type { AlertasPessoais, Eu, Permissao } from "@/lib/tipos";
 import { esquecerConversas } from "./assistente/conversa";
+import { IconeSino, PainelSemana, useAbrirNoDia, useAvisos } from "./SuaSemana";
 import { Carregando } from "./ui";
 
 const Contexto = createContext<Eu | null>(null);
@@ -180,7 +187,10 @@ interface ItemMenu {
 }
 
 /** Quem usa o assistente: quem cadastra veículo ou quem registra venda. */
-export const PERMISSOES_DO_ASSISTENTE: Permissao[] = ["estoque.editar", "vendas.registrar"];
+export const PERMISSOES_DO_ASSISTENTE: Permissao[] = [
+  "estoque.editar",
+  "vendas.registrar",
+];
 
 function temAlguma(eu: Eu, permissao?: Permissao | Permissao[]): boolean {
   if (!permissao) return true;
@@ -189,10 +199,27 @@ function temAlguma(eu: Eu, permissao?: Permissao | Permissao[]): boolean {
 }
 
 const MENU: ItemMenu[] = [
-  { href: "/painel", rotulo: "Painel", icone: "painel", permissao: "painel.ver", principal: true },
-  { href: "/estoque", rotulo: "Estoque", icone: "estoque", permissao: "estoque.ver", principal: true },
+  {
+    href: "/painel",
+    rotulo: "Painel",
+    icone: "painel",
+    permissao: "painel.ver",
+    principal: true,
+  },
+  {
+    href: "/estoque",
+    rotulo: "Estoque",
+    icone: "estoque",
+    permissao: "estoque.ver",
+    principal: true,
+  },
   // linha do veículo: etapas, débitos, transferência, gravame e RENAVE
-  { href: "/quadro", rotulo: "Quadro", icone: "quadro", permissao: "estoque.ver" },
+  {
+    href: "/quadro",
+    rotulo: "Quadro",
+    icone: "quadro",
+    permissao: "estoque.ver",
+  },
   // por mensagem: cadastrar e alterar veículo (estoque.editar), registrar venda
   // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
   {
@@ -202,20 +229,75 @@ const MENU: ItemMenu[] = [
     visivel: (eu) => eu.ia_ligada || temAlguma(eu, PERMISSOES_DO_ASSISTENTE),
     principal: true,
   },
-  { href: "/procedencia", rotulo: "Procedência", icone: "procedencia", permissao: "procedencia.consultar" },
+  {
+    href: "/procedencia",
+    rotulo: "Procedência",
+    icone: "procedencia",
+    permissao: "procedencia.consultar",
+  },
   { href: "/vendas", rotulo: "Vendas", icone: "vendas", principal: true },
   // quem procurou a loja (retornos e "chegou o que procurava") e a ficha de quem comprou
-  { href: "/interessados", rotulo: "Interessados", icone: "interessados", permissao: "interessados.ver" },
-  { href: "/clientes", rotulo: "Clientes", icone: "clientes", permissao: "clientes.ver" },
-  { href: "/cobranca", rotulo: "Cobrança", icone: "cobranca", permissao: "cobranca.ver" },
-  { href: "/financeiro", rotulo: "Financeiro", icone: "financeiro", permissao: "cobranca.ver" },
-  { href: "/comissoes", rotulo: "Comissões", icone: "comissoes", principal: true },
+  {
+    href: "/interessados",
+    rotulo: "Interessados",
+    icone: "interessados",
+    permissao: "interessados.ver",
+  },
+  {
+    href: "/clientes",
+    rotulo: "Clientes",
+    icone: "clientes",
+    permissao: "clientes.ver",
+  },
+  {
+    href: "/cobranca",
+    rotulo: "Cobrança",
+    icone: "cobranca",
+    permissao: "cobranca.ver",
+  },
+  {
+    href: "/financeiro",
+    rotulo: "Financeiro",
+    icone: "financeiro",
+    permissao: "cobranca.ver",
+  },
+  {
+    href: "/comissoes",
+    rotulo: "Comissões",
+    icone: "comissoes",
+    principal: true,
+  },
   // ---------- Despesas da loja e metas por vendedor (o vendedor vê a própria meta)
-  { href: "/despesas", rotulo: "Despesas", icone: "despesas", permissao: "despesas.ver" },
-  { href: "/metas", rotulo: "Metas", icone: "metas", permissao: ["metas.ver_todas", "vendas.registrar"] },
-  { href: "/aportes", rotulo: "Aportes", icone: "aportes", permissao: "aportes.ver" },
-  { href: "/usuarios", rotulo: "Equipe", icone: "equipe", permissao: "usuarios.gerir" },
-  { href: "/historico", rotulo: "Histórico", icone: "historico", permissao: "historico.ver" },
+  {
+    href: "/despesas",
+    rotulo: "Despesas",
+    icone: "despesas",
+    permissao: "despesas.ver",
+  },
+  {
+    href: "/metas",
+    rotulo: "Metas",
+    icone: "metas",
+    permissao: ["metas.ver_todas", "vendas.registrar"],
+  },
+  {
+    href: "/aportes",
+    rotulo: "Aportes",
+    icone: "aportes",
+    permissao: "aportes.ver",
+  },
+  {
+    href: "/usuarios",
+    rotulo: "Equipe",
+    icone: "equipe",
+    permissao: "usuarios.gerir",
+  },
+  {
+    href: "/historico",
+    rotulo: "Histórico",
+    icone: "historico",
+    permissao: "historico.ver",
+  },
   // Modelos de documentos: os textos do advogado (contrato, recibo, termos, notificação),
   // dono e gerente. "Documentos" no menu para caber numa linha.
   {
@@ -224,34 +306,80 @@ const MENU: ItemMenu[] = [
     icone: "documentos",
     permissao: "documentos.modelos",
   },
-  { href: "/configuracoes", rotulo: "Configurações", icone: "configuracoes", permissao: "configuracoes.editar" },
+  {
+    href: "/configuracoes",
+    rotulo: "Configurações",
+    icone: "configuracoes",
+    permissao: "configuracoes.editar",
+  },
   // Minha área: a área pessoal (contas, receitas e veículos da pessoa). Só a própria pessoa vê;
   // o dono libera em Equipe. O número = contas vencidas ou vencendo.
-  { href: "/minha-area", rotulo: "Minha área", icone: "minhaArea", permissao: "area_pessoal", contador: "minhaArea" },
+  {
+    href: "/minha-area",
+    rotulo: "Minha área",
+    icone: "minhaArea",
+    permissao: "area_pessoal",
+    contador: "minhaArea",
+  },
   { href: "/conta", rotulo: "Minha conta", icone: "conta" },
 ];
 
 /** Número de avisos da Minha área (só busca quem tem a área liberada). */
 function useAvisosMinhaArea(eu: Eu | undefined): AlertasPessoais | undefined {
-  const liberada = eu?.permissoes.includes("area_pessoal") && !eu.dois_fatores_pendente;
-  const { data } = useSWR<AlertasPessoais>(liberada ? "/minha-area/alertas" : null, buscar, {
-    refreshInterval: 10 * 60 * 1000,
-    shouldRetryOnError: false,
-  });
+  const liberada =
+    eu?.permissoes.includes("area_pessoal") && !eu.dois_fatores_pendente;
+  const { data } = useSWR<AlertasPessoais>(
+    liberada ? "/minha-area/alertas" : null,
+    buscar,
+    {
+      refreshInterval: 10 * 60 * 1000,
+      shouldRetryOnError: false,
+    },
+  );
   return data;
 }
 
-function Contador({ avisos, escuro }: { avisos?: AlertasPessoais; escuro?: boolean }) {
+function Contador({
+  avisos,
+  escuro,
+}: {
+  avisos?: AlertasPessoais;
+  escuro?: boolean;
+}) {
   if (!avisos?.quantidade) return null;
   const urgente = avisos.urgentes > 0;
   return (
     <span
       className={`ml-auto inline-grid min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold leading-6 ${
-        urgente ? "bg-vermelho text-white" : escuro ? "bg-white/15 text-white" : "bg-amarelo text-tinta"
+        urgente
+          ? "bg-vermelho text-white"
+          : escuro
+            ? "bg-white/15 text-white"
+            : "bg-amarelo text-tinta"
       }`}
       aria-label={`${avisos.quantidade} ${avisos.quantidade === 1 ? "aviso" : "avisos"}${urgente ? `, ${avisos.urgentes} para hoje ou vencido` : ""}`}
     >
       {avisos.quantidade}
+    </span>
+  );
+}
+
+function ContadorSino({
+  novos,
+  urgentes,
+}: {
+  novos: number;
+  urgentes: number;
+}) {
+  if (!novos) return null;
+  return (
+    <span
+      className={`ml-auto inline-grid min-w-6 place-items-center rounded-full px-1.5 text-xs font-bold leading-6 ${
+        urgentes ? "bg-vermelho text-white" : "bg-amarelo text-tinta"
+      }`}
+      aria-label={`${novos} ${novos === 1 ? "aviso novo" : "avisos novos"}${urgentes ? `, ${urgentes} urgente${urgentes === 1 ? "" : "s"}` : ""}`}
+    >
+      {novos}
     </span>
   );
 }
@@ -270,6 +398,19 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     revalidateOnFocus: true,
   });
   const avisosMinhaArea = useAvisosMinhaArea(eu);
+  // Sino: avisos do sistema e "Sua semana" (abre sozinho na primeira entrada do dia)
+  const sino = useAvisos(eu);
+  const [semanaAberta, setSemanaAberta] = useState(false);
+  const abrirSemana = useCallback(() => setSemanaAberta(true), []);
+  useAbrirNoDia(eu, abrirSemana);
+  const { avisos: avisosSino, marcarVistos, recarregar: recarregarSino } = sino;
+  useEffect(() => {
+    if (semanaAberta && avisosSino) marcarVistos(avisosSino);
+  }, [semanaAberta, avisosSino, marcarVistos]);
+  const fecharSemana = useCallback(() => {
+    setSemanaAberta(false);
+    recarregarSino();
+  }, [recarregarSino]);
 
   const deslogado = error instanceof ErroApi && error.status === 401;
   useEffect(() => {
@@ -288,8 +429,13 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     return (
       <div className="grid min-h-dvh place-items-center p-6 text-center">
         <div>
-          <p className="mb-4 text-suave">Não foi possível carregar o sistema.</p>
-          <button className="font-semibold text-azul underline" onClick={() => location.reload()}>
+          <p className="mb-4 text-suave">
+            Não foi possível carregar o sistema.
+          </p>
+          <button
+            className="font-semibold text-azul underline"
+            onClick={() => location.reload()}
+          >
             Tentar de novo
           </button>
         </div>
@@ -298,7 +444,9 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   }
   if (!eu) return <Carregando />;
 
-  const itens = MENU.filter((i) => (i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao))).filter(
+  const itens = MENU.filter((i) =>
+    i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao),
+  ).filter(
     (i) => !soConta || i.href === "/conta", // --- Segurança: duas etapas pendentes
   );
   // o item mais específico que bate com o endereço (/configuracoes/modelos não acende Configurações)
@@ -320,13 +468,30 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
       <div className="lg:flex">
         {/* Menu lateral (computador) */}
         <aside className="fundo-escuro sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
-          <Link href={paginaInicial(eu)} className="mx-3 mb-3 mt-4 flex items-center gap-3 rounded-full px-2 py-1.5">
+          <Link
+            href={paginaInicial(eu)}
+            className="mx-3 mb-3 mt-4 flex items-center gap-3 rounded-full px-2 py-1.5"
+          >
             <Image src="/logo.png" alt="" width={44} height={44} priority />
             <span className="display text-[26px] leading-none">
               RC <span className="text-amarelo">Motos</span>
             </span>
           </Link>
-          <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3" aria-label="Menu principal">
+          <nav
+            className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3"
+            aria-label="Menu principal"
+          >
+            {!soConta && (
+              <button
+                type="button"
+                onClick={abrirSemana}
+                className="flex min-h-10 w-full items-center gap-3 rounded-full px-4 text-left text-[15px] text-nevoa transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <IconeSino />
+                Sua semana
+                <ContadorSino novos={sino.novos} urgentes={sino.urgentes} />
+              </button>
+            )}
             {itens.map((item) => (
               <Link
                 key={item.href}
@@ -340,8 +505,12 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
               >
                 <Icone nome={item.icone} />
                 {item.rotulo}
-                {item.contador && !ativo(item.href) && <Contador avisos={avisosMinhaArea} escuro />}
-                {item.contador && ativo(item.href) && <Contador avisos={avisosMinhaArea} />}
+                {item.contador && !ativo(item.href) && (
+                  <Contador avisos={avisosMinhaArea} escuro />
+                )}
+                {item.contador && ativo(item.href) && (
+                  <Contador avisos={avisosMinhaArea} />
+                )}
               </Link>
             ))}
           </nav>
@@ -362,52 +531,87 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
         <div className="min-w-0 flex-1">
           {/* Barra superior (celular) */}
           <header className="fundo-escuro sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2 text-white lg:hidden print:hidden">
-            <Link href={paginaInicial(eu)} className="-ml-1 flex min-h-11 items-center gap-2.5 rounded-full px-1">
+            <Link
+              href={paginaInicial(eu)}
+              className="-ml-1 flex min-h-11 items-center gap-2.5 rounded-full px-1"
+            >
               <Image src="/logo.png" alt="" width={36} height={36} priority />
               <span className="display text-[22px] leading-none">
                 RC <span className="text-amarelo">Motos</span>
               </span>
             </Link>
-            <details className="relative">
-              <summary className="relative flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
-                Menu
-                {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
-                  <span aria-label="Há contas para hoje ou vencidas na Minha área" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-tinta bg-vermelho" />
-                )}
-              </summary>
-              <div className="absolute right-0 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto rounded-bloco border border-borda bg-white p-2 text-tinta">
-                <p className="divisor-baixo mb-1 px-3 pb-3 pt-2 text-sm">
-                  <b className="block truncate font-semibold">{eu.nome}</b>
-                  <span className="text-xs text-suave">{PERFIL[eu.perfil]}</span>
-                </p>
-                {itens
-                  .filter((i) => !i.principal)
-                  .map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={ativo(item.href) ? "page" : undefined}
-                      className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] ${
-                        ativo(item.href) ? "bg-amarelo font-semibold" : "hover:bg-gelo"
+            <div className="flex items-center gap-2">
+              {!soConta && (
+                <button
+                  type="button"
+                  onClick={abrirSemana}
+                  aria-label={`Sua semana e avisos${sino.novos ? ` (${sino.novos} ${sino.novos === 1 ? "novo" : "novos"})` : ""}`}
+                  className="relative grid size-11 place-items-center rounded-full border-[1.5px] border-white/30"
+                >
+                  <IconeSino />
+                  {sino.novos > 0 && (
+                    <span
+                      aria-hidden
+                      className={`absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full border-2 border-tinta px-1 text-[11px] font-bold leading-4 ${
+                        sino.urgentes
+                          ? "bg-vermelho text-white"
+                          : "bg-amarelo text-tinta"
                       }`}
                     >
-                      {item.rotulo}
-                      {item.contador && <Contador avisos={avisosMinhaArea} />}
-                    </Link>
-                  ))}
-                <button
-                  onClick={sair}
-                  className="flex min-h-11 w-full items-center rounded-full px-4 text-left text-[15px] text-vermelho hover:bg-vermelho/10"
-                >
-                  Sair
+                      {sino.novos}
+                    </span>
+                  )}
                 </button>
-              </div>
-            </details>
+              )}
+              <details className="relative">
+                <summary className="relative flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
+                  Menu
+                  {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
+                    <span
+                      aria-label="Há contas para hoje ou vencidas na Minha área"
+                      className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-tinta bg-vermelho"
+                    />
+                  )}
+                </summary>
+                <div className="absolute right-0 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto rounded-bloco border border-borda bg-white p-2 text-tinta">
+                  <p className="divisor-baixo mb-1 px-3 pb-3 pt-2 text-sm">
+                    <b className="block truncate font-semibold">{eu.nome}</b>
+                    <span className="text-xs text-suave">
+                      {PERFIL[eu.perfil]}
+                    </span>
+                  </p>
+                  {itens
+                    .filter((i) => !i.principal)
+                    .map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={ativo(item.href) ? "page" : undefined}
+                        className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] ${
+                          ativo(item.href)
+                            ? "bg-amarelo font-semibold"
+                            : "hover:bg-gelo"
+                        }`}
+                      >
+                        {item.rotulo}
+                        {item.contador && <Contador avisos={avisosMinhaArea} />}
+                      </Link>
+                    ))}
+                  <button
+                    onClick={sair}
+                    className="flex min-h-11 w-full items-center rounded-full px-4 text-left text-[15px] text-vermelho hover:bg-vermelho/10"
+                  >
+                    Sair
+                  </button>
+                </div>
+              </details>
+            </div>
           </header>
 
           {eu.dados_demo && (
             <p className="bg-amarelo px-4 py-1.5 text-center text-xs font-semibold text-tinta print:hidden">
-              Ambiente de demonstração — todos os números e nomes são ilustrativos.
+              Ambiente de demonstração — todos os números e nomes são
+              ilustrativos.
             </p>
           )}
 
@@ -415,6 +619,8 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
             {foraDaConta ? <Carregando /> : children}
           </main>
         </div>
+
+        {semanaAberta && <PainelSemana eu={eu} aoFechar={fecharSemana} />}
 
         {/* Barra inferior (celular) */}
         <nav

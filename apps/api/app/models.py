@@ -422,13 +422,20 @@ class Comissao(Base):
         _enum(StatusComissao), default=StatusComissao.pendente
     )
     paga_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Comissão paga e a venda cancelada depois: o dinheiro já saiu. Fica em aviso até alguém
+    # registrar o acerto (devolvida, descontada de outra comissão ou mantida pela loja).
+    acerto_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acerto_forma: Mapped[str | None] = mapped_column(String(20))
+    acerto_obs: Mapped[str | None] = mapped_column(String(300))
+    acerto_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
     venda: Mapped[Venda] = relationship(back_populates="comissao")
-    vendedor: Mapped[Usuario] = relationship()
+    vendedor: Mapped[Usuario] = relationship(foreign_keys=[vendedor_id])
+    acerto_por: Mapped[Usuario | None] = relationship(foreign_keys=[acerto_por_id])
 
 
 class Aporte(Base):

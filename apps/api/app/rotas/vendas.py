@@ -12,6 +12,7 @@ from app.models import (
     Cobranca,
     FormaPagamento,
     SituacaoParcela,
+    StatusComissao,
     StatusVenda,
     Usuario,
     Venda,
@@ -231,6 +232,12 @@ def cancelar(
     avisos = [cobranca.cancelar_no_asaas(db, venda.id)]
     if removidos:
         avisos.append("Saiu do estoque o veículo recebido na troca: " + "; ".join(removidos) + ".")
+    c = venda.comissao
+    if c is not None and c.status == StatusComissao.paga:
+        avisos.append(
+            f"A comissão desta venda ({venda_pagamentos.moeda(c.valor)}) já tinha sido "
+            f"paga a {c.vendedor.nome}: ficou em aviso em Comissões até alguém registrar o acerto."
+        )
     aviso = " ".join(a for a in avisos if a) or None
     return serializar(_obter(db, venda.id, usuario), usuario, aviso)
 

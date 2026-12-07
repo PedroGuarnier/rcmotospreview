@@ -395,11 +395,6 @@ def cancelar_venda(
 ) -> list[str]:
     if venda.status != StatusVenda.ativa:
         raise erro(status.HTTP_409_CONFLICT, "Esta venda já está cancelada.")
-    if venda.comissao is not None and venda.comissao.status == StatusComissao.paga:
-        raise erro(
-            status.HTTP_409_CONFLICT,
-            "A comissão desta venda já foi paga. Desfaça o pagamento antes de cancelar.",
-        )
     if devolucao is not None:  # a conta da devolução, antes de mexer em qualquer coisa
         conferir_valores_devolucao(venda, devolucao)
     cobranca.cancelar_cobranca(db, venda)
@@ -409,7 +404,9 @@ def cancelar_venda(
     venda.cancelada_em = datetime.now(UTC)
     venda.cancelada_por_id = usuario.id
     venda.motivo_cancelamento = motivo
-    if venda.comissao is not None:
+    # Comissão a pagar some; a já paga fica como paga (o dinheiro saiu) e vira aviso até alguém
+    # registrar o acerto em Comissões.
+    if venda.comissao is not None and venda.comissao.status == StatusComissao.pendente:
         venda.comissao.status = StatusComissao.cancelada
     mudar_situacao(venda.veiculo, Situacao.a_venda)
     if devolucao is not None:

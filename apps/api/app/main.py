@@ -96,6 +96,10 @@ for modulo in (despesas, resultado, relatorios, metas):
 from app.rotas import area_pessoal  # noqa: E402
 
 app.include_router(area_pessoal.router)
+# Avisos do sistema (sino) e o resumo da semana ao abrir o sistema
+from app.rotas import avisos  # noqa: E402
+
+app.include_router(avisos.router)
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")

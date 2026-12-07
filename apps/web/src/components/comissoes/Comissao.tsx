@@ -3,10 +3,37 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
-import { Aviso, BOTOES_RODAPE, Botao, Campo, CampoValor, Etiqueta, Modal, Selecao, useAcao } from "@/components/ui";
+import {
+  AreaTexto,
+  Aviso,
+  BOTOES_RODAPE,
+  Botao,
+  Campo,
+  CampoValor,
+  Etiqueta,
+  Modal,
+  Selecao,
+  useAcao,
+} from "@/components/ui";
 import { api, buscar } from "@/lib/api";
-import { REGRA, STATUS_COMISSAO, data, hojeIso, moeda, normalizarValor, regraDescrita, valorParaApi, valorParaCampo } from "@/lib/formato";
-import type { ComissaoDefinir, ComissaoResumo, RegraComissao, VendedorOpcao } from "@/lib/tipos";
+import {
+  REGRA,
+  STATUS_COMISSAO,
+  data,
+  hojeIso,
+  moeda,
+  normalizarValor,
+  regraDescrita,
+  valorParaApi,
+  valorParaCampo,
+} from "@/lib/formato";
+import type {
+  AcertoForma,
+  ComissaoDefinir,
+  ComissaoResumo,
+  RegraComissao,
+  VendedorOpcao,
+} from "@/lib/tipos";
 
 /** Regra de comissão em edição: "" = sem comissão. */
 export interface EstadoComissao {
@@ -14,11 +41,18 @@ export interface EstadoComissao {
   valor: string;
 }
 
-export function estadoDe(regra: RegraComissao | null | undefined, valor: string | null | undefined): EstadoComissao {
-  if (!regra || valor === null || valor === undefined) return { regra: "", valor: "" };
+export function estadoDe(
+  regra: RegraComissao | null | undefined,
+  valor: string | null | undefined,
+): EstadoComissao {
+  if (!regra || valor === null || valor === undefined)
+    return { regra: "", valor: "" };
   return {
     regra,
-    valor: regra === "valor_fixo" ? valorParaCampo(valor) : String(Number(valor)).replace(".", ","),
+    valor:
+      regra === "valor_fixo"
+        ? valorParaCampo(valor)
+        : String(Number(valor)).replace(".", ","),
   };
 }
 
@@ -28,7 +62,11 @@ export function comissaoParaApi(e: EstadoComissao): ComissaoDefinir | null {
 }
 
 /** A mesma conta da API (servicos.calcular_comissao), para a prévia na tela. */
-export function calcularComissao(e: EstadoComissao, valorVenda: number, lucro: number | null): number | null {
+export function calcularComissao(
+  e: EstadoComissao,
+  valorVenda: number,
+  lucro: number | null,
+): number | null {
   if (!e.regra) return 0;
   const n = Number(normalizarValor(e.valor));
   if (!e.valor || !Number.isFinite(n)) return null;
@@ -41,8 +79,12 @@ export function calcularComissao(e: EstadoComissao, valorVenda: number, lucro: n
 export function erroComissao(e: EstadoComissao): string | null {
   if (!e.regra) return null;
   const n = Number(normalizarValor(e.valor));
-  if (!e.valor || !Number.isFinite(n)) return e.regra === "valor_fixo" ? "Informe o valor da comissão." : "Informe o percentual.";
-  if (e.regra !== "valor_fixo" && n > 100) return "O percentual não pode passar de 100%.";
+  if (!e.valor || !Number.isFinite(n))
+    return e.regra === "valor_fixo"
+      ? "Informe o valor da comissão."
+      : "Informe o percentual.";
+  if (e.regra !== "valor_fixo" && n > 100)
+    return "O percentual não pode passar de 100%.";
   return null;
 }
 
@@ -60,23 +102,39 @@ export function CamposComissao({
       <Selecao
         rotulo="Comissão desta venda"
         valor={estado.regra}
-        aoMudar={(regra) => aoMudar({ regra, valor: regra === estado.regra ? estado.valor : "" })}
+        aoMudar={(regra) =>
+          aoMudar({ regra, valor: regra === estado.regra ? estado.valor : "" })
+        }
         opcoes={[
           { valor: "", rotulo: "Sem comissão" },
-          ...(Object.keys(REGRA) as RegraComissao[]).map((r) => ({ valor: r, rotulo: REGRA[r] })),
+          ...(Object.keys(REGRA) as RegraComissao[]).map((r) => ({
+            valor: r,
+            rotulo: REGRA[r],
+          })),
         ]}
       />
       {estado.regra === "valor_fixo" && (
-        <CampoValor rotulo="Valor da comissão" valor={estado.valor} aoMudar={(valor) => aoMudar({ ...estado, valor })} required />
+        <CampoValor
+          rotulo="Valor da comissão"
+          valor={estado.valor}
+          aoMudar={(valor) => aoMudar({ ...estado, valor })}
+          required
+        />
       )}
-      {(estado.regra === "percentual_lucro" || estado.regra === "percentual_venda") && (
+      {(estado.regra === "percentual_lucro" ||
+        estado.regra === "percentual_venda") && (
         <Campo
           rotulo="Percentual (%)"
           inputMode="decimal"
           required
           placeholder="10"
           value={estado.valor}
-          onChange={(e) => aoMudar({ ...estado, valor: e.target.value.replace(/[^\d.,]/g, "") })}
+          onChange={(e) =>
+            aoMudar({
+              ...estado,
+              valor: e.target.value.replace(/[^\d.,]/g, ""),
+            })
+          }
         />
       )}
     </div>
@@ -103,23 +161,33 @@ export function FormVendedorComissao({
   aoFechar: () => void;
   aoSalvar: () => Promise<unknown>;
 }) {
-  const { data: vendedores } = useSWR<VendedorOpcao[]>("/usuarios/vendedores", buscar);
+  const { data: vendedores } = useSWR<VendedorOpcao[]>(
+    "/usuarios/vendedores",
+    buscar,
+  );
   const [vendedorId, setVendedorId] = useState(String(venda.vendedor.id));
   const [estado, setEstado] = useState<EstadoComissao>(() =>
-    venda.comissao ? estadoDe(venda.comissao.regra, venda.comissao.regra_valor) : { regra: "", valor: "" },
+    venda.comissao
+      ? estadoDe(venda.comissao.regra, venda.comissao.regra_valor)
+      : { regra: "", valor: "" },
   );
   const { ocupado, erro, executar } = useAcao();
 
   // O vendedor atual pode estar desativado: continua na lista para não sumir da tela.
   const opcoes = [...(vendedores ?? [])];
   if (!opcoes.some((v) => v.id === venda.vendedor.id))
-    opcoes.unshift({ ...venda.vendedor, comissao_regra: null, comissao_valor: null });
+    opcoes.unshift({
+      ...venda.vendedor,
+      comissao_regra: null,
+      comissao_valor: null,
+    });
 
   function trocarVendedor(id: string) {
     setVendedorId(id);
     const v = opcoes.find((x) => String(x.id) === id);
     // Vendedor novo: a comissão vem preenchida com a regra dele (dá para mudar).
-    if (v && v.id !== venda.vendedor.id) setEstado(estadoDe(v.comissao_regra, v.comissao_valor));
+    if (v && v.id !== venda.vendedor.id)
+      setEstado(estadoDe(v.comissao_regra, v.comissao_valor));
   }
 
   const valorVenda = Number(venda.valor);
@@ -137,7 +205,10 @@ export function FormVendedorComissao({
           const ok = await executar(async () => {
             await api(`/vendas/${venda.id}/vendedor`, {
               metodo: "PUT",
-              corpo: { vendedor_id: Number(vendedorId), comissao: comissaoParaApi(estado) },
+              corpo: {
+                vendedor_id: Number(vendedorId),
+                comissao: comissaoParaApi(estado),
+              },
             });
             await aoSalvar();
           });
@@ -145,7 +216,8 @@ export function FormVendedorComissao({
         }}
       >
         <p className="text-sm text-suave">
-          {venda.veiculo ? `${venda.veiculo} · ` : ""}venda de {moeda(venda.valor)}
+          {venda.veiculo ? `${venda.veiculo} · ` : ""}venda de{" "}
+          {moeda(venda.valor)}
           {lucro !== null && ` · lucro de ${moeda(lucro)}`}
         </p>
         <Selecao
@@ -164,7 +236,9 @@ export function FormVendedorComissao({
         {estado.regra && !invalido && (
           <p className="rounded-bloco bg-gelo px-4 py-3 text-sm">
             Comissão:{" "}
-            <b className="num font-semibold">{previa === null ? "calculada ao salvar" : moeda(previa)}</b>
+            <b className="num font-semibold">
+              {previa === null ? "calculada ao salvar" : moeda(previa)}
+            </b>
           </p>
         )}
         <Aviso>{erro || (estado.valor ? invalido : null)}</Aviso>
@@ -200,15 +274,17 @@ export function FormPagarComissao({
         onSubmit={async (e) => {
           e.preventDefault();
           const ok = await executar(async () => {
-            await api(`/comissoes/${comissao.id}/pagar`, { corpo: { data: dia } });
+            await api(`/comissoes/${comissao.id}/pagar`, {
+              corpo: { data: dia },
+            });
             await aoSalvar();
           });
           if (ok) aoFechar();
         }}
       >
         <p className="text-sm">
-          <b className="num font-semibold">{moeda(comissao.valor)}</b> para {comissao.vendedor} (venda de{" "}
-          {data(comissao.data_venda)}).
+          <b className="num font-semibold">{moeda(comissao.valor)}</b> para{" "}
+          {comissao.vendedor} (venda de {data(comissao.data_venda)}).
         </p>
         <Campo
           rotulo="Pago em"
@@ -226,6 +302,124 @@ export function FormPagarComissao({
           </Botao>
           <Botao type="submit" ocupado={ocupado}>
             Marcar paga
+          </Botao>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export const ACERTO: Record<
+  AcertoForma,
+  { titulo: string; dica: string; curto: string }
+> = {
+  devolvida: {
+    titulo: "O vendedor devolveu",
+    dica: "O dinheiro voltou para a loja. Sai dos totais de comissão.",
+    curto: "Devolvida pelo vendedor",
+  },
+  descontada: {
+    titulo: "Vai ser descontada",
+    dica: "Combinado descontar da próxima comissão. Lance o desconto ao ajustar a próxima.",
+    curto: "Descontada da próxima",
+  },
+  mantida: {
+    titulo: "A loja não vai cobrar",
+    dica: "O vendedor fica com o valor. Continua nos totais pagos.",
+    curto: "Mantida (a loja não cobra)",
+  },
+};
+
+/** Comissão já paga de uma venda que foi cancelada: o que se fez com o dinheiro. */
+export function FormAcertoComissao({
+  comissao,
+  aoFechar,
+  aoSalvar,
+}: {
+  comissao: {
+    id: number;
+    valor: string;
+    vendedor: string;
+    veiculo: string;
+    paga_em: string | null;
+    cancelada_em: string | null;
+    acerto_forma: AcertoForma | null;
+    acerto_obs: string | null;
+  };
+  aoFechar: () => void;
+  aoSalvar: () => Promise<unknown>;
+}) {
+  const [forma, setForma] = useState<AcertoForma | "">(
+    comissao.acerto_forma ?? "",
+  );
+  const [obs, setObs] = useState(comissao.acerto_obs ?? "");
+  const { ocupado, erro, executar } = useAcao();
+  return (
+    <Modal titulo="Acerto da comissão" aoFechar={aoFechar}>
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!forma) return;
+          const ok = await executar(async () => {
+            await api(`/comissoes/${comissao.id}/acerto`, {
+              corpo: { forma, obs },
+            });
+            await aoSalvar();
+          });
+          if (ok) aoFechar();
+        }}
+      >
+        <p className="text-sm">
+          A comissão de{" "}
+          <b className="num font-semibold">{moeda(comissao.valor)}</b> de{" "}
+          {comissao.vendedor} ({comissao.veiculo}) foi paga
+          {comissao.paga_em ? ` em ${data(comissao.paga_em.slice(0, 10))}` : ""}
+          , e a venda foi cancelada
+          {comissao.cancelada_em
+            ? ` em ${data(comissao.cancelada_em.slice(0, 10))}`
+            : ""}
+          . O que foi feito com o valor?
+        </p>
+        <fieldset className="space-y-2">
+          <legend className="sr-only">Acerto</legend>
+          {(Object.keys(ACERTO) as AcertoForma[]).map((f) => (
+            <label
+              key={f}
+              className="flex cursor-pointer items-start gap-3 rounded-bloco border-[1.5px] border-borda p-4 text-sm has-[:checked]:border-azul has-[:checked]:bg-azul/5"
+            >
+              <input
+                type="radio"
+                name="acerto"
+                required
+                className="mt-0.5 size-4 accent-azul"
+                checked={forma === f}
+                onChange={() => setForma(f)}
+              />
+              <span>
+                <b className="font-semibold">{ACERTO[f].titulo}</b>
+                <span className="mt-0.5 block text-xs text-suave">
+                  {ACERTO[f].dica}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <AreaTexto
+          rotulo="Observação (opcional)"
+          maxLength={300}
+          rows={2}
+          value={obs}
+          onChange={(e) => setObs(e.target.value)}
+          placeholder="Ex.: devolveu em Pix no dia 10/12"
+        />
+        <Aviso>{erro}</Aviso>
+        <div className={BOTOES_RODAPE}>
+          <Botao tom="neutro" onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          <Botao type="submit" ocupado={ocupado} disabled={!forma}>
+            Registrar acerto
           </Botao>
         </div>
       </form>
@@ -273,9 +467,13 @@ export function VendedorEComissao({
               {c ? (
                 <dd className="flex flex-wrap items-center gap-2">
                   <b className="num font-semibold">{moeda(c.valor)}</b>
-                  <span className="text-suave">({regraDescrita(c.regra, c.regra_valor)})</span>
+                  <span className="text-suave">
+                    ({regraDescrita(c.regra, c.regra_valor)})
+                  </span>
                   <Etiqueta cor={paga ? "verde" : "amarelo"}>
-                    {paga && c.paga_em ? `Paga em ${data(c.paga_em.slice(0, 10))}` : STATUS_COMISSAO[c.status]}
+                    {paga && c.paga_em
+                      ? `Paga em ${data(c.paga_em.slice(0, 10))}`
+                      : STATUS_COMISSAO[c.status]}
                   </Etiqueta>
                 </dd>
               ) : (
@@ -302,7 +500,9 @@ export function VendedorEComissao({
               disabled={ocupado}
               onClick={() =>
                 executar(async () => {
-                  await api(`/comissoes/${c.id}/desfazer-pagamento`, { metodo: "POST" });
+                  await api(`/comissoes/${c.id}/desfazer-pagamento`, {
+                    metodo: "POST",
+                  });
                   await aoMudar();
                 })
               }
@@ -313,21 +513,33 @@ export function VendedorEComissao({
         </div>
       </div>
       {define && paga && (
-        <p className="mt-2 text-xs text-suave">Comissão paga: para mudar o vendedor ou o valor, desfaça o pagamento antes.</p>
+        <p className="mt-2 text-xs text-suave">
+          Comissão paga: para mudar o vendedor ou o valor, desfaça o pagamento
+          antes.
+        </p>
       )}
       <div className="mt-2 empty:hidden">
         <Aviso>{erro}</Aviso>
       </div>
       {editando && (
         <FormVendedorComissao
-          venda={{ ...venda, veiculo, comissao: c ? { regra: c.regra, regra_valor: c.regra_valor } : null }}
+          venda={{
+            ...venda,
+            veiculo,
+            comissao: c ? { regra: c.regra, regra_valor: c.regra_valor } : null,
+          }}
           aoFechar={() => setEditando(false)}
           aoSalvar={aoMudar}
         />
       )}
       {pagando && c && (
         <FormPagarComissao
-          comissao={{ id: c.id, valor: c.valor, data_venda: venda.data_venda, vendedor: venda.vendedor.nome }}
+          comissao={{
+            id: c.id,
+            valor: c.valor,
+            data_venda: venda.data_venda,
+            vendedor: venda.vendedor.nome,
+          }}
           aoFechar={() => setPagando(false)}
           aoSalvar={aoMudar}
         />

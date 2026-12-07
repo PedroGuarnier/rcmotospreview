@@ -194,8 +194,11 @@ def test_custo_depois_da_venda_refaz_lucro_e_comissao_pendente(dono, usuario_ven
     )
     venda = dono.get(f"/vendas/{venda['id']}").json()
     assert venda["lucro"] == "2400.00" and venda["comissao"]["valor"] == "250.00"
+    # Comissão paga não trava o cancelamento: fica paga e vira aviso para o acerto
     r = dono.post(f"/vendas/{venda['id']}/cancelar", json={"motivo": "x"})
-    assert r.status_code == 409  # comissão paga trava o cancelamento
+    assert r.status_code == 200
+    assert r.json()["comissao"]["status"] == "paga"
+    assert "já tinha sido paga" in r.json()["aviso"]
 
 
 def test_relatorio_de_comissoes(dono, financeiro, gerente, vendedor, usuario_vendedor):

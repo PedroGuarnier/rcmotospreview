@@ -320,7 +320,18 @@ export interface Comissao extends ComissaoResumo {
   veiculo_id: number;
   /** custos.ver */
   lucro: string | null;
+  /** Venda cancelada: a comissão a pagar vira "cancelada"; a já paga pede o acerto. */
+  venda_cancelada: boolean;
+  cancelada_em: string | null;
+  motivo_cancelamento: string | null;
+  precisa_acerto: boolean;
+  acerto_em: string | null;
+  acerto_forma: AcertoForma | null;
+  acerto_obs: string | null;
+  acerto_por: PessoaRef | null;
 }
+
+export type AcertoForma = "devolvida" | "descontada" | "mantida";
 
 export interface VendaSemComissao {
   venda_id: number;
@@ -348,6 +359,8 @@ export interface RelatorioComissoes {
   pendente: string;
   /** só para quem define comissão */
   vendas_sem_comissao: VendaSemComissao[];
+  /** comissões pagas de vendas canceladas sem acerto, de qualquer mês */
+  pendentes_acerto: Comissao[];
 }
 
 export interface Aportes {
@@ -2055,4 +2068,38 @@ export interface EventoPessoal {
   resumo: string | null;
   alteracoes: Record<string, unknown> | null;
   criado_em: string;
+}
+
+// ---------- Avisos do sistema (sino) e resumo da semana ----------
+
+export interface AvisoSistema {
+  /** estável entre aberturas: a tela marca o que a pessoa já viu */
+  chave: string;
+  gravidade: "vermelho" | "amarelo" | "info";
+  titulo: string;
+  texto: string;
+  link: string | null;
+  pergunta: string | null;
+}
+
+export interface NumeroSemana {
+  chave: string;
+  rotulo: string;
+  valor: string;
+  formato: "moeda" | "numero";
+  /** mesmo número nos 7 dias anteriores */
+  anterior: string | null;
+  link: string | null;
+  detalhe: string | null;
+}
+
+export interface ResumoSemana {
+  inicio: string;
+  fim: string;
+  nome: string;
+  numeros: NumeroSemana[];
+  destaques: string[];
+  avisos: AvisoSistema[];
+  perguntas: string[];
+  ilustrativo: boolean;
 }

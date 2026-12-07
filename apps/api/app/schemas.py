@@ -152,6 +152,21 @@ class ComissaoPagar(BaseModel):
     data: date | None = None  # padrão: hoje
 
 
+AcertoForma = Literal["devolvida", "descontada", "mantida"]
+
+
+class ComissaoAcerto(BaseModel):
+    """Comissão paga de venda cancelada: o que se fez com o dinheiro."""
+
+    forma: AcertoForma
+    obs: str | None = Field(None, max_length=300)
+
+    @model_validator(mode="after")
+    def _limpar(self) -> Self:
+        self.obs = (self.obs or "").strip() or None
+        return self
+
+
 class VendedorOpcao(BaseModel):
     """Para escolher o vendedor. A regra de comissão dele só vem para quem define comissão."""
 
@@ -728,6 +743,16 @@ class ComissaoOut(BaseModel):
     veiculo: str
     veiculo_id: int
     lucro: Decimal | None = None  # custos.ver (para a prévia ao ajustar a comissão)
+    # Venda cancelada: a comissão a pagar vira "cancelada"; a já paga continua paga e pede o
+    # acerto (devolvida, descontada ou mantida), registrado em POST /comissoes/{id}/acerto.
+    venda_cancelada: bool = False
+    cancelada_em: datetime | None = None
+    motivo_cancelamento: str | None = None
+    precisa_acerto: bool = False
+    acerto_em: datetime | None = None
+    acerto_forma: AcertoForma | None = None
+    acerto_obs: str | None = None
+    acerto_por: PessoaRef | None = None
 
 
 class VendaSemComissao(BaseModel):
@@ -757,6 +782,8 @@ class RelatorioComissoes(BaseModel):
     total: Decimal
     pendente: Decimal
     vendas_sem_comissao: list[VendaSemComissao] = Field(default_factory=list)
+    # Comissões pagas de vendas canceladas sem acerto registrado, de qualquer mês (aviso no topo).
+    pendentes_acerto: list[ComissaoOut] = Field(default_factory=list)
 
 
 # ---------- Aportes ----------
@@ -2918,3 +2945,38 @@ class EventoPessoalOut(Modelo):
 class ApagarAreaPessoal(BaseModel):
     senha: str
     confirmacao: str  # tem de ser "APAGAR"
+
+
+# ---------- Avisos do sistema e resumo da semana (sino e "Sua semana") ----------
+
+
+class AvisoSistema(BaseModel):
+    """Algo que pede atenção agora. Calculado na hora (não é gravado), já filtrado pelo perfil."""
+
+    chave: str  # estável entre aberturas (a tela marca o que a pessoa já viu)
+    gravidade: Literal["vermelho", "amarelo", "info"]
+    titulo: str
+    texto: str
+    link: str | None = None
+    pergunta: str | None = None  # sugestão para perguntar ao assistente sobre o aviso
+
+
+class NumeroSemana(BaseModel):
+    chave: str
+    rotulo: str
+    valor: Decimal
+    formato: Literal["moeda", "numero"]
+    anterior: Decimal | None = None  # mesmo número nos 7 dias anteriores (para comparar)
+    link: str | None = None
+    detalhe: str | None = None
+
+
+class ResumoSemana(BaseModel):
+    inicio: date
+    fim: date
+    nome: str
+    numeros: list[NumeroSemana]
+    destaques: list[str]
+    avisos: list[AvisoSistema]
+    perguntas: list[str]  # sugestões para o assistente, conforme o perfil
+    ilustrativo: bool = False  # há cobrança de demonstração nos números

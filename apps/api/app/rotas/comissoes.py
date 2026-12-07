@@ -17,9 +17,30 @@ from app.tempo import agora, hoje
 router = APIRouter(prefix="/comissoes", tags=["comissões"])
 
 ZERO = Decimal("0.00")
+_CARGA = (
+    selectinload(Comissao.vendedor),
+    selectinload(Comissao.acerto_por),
+    selectinload(Comissao.venda).selectinload(Venda.veiculo),
+)
+
+
+def precisa_acerto(c: Comissao) -> bool:
+    """Comissão paga de venda cancelada sem acerto registrado: vira aviso."""
+    return (
+        c.status == StatusComissao.paga
+        and c.venda.status == StatusVenda.cancelada
+        and c.acerto_em is None
+    )
+
+
+def conta_no_total(item: schemas.ComissaoOut) -> bool:
+    """Entra nos totais o que a loja deve ou pagou ao vendedor: comissão cancelada (venda
+    cancelada antes de pagar) e comissão devolvida pelo vendedor não contam."""
+    return item.status != StatusComissao.cancelada and item.acerto_forma != "devolvida"
 
 
 def _serializar(c: Comissao, usuario: Usuario | None) -> schemas.ComissaoOut:
+    cancelada = c.venda.status == StatusVenda.cancelada
     return schemas.ComissaoOut(
         id=c.id,
         valor=c.valor,
@@ -34,12 +55,22 @@ def _serializar(c: Comissao, usuario: Usuario | None) -> schemas.ComissaoOut:
         veiculo=c.venda.veiculo.descricao,
         veiculo_id=c.venda.veiculo_id,
         lucro=c.venda.lucro if usuario and pode(usuario, P.custos_ver) else None,
+        venda_cancelada=cancelada,
+        cancelada_em=c.venda.cancelada_em if cancelada else None,
+        motivo_cancelamento=c.venda.motivo_cancelamento if cancelada else None,
+        precisa_acerto=precisa_acerto(c),
+        acerto_em=c.acerto_em,
+        acerto_forma=c.acerto_forma,
+        acerto_obs=c.acerto_obs,
+        acerto_por=schemas.PessoaRef.model_validate(c.acerto_por) if c.acerto_por else None,
     )
 
 
 def agrupar_por_vendedor(itens: list[schemas.ComissaoOut]) -> list[schemas.ComissaoPorVendedor]:
     grupos: dict[int, schemas.ComissaoPorVendedor] = {}
     for item in itens:
+        if not conta_no_total(item):
+            continue
         g = grupos.setdefault(
             item.vendedor.id,
             schemas.ComissaoPorVendedor(
@@ -95,19 +126,13 @@ def relatorio(
     consulta = (
         select(Comissao)
         .join(Comissao.venda)
-        .where(
-            Venda.data_venda >= inicio,
-            Venda.data_venda < fim,
-            Comissao.status != StatusComissao.cancelada,
-        )
-        .options(
-            selectinload(Comissao.vendedor),
-            selectinload(Comissao.venda).selectinload(Venda.veiculo),
-        )
+        .where(Venda.data_venda >= inicio, Venda.data_venda < fim)
+        .options(*_CARGA)
         .order_by(Venda.data_venda.desc(), Comissao.id.desc())
     )
     if vendedor_id is not None:
         consulta = consulta.where(Comissao.vendedor_id == vendedor_id)
+    # Inclui as das vendas canceladas (aparecem na tela como canceladas; fora dos totais).
     itens = [_serializar(c, usuario) for c in db.scalars(consulta)]
     por_vendedor = agrupar_por_vendedor(itens)
     return schemas.RelatorioComissoes(
@@ -119,7 +144,26 @@ def relatorio(
         vendas_sem_comissao=vendas_sem_comissao(db, inicio, fim, usuario)
         if usuario is not None and pode(usuario, P.comissoes_definir)
         else [],
+        pendentes_acerto=[_serializar(c, usuario) for c in pendentes_de_acerto(db, vendedor_id)],
     )
+
+
+def pendentes_de_acerto(db: Session, vendedor_id: int | None) -> list[Comissao]:
+    """Comissões pagas de vendas canceladas sem acerto, de qualquer mês."""
+    consulta = (
+        select(Comissao)
+        .join(Comissao.venda)
+        .where(
+            Comissao.status == StatusComissao.paga,
+            Venda.status == StatusVenda.cancelada,
+            Comissao.acerto_em.is_(None),
+        )
+        .options(*_CARGA)
+        .order_by(Venda.cancelada_em.desc(), Comissao.id.desc())
+    )
+    if vendedor_id is not None:
+        consulta = consulta.where(Comissao.vendedor_id == vendedor_id)
+    return list(db.scalars(consulta))
 
 
 @router.get("", response_model=schemas.RelatorioComissoes)
@@ -139,10 +183,7 @@ def _obter(db: Session, comissao_id: int) -> Comissao:
     comissao = db.scalar(
         select(Comissao)
         .where(Comissao.id == comissao_id)
-        .options(
-            selectinload(Comissao.vendedor),
-            selectinload(Comissao.venda).selectinload(Venda.veiculo),
-        )
+        .options(*_CARGA)
         .with_for_update(of=Comissao)
     )
     if comissao is None:
@@ -189,7 +230,56 @@ def desfazer_pagamento(
     comissao = _obter(db, comissao_id)
     if comissao.status != StatusComissao.paga:
         raise HTTPException(status.HTTP_409_CONFLICT, "Esta comissão não está paga.")
-    comissao.status = StatusComissao.pendente
+    if comissao.acerto_em is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Esta comissão tem acerto registrado. Desfaça o acerto antes."
+        )
+    # Pagamento marcado por engano: na venda cancelada a comissão volta a "cancelada" (não há
+    # mais o que pagar); na ativa, volta a "pendente".
+    comissao.status = (
+        StatusComissao.cancelada
+        if comissao.venda.status == StatusVenda.cancelada
+        else StatusComissao.pendente
+    )
     comissao.paga_em = None
     db.commit()
+    return _serializar(comissao, usuario)
+
+
+@router.post("/{comissao_id}/acerto", response_model=schemas.ComissaoOut)
+def registrar_acerto(
+    comissao_id: int,
+    dados: schemas.ComissaoAcerto,
+    usuario: Usuario = Depends(exigir(P.comissoes_pagar)),
+    db: Session = Depends(obter_db),
+):
+    """Comissão paga de venda cancelada: registra o que se fez com o dinheiro (devolvida pelo
+    vendedor, descontada da próxima ou mantida). Pode ser corrigido depois."""
+    comissao = _obter(db, comissao_id)
+    if comissao.status != StatusComissao.paga or comissao.venda.status != StatusVenda.cancelada:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Só comissão já paga de venda cancelada pede acerto."
+        )
+    comissao.acerto_forma = dados.forma
+    comissao.acerto_obs = dados.obs
+    comissao.acerto_em = agora()
+    comissao.acerto_por_id = usuario.id
+    db.commit()
+    db.refresh(comissao)
+    return _serializar(comissao, usuario)
+
+
+@router.delete("/{comissao_id}/acerto", response_model=schemas.ComissaoOut)
+def desfazer_acerto(
+    comissao_id: int,
+    usuario: Usuario = Depends(exigir(P.comissoes_pagar)),
+    db: Session = Depends(obter_db),
+):
+    comissao = _obter(db, comissao_id)
+    if comissao.acerto_em is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Esta comissão não tem acerto registrado.")
+    comissao.acerto_forma = comissao.acerto_obs = comissao.acerto_em = None
+    comissao.acerto_por_id = None
+    db.commit()
+    db.refresh(comissao)
     return _serializar(comissao, usuario)
