@@ -35,6 +35,7 @@ _CARGA = (
     selectinload(Veiculo.fotos),
     selectinload(Veiculo.vendas).selectinload(Venda.cliente),
     selectinload(Veiculo.vendas).selectinload(Venda.vendedor),
+    selectinload(Veiculo.vendas).selectinload(Venda.comissao),
     selectinload(Veiculo.laudos),
 )
 
@@ -127,6 +128,21 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
             imposto=venda.imposto if com_custos else None,
             lucro_liquido=venda.lucro - venda.imposto if com_custos else None,
         )
+        if pode(usuario, P.comissoes_ver_todas) or venda.vendedor_id == usuario.id:
+            c = venda.comissao
+            dados["venda"].comissao_visivel = True
+            dados["venda"].comissao = (
+                schemas.ComissaoResumo(
+                    id=c.id,
+                    valor=c.valor,
+                    status=c.status,
+                    regra=c.regra,
+                    regra_valor=c.regra_valor,
+                    paga_em=c.paga_em,
+                )
+                if c is not None
+                else None
+            )
     return schemas.VeiculoDetalhe(**dados)
 
 

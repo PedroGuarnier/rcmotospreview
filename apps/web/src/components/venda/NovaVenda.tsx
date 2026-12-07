@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import useSWR from "swr";
+import { CamposComissao, type EstadoComissao, comissaoParaApi, erroComissao, estadoDe } from "@/components/comissoes/Comissao";
 import { useEu, usePode } from "@/components/Sessao";
 import {
   Aviso,
@@ -29,7 +30,7 @@ import {
 } from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
 import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, somarDias, telefone } from "@/lib/formato";
-import type { Cliente, ConfigVenda, PessoaRef, TipoPagamento, VeiculoDetalhe, Venda } from "@/lib/tipos";
+import type { Cliente, ConfigVenda, TipoPagamento, VeiculoDetalhe, Venda, VendedorOpcao } from "@/lib/tipos";
 import { TIPO_PAGAMENTO, centavos, documentoValido, paraCampo } from "@/lib/venda";
 import { DadosDoCliente, EscolherComprador, erroDocumento, erroEmail } from "./Comprador";
 import { DocumentosDaVenda, PartesDaVenda } from "./Documentos";
@@ -204,7 +205,9 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
   const veiculoId = v.id;
   const { data: config } = useSWR<ConfigVenda>("/configuracoes/venda", buscar);
   const escolheVendedor = pode("vendas.ver_todas");
-  const { data: vendedores } = useSWR<PessoaRef[]>(escolheVendedor ? "/usuarios/vendedores" : null, buscar);
+  const { data: vendedores } = useSWR<VendedorOpcao[]>(escolheVendedor ? "/usuarios/vendedores" : null, buscar);
+  // Dono e gerente podem definir a comissão desta venda (vem com a regra do vendedor escolhido).
+  const defineComissao = pode("comissoes.definir");
 
   const [etapa, setEtapa] = useState<Etapa>("comprador");
   const [cliente, setCliente] = useState<Cliente | null>(null);
@@ -215,7 +218,16 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
     v.preco_venda ? paraCampo(Math.round(Number(v.preco_venda) * 100)) : "",
   );
   const [partes, setPartes] = useState<Parte[]>(() => [novaParte("entrada", valor)]);
-  const [vendedorId, setVendedorId] = useState(String(eu.id));
+  const [vendedorId, setVendedorIdBruto] = useState(String(eu.id));
+  // null = não mexeram: vale a regra do vendedor (a API aplica); trocar o vendedor volta a ela
+  const [comissao, setComissao] = useState<EstadoComissao | null>(null);
+  const setVendedorId = (id: string) => {
+    setVendedorIdBruto(id);
+    setComissao(null);
+  };
+  const vendedorEscolhido = vendedores?.find((x) => String(x.id) === vendedorId);
+  const estadoComissao =
+    comissao ?? estadoDe(vendedorEscolhido?.comissao_regra ?? null, vendedorEscolhido?.comissao_valor ?? null);
   const [dataVenda, setDataVenda] = useState(hojeIso());
   const [observacoes, setObservacoes] = useState("");
   const [previa, setPrevia] = useState<Previa | null>(null);
@@ -259,8 +271,9 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
         vendedorId: Number(vendedorId),
         dataVenda,
         observacoes,
+        comissao: comissao === null ? undefined : comissaoParaApi(comissao),
       }),
-    [veiculoId, cliente, dados, valor, partes, vendedorId, dataVenda, observacoes],
+    [veiculoId, cliente, dados, valor, partes, vendedorId, dataVenda, observacoes, comissao],
   );
 
 
@@ -477,6 +490,18 @@ function Formulario({ v, aoRegistrar }: { v: VeiculoDetalhe; aoRegistrar: (venda
                 onChange={(e) => setDataVenda(e.target.value)}
               />
             </div>
+            {defineComissao && vendedores && (
+              <div className="divisor mt-5 pt-5">
+                <CamposComissao estado={estadoComissao} aoMudar={setComissao} className="grid gap-4 sm:grid-cols-3" />
+                <p className="mt-2 pl-1 text-xs text-suave">
+                  {comissao === null
+                    ? vendedorEscolhido?.comissao_regra
+                      ? `Pela regra de ${vendedorEscolhido.nome.split(" ")[0]} (Equipe). Mude aqui se nesta venda for diferente.`
+                      : "Este vendedor não tem regra de comissão em Equipe. Defina aqui, se tiver."
+                    : (erroComissao(comissao) ?? "Vale só para esta venda: a regra do vendedor não muda.")}
+                </p>
+              </div>
+            )}
           </Cartao>
 
           <TituloBloco className="mb-4 mt-10">Como vai pagar</TituloBloco>

@@ -136,7 +136,12 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
     if venda.comissao is not None and (pode(usuario, P.comissoes_ver_todas) or propria):
         c = venda.comissao
         dados["comissao"] = schemas.ComissaoResumo(
-            id=c.id, valor=c.valor, status=c.status, regra=c.regra, regra_valor=c.regra_valor
+            id=c.id,
+            valor=c.valor,
+            status=c.status,
+            regra=c.regra,
+            regra_valor=c.regra_valor,
+            paga_em=c.paga_em,
         )
     return schemas.VendaOut(**dados)
 
@@ -241,6 +246,21 @@ def editar_devolucao(
     cancelamento ou corrigidos. O corpo inteiro substitui o que estava."""
     venda = _obter(db, venda_id, usuario)
     servicos.gravar_devolucao(venda, dados)
+    db.commit()
+    return serializar(_obter(db, venda.id, usuario), usuario)
+
+
+@router.put("/{venda_id}/vendedor", response_model=schemas.VendaOut)
+def definir_vendedor(
+    venda_id: int,
+    dados: schemas.VendedorDaVenda,
+    usuario: Usuario = Depends(exigir(P.comissoes_definir)),
+    db: Session = Depends(obter_db),
+):
+    """Quem vendeu e a comissão desta venda (a regra vale só para ela). Comissão nula = venda
+    sem comissão. Comissão já paga não muda."""
+    venda = _obter(db, venda_id, usuario)
+    servicos.definir_vendedor_e_comissao(db, venda, dados)
     db.commit()
     return serializar(_obter(db, venda.id, usuario), usuario)
 

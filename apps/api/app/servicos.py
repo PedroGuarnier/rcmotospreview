@@ -61,6 +61,62 @@ def calcular_comissao(
     return bruto.quantize(CENTAVO, rounding=ROUND_HALF_UP)
 
 
+def regra_da_venda(
+    dados: schemas.VendaCriar, vendedor: Usuario
+) -> tuple[RegraComissao, Decimal] | None:
+    """A comissão da venda: a informada na venda (quem define comissão) ou a regra do vendedor.
+    Campo `comissao` enviado nulo = venda sem comissão."""
+    if "comissao" in dados.model_fields_set:
+        return (dados.comissao.regra, dados.comissao.valor) if dados.comissao else None
+    if vendedor.comissao_regra is not None and vendedor.comissao_valor is not None:
+        return vendedor.comissao_regra, vendedor.comissao_valor
+    return None
+
+
+def definir_vendedor_e_comissao(db: Session, venda: Venda, dados: schemas.VendedorDaVenda) -> None:
+    """Corrige quem vendeu e/ou a comissão de uma venda registrada (dono e gerente).
+
+    A comissão é um retrato gravado na venda: mudar aqui não mexe na regra do vendedor.
+    Comissão já paga não muda (desfaz o pagamento em Comissões antes)."""
+    if venda.status != StatusVenda.ativa:
+        raise erro(status.HTTP_409_CONFLICT, "Venda cancelada: o vendedor e a comissão não mudam.")
+    comissao = venda.comissao
+    if comissao is not None and comissao.status == StatusComissao.paga:
+        raise erro(
+            status.HTTP_409_CONFLICT,
+            "A comissão desta venda já foi paga. Para mudar, desfaça o pagamento em Comissões.",
+        )
+    if dados.vendedor_id != venda.vendedor_id:
+        vendedor = db.get(Usuario, dados.vendedor_id)
+        if vendedor is None or not vendedor.ativo:
+            raise erro(422, "Vendedor inválido ou desativado.")
+        venda.vendedor = vendedor
+    if dados.comissao is None:
+        if comissao is not None:
+            db.delete(comissao)
+            db.flush()
+            db.expire(venda, ["comissao"])
+        return
+    valor = calcular_comissao(dados.comissao.regra, dados.comissao.valor, venda.valor, venda.lucro)
+    if comissao is None or comissao.status == StatusComissao.cancelada:
+        if comissao is not None:
+            db.delete(comissao)
+            db.flush()
+            db.expire(venda, ["comissao"])
+        venda.comissao = Comissao(
+            vendedor_id=dados.vendedor_id,
+            regra=dados.comissao.regra,
+            regra_valor=dados.comissao.valor,
+            valor=valor,
+            status=StatusComissao.pendente,
+        )
+        return
+    comissao.vendedor_id = dados.vendedor_id
+    comissao.regra = dados.comissao.regra
+    comissao.regra_valor = dados.comissao.valor
+    comissao.valor = valor
+
+
 def mudar_situacao(veiculo: Veiculo, nova: Situacao) -> None:
     if veiculo.situacao != nova:
         veiculo.situacao = nova
@@ -130,6 +186,8 @@ def _conferir_venda(
     vendedor = db.get(Usuario, vendedor_id)
     if vendedor is None or not vendedor.ativo:
         raise erro(422, "Vendedor inválido ou desativado.")
+    if "comissao" in dados.model_fields_set and not pode(usuario, P.comissoes_definir):
+        raise erro(status.HTTP_403_FORBIDDEN, "Só o dono e o gerente definem a comissão da venda.")
 
     data_venda = dados.data_venda or hoje()
     if data_venda > hoje():
@@ -176,14 +234,13 @@ def registrar_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) ->
     )
     db.add(venda)
     venda_pagamentos.gravar(db, venda, plano, usuario)
-    if vendedor.comissao_regra is not None and vendedor.comissao_valor is not None:
+    regra = regra_da_venda(dados, vendedor)
+    if regra is not None:
         venda.comissao = Comissao(
             vendedor_id=vendedor.id,
-            regra=vendedor.comissao_regra,
-            regra_valor=vendedor.comissao_valor,
-            valor=calcular_comissao(
-                vendedor.comissao_regra, vendedor.comissao_valor, dados.valor, lucro
-            ),
+            regra=regra[0],
+            regra_valor=regra[1],
+            valor=calcular_comissao(regra[0], regra[1], dados.valor, lucro),
             status=StatusComissao.pendente,
         )
     mudar_situacao(veiculo, Situacao.vendido)
@@ -240,11 +297,8 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
     lucro = calcular_lucro(dados.valor, veiculo.valor_compra, veiculo.total_custos)
     aliquota = aliquota_imposto(db)
     imposto = calcular_imposto(dados.valor, veiculo.valor_compra, aliquota)
-    comissao = None
-    if vendedor.comissao_regra is not None and vendedor.comissao_valor is not None:
-        comissao = calcular_comissao(
-            vendedor.comissao_regra, vendedor.comissao_valor, dados.valor, lucro
-        )
+    regra = regra_da_venda(dados, vendedor)
+    comissao = calcular_comissao(regra[0], regra[1], dados.valor, lucro) if regra else None
 
     moeda = venda_pagamentos.moeda
     vai: list[str] = []

@@ -1,12 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
+import { FormPagarComissao, FormVendedorComissao, type VendaParaComissao } from "@/components/comissoes/Comissao";
 import { usePode } from "@/components/Sessao";
 import { Aviso, Botao, Carregando, Cartao, Etiqueta, SeletorMes, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { STATUS_COMISSAO, data, mesAtual, mesLongo, mesVizinho, moeda, regraDescrita } from "@/lib/formato";
-import type { RelatorioComissoes } from "@/lib/tipos";
+import type { Comissao, RelatorioComissoes } from "@/lib/tipos";
 
 export default function Comissoes() {
   const pode = usePode();
@@ -16,12 +18,16 @@ export default function Comissoes() {
     keepPreviousData: true,
   });
   const { ocupado, erro, executar } = useAcao();
+  const [ajustando, setAjustando] = useState<VendaParaComissao | null>(null);
+  const [pagando, setPagando] = useState<Comissao | null>(null);
+  const define = pode("comissoes.definir");
 
-  const mudar = (id: number, acao: "pagar" | "desfazer-pagamento") =>
+  const desfazer = (id: number) =>
     executar(async () => {
-      await api(`/comissoes/${id}/${acao}`, { metodo: "POST" });
+      await api(`/comissoes/${id}/desfazer-pagamento`, { metodo: "POST" });
       await mutate();
     });
+  const semComissao = rel?.vendas_sem_comissao ?? [];
 
   return (
     <>
@@ -42,7 +48,7 @@ export default function Comissoes() {
       {error && <Aviso>{mensagemDe(error)}</Aviso>}
       <Aviso>{erro}</Aviso>
       {!rel && !error && <Carregando />}
-      {rel && rel.itens.length === 0 && <Vazio>Nenhuma comissão em {mesLongo(mes)}.</Vazio>}
+      {rel && rel.itens.length === 0 && semComissao.length === 0 && <Vazio>Nenhuma comissão em {mesLongo(mes)}.</Vazio>}
       {rel && rel.itens.length > 0 && (
         <div className="space-y-4">
           <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:max-w-3xl">
@@ -119,7 +125,9 @@ export default function Comissoes() {
             {rel.itens.map((c) => (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-3 py-4 sm:px-4">
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">{c.veiculo}</p>
+                  <Link href={`/estoque/${c.veiculo_id}`} className="block truncate font-semibold hover:text-azul">
+                    {c.veiculo}
+                  </Link>
                   <p className="mt-0.5 text-sm text-suave">
                     {data(c.data_venda)}
                     {todas && ` · ${c.vendedor.nome}`} · venda de {moeda(c.valor_venda)} ·{" "}
@@ -127,27 +135,36 @@ export default function Comissoes() {
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Etiqueta cor={c.status === "paga" ? "verde" : "amarelo"}>{STATUS_COMISSAO[c.status]}</Etiqueta>
+                  <Etiqueta cor={c.status === "paga" ? "verde" : "amarelo"}>
+                    {c.status === "paga" && c.paga_em ? `Paga em ${data(c.paga_em.slice(0, 10))}` : STATUS_COMISSAO[c.status]}
+                  </Etiqueta>
                   <b className="num font-semibold">{moeda(c.valor)}</b>
+                  {define && c.status === "pendente" && (
+                    <Botao
+                      tom="neutro"
+                      pequeno
+                      className="whitespace-nowrap"
+                      onClick={() =>
+                        setAjustando({
+                          id: c.venda_id,
+                          valor: c.valor_venda,
+                          lucro: c.lucro,
+                          vendedor: c.vendedor,
+                          comissao: { regra: c.regra, regra_valor: c.regra_valor },
+                          veiculo: c.veiculo,
+                        })
+                      }
+                    >
+                      Ajustar
+                    </Botao>
+                  )}
                   {pode("comissoes.pagar") &&
                     (c.status === "pendente" ? (
-                      <Botao
-                        tom="secundario"
-                        pequeno
-                        className="whitespace-nowrap"
-                        disabled={ocupado}
-                        onClick={() => mudar(c.id, "pagar")}
-                      >
+                      <Botao tom="secundario" pequeno className="whitespace-nowrap" onClick={() => setPagando(c)}>
                         Marcar paga
                       </Botao>
                     ) : (
-                      <Botao
-                        tom="fantasma"
-                        pequeno
-                        className="whitespace-nowrap"
-                        disabled={ocupado}
-                        onClick={() => mudar(c.id, "desfazer-pagamento")}
-                      >
+                      <Botao tom="fantasma" pequeno className="whitespace-nowrap" disabled={ocupado} onClick={() => desfazer(c.id)}>
                         Desfazer
                       </Botao>
                     ))}
@@ -156,6 +173,57 @@ export default function Comissoes() {
             ))}
           </Cartao>
         </div>
+      )}
+
+      {semComissao.length > 0 && (
+        <Cartao className="pad-cartao mt-4">
+          <h2 className="titulo-display text-[26px] sm:text-[28px]">Vendas sem comissão</h2>
+          <p className="mt-1 text-sm text-suave">
+            Vendas de {mesLongo(mes)} que ficaram sem comissão (o vendedor não tem regra em Equipe, ou a comissão foi
+            tirada). Defina aqui, se tiver.
+          </p>
+          <ul className="lista-pontilhada mt-3">
+            {semComissao.map((s) => (
+              <li key={s.venda_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5">
+                <div className="min-w-0">
+                  <Link href={`/estoque/${s.veiculo_id}`} className="block truncate font-semibold hover:text-azul">
+                    {s.veiculo}
+                  </Link>
+                  <p className="mt-0.5 text-sm text-suave">
+                    {data(s.data_venda)} · {s.vendedor.nome} · venda de {moeda(s.valor_venda)}
+                  </p>
+                </div>
+                <Botao
+                  tom="neutro"
+                  pequeno
+                  onClick={() =>
+                    setAjustando({
+                      id: s.venda_id,
+                      valor: s.valor_venda,
+                      lucro: s.lucro,
+                      vendedor: s.vendedor,
+                      comissao: null,
+                      veiculo: s.veiculo,
+                    })
+                  }
+                >
+                  Definir comissão
+                </Botao>
+              </li>
+            ))}
+          </ul>
+        </Cartao>
+      )}
+
+      {ajustando && (
+        <FormVendedorComissao venda={ajustando} aoFechar={() => setAjustando(null)} aoSalvar={() => mutate()} />
+      )}
+      {pagando && (
+        <FormPagarComissao
+          comissao={{ id: pagando.id, valor: pagando.valor, data_venda: pagando.data_venda, vendedor: pagando.vendedor.nome }}
+          aoFechar={() => setPagando(null)}
+          aoSalvar={() => mutate()}
+        />
       )}
     </>
   );

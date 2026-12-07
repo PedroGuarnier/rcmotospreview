@@ -6,7 +6,7 @@ from app import dois_fatores, schemas, sessoes
 from app.audit import registrar_evento
 from app.db import obter_db
 from app.models import Perfil, Usuario
-from app.permissoes import P, exigir, usuario_atual
+from app.permissoes import P, exigir, pode, usuario_atual
 from app.security import gerar_hash
 
 router = APIRouter(prefix="/usuarios", tags=["usuários"])
@@ -36,10 +36,22 @@ def _outro_dono_ativo(db: Session, exceto_id: int) -> bool:
     )
 
 
-@router.get("/vendedores", response_model=list[schemas.PessoaRef])
-def listar_vendedores(_: Usuario = Depends(usuario_atual), db: Session = Depends(obter_db)):
-    """Usuários ativos, para escolher o vendedor na baixa de venda."""
-    return db.scalars(select(Usuario).where(Usuario.ativo).order_by(Usuario.nome)).all()
+@router.get(
+    "/vendedores", response_model=list[schemas.VendedorOpcao], response_model_exclude_none=True
+)
+def listar_vendedores(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obter_db)):
+    """Usuários ativos, para escolher o vendedor na baixa de venda. A regra de comissão de
+    cada um só vem para quem define a comissão da venda (dono e gerente)."""
+    com_regra = pode(usuario, P.comissoes_definir)
+    return [
+        schemas.VendedorOpcao(
+            id=u.id,
+            nome=u.nome,
+            comissao_regra=u.comissao_regra if com_regra else None,
+            comissao_valor=u.comissao_valor if com_regra else None,
+        )
+        for u in db.scalars(select(Usuario).where(Usuario.ativo).order_by(Usuario.nome))
+    ]
 
 
 @router.get("", response_model=list[schemas.UsuarioOut])

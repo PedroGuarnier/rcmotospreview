@@ -1,6 +1,6 @@
 /** Estado da tela de venda e o corpo que vai para a API (POST /vendas e /vendas/previa). */
 import { centavos, paraApi, parcelaPrice } from "@/lib/venda";
-import type { Cliente, MeioPagamento, TipoPagamento, TipoVeiculo, ValorFipe } from "@/lib/tipos";
+import type { Cliente, ComissaoDefinir, MeioPagamento, TipoPagamento, TipoVeiculo, ValorFipe } from "@/lib/tipos";
 
 export interface DadosCliente {
   nome: string;
@@ -197,6 +197,8 @@ export function corpoDaVenda(args: {
   vendedorId: number;
   dataVenda: string;
   observacoes: string;
+  /** só quem define comissão: undefined = regra do vendedor; null = sem comissão */
+  comissao?: ComissaoDefinir | null;
 }): Record<string, unknown> {
   const valor = centavos(args.valor);
   const corpo: Record<string, unknown> = {
@@ -207,6 +209,7 @@ export function corpoDaVenda(args: {
     observacoes: texto(args.observacoes),
     pagamentos: args.partes.map(parteParaApi),
   };
+  if (args.comissao !== undefined) corpo.comissao = args.comissao;
   if (args.cliente) {
     // Cliente já cadastrado: só completa o que faltava (a API não troca o que já tem)
     const completar = clienteParaApi(args.dados, false);

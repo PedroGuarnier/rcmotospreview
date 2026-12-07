@@ -26,6 +26,9 @@ class P(enum.StrEnum):
     clientes_ver = "clientes.ver"
     comissoes_ver_todas = "comissoes.ver_todas"
     comissoes_pagar = "comissoes.pagar"
+    # Vendedor e comissão da venda: definir a % (ou valor) na venda, trocar o vendedor de uma
+    # venda registrada e lançar comissão em venda que ficou sem. Dono e gerente.
+    comissoes_definir = "comissoes.definir"
     painel_ver = "painel.ver"
     usuarios_gerir = "usuarios.gerir"
     aportes_ver = "aportes.ver"
@@ -90,6 +93,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.vendas_cancelar,
             P.clientes_ver,
             P.comissoes_ver_todas,
+            P.comissoes_definir,
             P.painel_ver,
             P.historico_veiculo_ver,
             P.cobranca_ver,

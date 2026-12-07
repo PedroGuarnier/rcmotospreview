@@ -26,6 +26,7 @@ export type Permissao =
   | "clientes.ver"
   | "comissoes.ver_todas"
   | "comissoes.pagar"
+  | "comissoes.definir"
   | "painel.ver"
   | "usuarios.gerir"
   | "aportes.ver"
@@ -156,6 +157,9 @@ export interface VeiculoDetalhe extends Veiculo {
     lucro: string | null;
     imposto: string | null;
     lucro_liquido: string | null;
+    /** comissoes.ver_todas ou a própria venda; `comissao_visivel` falso = não pode ver */
+    comissao: ComissaoResumo | null;
+    comissao_visivel: boolean;
   } | null;
   // avaliação FIPE guardada no veículo (referência; vê quem vê o estoque)
   fipe_codigo: string | null;
@@ -191,6 +195,19 @@ export interface ComissaoResumo {
   status: StatusComissao;
   regra: RegraComissao;
   regra_valor: string;
+  paga_em?: string | null;
+}
+
+/** Comissão de uma venda: a regra e o valor valem só para ela. */
+export interface ComissaoDefinir {
+  regra: RegraComissao;
+  valor: string;
+}
+
+/** Para escolher o vendedor; a regra de comissão só vem para quem define comissão. */
+export interface VendedorOpcao extends PessoaRef {
+  comissao_regra?: RegraComissao | null;
+  comissao_valor?: string | null;
 }
 
 export interface Venda {
@@ -296,6 +313,19 @@ export interface Comissao extends ComissaoResumo {
   data_venda: string;
   valor_venda: string;
   veiculo: string;
+  veiculo_id: number;
+  /** custos.ver */
+  lucro: string | null;
+}
+
+export interface VendaSemComissao {
+  venda_id: number;
+  data_venda: string;
+  valor_venda: string;
+  lucro: string | null;
+  veiculo: string;
+  veiculo_id: number;
+  vendedor: PessoaRef;
 }
 
 export interface ComissaoPorVendedor {
@@ -312,6 +342,8 @@ export interface RelatorioComissoes {
   por_vendedor: ComissaoPorVendedor[];
   total: string;
   pendente: string;
+  /** só para quem define comissão */
+  vendas_sem_comissao: VendaSemComissao[];
 }
 
 export interface Aportes {

@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { ListaEventos } from "@/components/Eventos";
 import { ParcelasDaVenda } from "@/components/cobranca/ParcelasDaVenda";
+import { VendedorEComissao } from "@/components/comissoes/Comissao";
 import { Documentos } from "@/components/documentos/Documentos";
 import { InteressadosDoVeiculo } from "@/components/interessados/InteressadosDoVeiculo";
 import { LinhaDoVeiculo } from "@/components/linha/LinhaDoVeiculo";
@@ -720,12 +721,16 @@ function Veiculo() {
           <Cartao className="pad-cartao border-verde/30 bg-verde/5">
             <p className="text-sm leading-relaxed">
               <b className="font-semibold">Vendido em {data(v.venda.data_venda)}</b> para {v.venda.cliente.nome} por{" "}
-              <b className="num font-semibold">{moeda(v.venda.valor)}</b> ({FORMA[v.venda.forma].toLowerCase()}) — vendedor:{" "}
-              {v.venda.vendedor.nome}.{" "}
+              <b className="num font-semibold">{moeda(v.venda.valor)}</b> ({FORMA[v.venda.forma].toLowerCase()}).{" "}
               <Link href="/vendas" className="font-semibold text-azul hover:underline">
                 Ver vendas
               </Link>
             </p>
+            <VendedorEComissao
+              venda={v.venda}
+              veiculo={`${v.marca} ${v.modelo}`}
+              aoMudar={() => Promise.all([mutate(), recarregarHistorico()])}
+            />
             <div className="mt-4">
               <DocumentosDaVenda vendaId={v.venda.id} />
             </div>

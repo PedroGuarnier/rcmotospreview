@@ -127,6 +127,40 @@ class _RegraComissaoMixin(BaseModel):
         return self
 
 
+class ComissaoDefinir(BaseModel):
+    """Comissão de uma venda: a regra e o valor (percentual ou R$) valem só para ela."""
+
+    regra: RegraComissao
+    valor: Valor
+
+    @model_validator(mode="after")
+    def _conferir(self) -> Self:
+        if self.regra != RegraComissao.valor_fixo and self.valor > 100:
+            raise ValueError("O percentual de comissão não pode passar de 100%.")
+        return self
+
+
+class VendedorDaVenda(BaseModel):
+    """Trocar o vendedor e/ou a comissão de uma venda registrada. `comissao` nula = sem
+    comissão nesta venda."""
+
+    vendedor_id: int
+    comissao: ComissaoDefinir | None
+
+
+class ComissaoPagar(BaseModel):
+    data: date | None = None  # padrão: hoje
+
+
+class VendedorOpcao(BaseModel):
+    """Para escolher o vendedor. A regra de comissão dele só vem para quem define comissão."""
+
+    id: int
+    nome: str
+    comissao_regra: RegraComissao | None = None
+    comissao_valor: Decimal | None = None
+
+
 class UsuarioCriar(_RegraComissaoMixin):
     nome: Texto
     email: EmailStr
@@ -260,6 +294,10 @@ class VendaDoVeiculo(BaseModel):
     lucro: Decimal | None = None
     imposto: Decimal | None = None
     lucro_liquido: Decimal | None = None
+    # comissoes.ver_todas ou a própria venda; `comissao_visivel` falso = não pode ver (não é
+    # "sem comissão")
+    comissao: "ComissaoResumo | None" = None
+    comissao_visivel: bool = False
 
 
 class VeiculoOut(BaseModel):
@@ -439,6 +477,9 @@ class VendaCriar(BaseModel):
     # Cliente escolhido: completa o que faltava no cadastro (CPF, endereço…), sem trocar o resto
     cliente_completar: ClienteAtualizar | None = None
     vendedor_id: int | None = None  # padrão: quem está registrando
+    # Comissão desta venda (só quem tem `comissoes.definir`). Sem o campo, vale a regra do
+    # vendedor; com o campo nulo, a venda fica sem comissão.
+    comissao: ComissaoDefinir | None = None
     valor: ValorPositivo
     data_venda: date | None = None  # padrão: hoje
     observacoes: TextoOpcional = None
@@ -580,6 +621,7 @@ class ComissaoResumo(BaseModel):
     status: StatusComissao
     regra: RegraComissao
     regra_valor: Decimal
+    paga_em: datetime | None = None
 
 
 class VeiculoRef(BaseModel):
@@ -680,6 +722,20 @@ class ComissaoOut(BaseModel):
     data_venda: date
     valor_venda: Decimal
     veiculo: str
+    veiculo_id: int
+    lucro: Decimal | None = None  # custos.ver (para a prévia ao ajustar a comissão)
+
+
+class VendaSemComissao(BaseModel):
+    """Venda ativa do mês sem comissão: em Comissões, quem define comissão pode lançar."""
+
+    venda_id: int
+    data_venda: date
+    valor_venda: Decimal
+    lucro: Decimal | None = None
+    veiculo: str
+    veiculo_id: int
+    vendedor: PessoaRef
 
 
 class ComissaoPorVendedor(BaseModel):
@@ -696,6 +752,7 @@ class RelatorioComissoes(BaseModel):
     por_vendedor: list[ComissaoPorVendedor]
     total: Decimal
     pendente: Decimal
+    vendas_sem_comissao: list[VendaSemComissao] = Field(default_factory=list)
 
 
 # ---------- Aportes ----------
