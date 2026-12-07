@@ -109,7 +109,7 @@ export interface Veiculo {
   laudo_valido: boolean;
   /** o site mostra o preço deste veículo (padrão: não) */
   mostrar_preco: boolean;
-  /** valor de compra ainda não informado: não vai à venda nem é vendido */
+  /** valor de compra ainda não informado: pode ir à venda, mas não é vendido */
   falta_valor_compra: boolean;
   valor_compra: string | null;
   total_custos: string | null;

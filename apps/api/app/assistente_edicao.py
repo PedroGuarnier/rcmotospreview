@@ -217,15 +217,7 @@ def conversar_edicao(
             paragrafos.append(f"Um dado não passou na conferência: {_frase_validacao(erro)}")
             return responder(None)
         except HTTPException as erro:
-            problema = str(erro.detail)
-            precisa_preco = "preço de venda" in problema and "preco_venda" not in finais
-            if precisa_preco and veiculo.preco_venda is None:
-                paragrafos.append(
-                    f"Para pôr {veiculo.descricao} à venda preciso do preço. Por quanto vai "
-                    "anunciar? Exemplo: 14.900."
-                )
-                return responder("preco_venda")
-            paragrafos.append(f"Assim não dá para salvar: {problema}")
+            paragrafos.append(f"Assim não dá para salvar: {erro.detail}")
             return responder(None)
         acao = "confirmar"
         paragrafos.append(f"Vou alterar {veiculo.descricao}: {_resumo(finais, veiculo)}.")

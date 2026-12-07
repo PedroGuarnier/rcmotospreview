@@ -114,9 +114,7 @@ def test_quadro_colunas_dias_na_etapa_e_parados(dono, db):
 def test_mover_pelo_quadro_segue_as_regras_da_edicao(dono, vendedor, financeiro):
     v = novo_veiculo(dono, situacao="preparacao", preco_venda=None)
     cartao = coluna(dono.get("/linha/quadro").json(), "preparacao")[0]
-    assert "preço" in cartao["bloqueio_a_venda"]
-    r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda"})
-    assert r.status_code == 422
+    assert cartao["bloqueio_a_venda"] is None  # sem preço vai à venda (site: "Quer saber mais?")
     # Vendedor e financeiro veem o quadro, mas não movem
     assert vendedor.get("/linha/quadro").status_code == 200
     assert financeiro.get("/linha/quadro").status_code == 200

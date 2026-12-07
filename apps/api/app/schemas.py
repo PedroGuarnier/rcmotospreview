@@ -183,7 +183,7 @@ class VeiculoCriar(BaseModel):
     placa: Placa = None
     chassi: Chassi = None
     renavam: Renavam = None
-    # vazio = a informar: o veículo não vai "à venda" nem é vendido sem ele
+    # vazio = a informar: o veículo pode ir "à venda" (site sem preço), mas não é vendido sem ele
     valor_compra: Valor | None = None
     data_compra: date | None = None
     preco_venda: ValorPositivo | None = None

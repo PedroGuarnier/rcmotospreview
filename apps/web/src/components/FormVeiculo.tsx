@@ -124,7 +124,7 @@ export function FormVeiculo({
           rotulo="Valor de compra"
           valor={valorCompra}
           aoMudar={setValorCompra}
-          dica="Ainda não sabe? Deixe em branco: sem ele o veículo não vai à venda"
+          dica="Ainda não sabe? Deixe em branco: sem ele o veículo não pode ser vendido"
         />
         <Campo rotulo="Data da compra" type="date" {...campo("data_compra")} />
         <CampoValor

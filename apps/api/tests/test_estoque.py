@@ -39,14 +39,19 @@ def test_validacoes(dono):
     assert "placa" in r.json()["detail"]
 
 
-def test_a_venda_exige_preco(dono):
-    r = dono.post("/veiculos", json={**VEICULO, "preco_venda": None})
-    assert r.status_code == 422
+def test_a_venda_sem_preco(dono):
+    """Decisão da loja (07/12/2026): o veículo vai à venda sem preço; o site mostra
+    "Quer saber mais?" e o WhatsApp."""
+    r = dono.post("/veiculos", json={**VEICULO, "placa": "SEM0P01", "preco_venda": None})
+    assert r.status_code == 201 and r.json()["preco_venda"] is None
     v = novo_veiculo(dono, preco_venda=None, situacao="preparacao")
-    assert dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda"}).status_code == 422
-    r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda", "preco_venda": "9000"})
-    assert r.status_code == 200
-    assert r.json()["situacao"] == "a_venda"
+    r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda"})
+    assert r.status_code == 200 and r.json()["situacao"] == "a_venda"
+    # o preço informado depois também pode sair de novo
+    r = dono.patch(f"/veiculos/{v['id']}", json={"preco_venda": "9000"})
+    assert r.status_code == 200 and r.json()["preco_venda"] == "9000"
+    r = dono.patch(f"/veiculos/{v['id']}", json={"preco_venda": None})
+    assert r.status_code == 200 and r.json()["preco_venda"] is None
 
 
 def test_situacao_vendido_so_pela_venda(dono):

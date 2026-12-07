@@ -119,15 +119,43 @@ def test_valor_da_planilha(texto, esperado):
     assert estoque_inicial.valor(texto) == esperado
 
 
-def test_planilha_sem_valores_entra_em_preparacao(pasta, dono, anonimo, db, capsys):
+def test_planilha_sem_valores_entra_a_venda_sem_preco_no_site(pasta, dono, anonimo, db, capsys):
     caminho = _planilha(pasta, "pop.webp;Honda;Pop 110i;;2025;Branca;;;;11.900,00;")
     assert estoque_inicial.executar(caminho, gravar=True) == 0
-    assert "faltam valor de compra" in capsys.readouterr().out
+    assert "falta valor de compra" in capsys.readouterr().out
     (pop,) = db.scalars(select(Veiculo)).all()
-    # nada chutado: sem valor de compra, fica fora do site, com o aviso no estoque
-    assert pop.valor_compra is None and pop.situacao == Situacao.preparacao
+    # nada chutado: sem valor de compra, aviso no estoque; no site, sem preço
+    assert pop.valor_compra is None and pop.situacao == Situacao.a_venda
     assert dono.get("/veiculos").json()[0]["falta_valor_compra"] is True
-    assert anonimo.get("/publico/veiculos").json()["veiculos"] == []
+    (no_site,) = anonimo.get("/publico/veiculos").json()["veiculos"]
+    assert no_site["modelo"] == "Pop 110i" and no_site["preco"] is None
+
+
+def test_carga_antiga_em_preparacao_passa_a_venda(pasta, dono, anonimo, db, capsys):
+    """Carga feita antes de 07/12/2026 deixou os veículos em preparação: rodar de novo põe à venda
+    (só os que estão em preparação; o resto fica como está)."""
+    caminho = _planilha(
+        pasta,
+        "pop.webp;Honda;Pop 110i;;2025;Branca;;;;;",
+        ";Yamaha;Crypton;;;Azul;;;;;",
+    )
+    assert estoque_inicial.executar(caminho, gravar=True) == 0
+    pop, crypton = db.scalars(select(Veiculo).order_by(Veiculo.id)).all()
+    for v, situacao in ((pop, "preparacao"), (crypton, "compra")):
+        assert dono.patch(f"/veiculos/{v.id}", json={"situacao": situacao}).status_code == 200
+    capsys.readouterr()
+
+    assert estoque_inicial.executar(caminho, gravar=False) == 0
+    saida = capsys.readouterr().out
+    assert "passaria para à venda" in saida and "0 para cadastrar e 1 para pôr à venda" in saida
+    db.expire_all()
+    assert pop.situacao == Situacao.preparacao  # sem --gravar, nada muda
+
+    assert estoque_inicial.executar(caminho, gravar=True) == 0
+    db.expire_all()
+    assert (pop.situacao, crypton.situacao) == (Situacao.a_venda, Situacao.compra)
+    catalogo = anonimo.get("/publico/veiculos").json()["veiculos"]
+    assert [v["modelo"] for v in catalogo] == ["Pop 110i"]
 
 
 def test_planilha_cadastra_com_ilustracao_e_e_idempotente(pasta, dono, anonimo, db):
@@ -144,12 +172,13 @@ def test_planilha_cadastra_com_ilustracao_e_e_idempotente(pasta, dono, anonimo, 
     assert pop.situacao == Situacao.a_venda and pop.preco_venda == Decimal("11900.00")
     assert pop.valor_compra == Decimal("9000.00") and pop.ano_modelo == 2025
     assert pop.ilustracao and (obter_config().uploads_dir / pop.ilustracao).is_file()
-    assert crypton.situacao == Situacao.preparacao and crypton.preco_venda is None
+    assert crypton.situacao == Situacao.a_venda and crypton.preco_venda is None
     assert crypton.ilustracao is None
 
-    # no site só o que está à venda, e o preço não aparece (a chave começa desligada)
+    # os dois no site, e o preço não aparece (a chave começa desligada)
     catalogo = anonimo.get("/publico/veiculos").json()["veiculos"]
-    assert [v["modelo"] for v in catalogo] == ["Pop 110i"]
+    assert sorted(v["modelo"] for v in catalogo) == ["Crypton", "Pop 110i"]
+    catalogo = [v for v in catalogo if v["modelo"] == "Pop 110i"]
     assert catalogo[0]["ilustracao_url"].endswith(".png")
     assert catalogo[0]["preco"] is None and "11900" not in str(catalogo)
 
@@ -173,4 +202,4 @@ def test_planilha_padrao_do_repositorio_tem_os_desenhos():
     for linha in linhas:
         assert linha.ilustracao is not None and linha.ilustracao.is_file()
         assert linha.erros == [] and linha.dados is not None
-        assert linha.dados.situacao == Situacao.preparacao
+        assert linha.dados.situacao == Situacao.a_venda

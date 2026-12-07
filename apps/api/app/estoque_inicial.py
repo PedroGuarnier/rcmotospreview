@@ -9,13 +9,15 @@ português salva), com os desenhos em `estoque_inicial/ilustracoes/`. Colunas:
 
     ilustracao;marca;modelo;ano_fabricacao;ano_modelo;cor;km;placa;valor_compra;preco_venda;observacoes
 
-- `valor_compra` e `preco_venda` podem ficar em branco: nada é chutado. O veículo entra em
-  "preparação" (fora do site) com o aviso "falta valor de compra" no estoque, e a equipe
-  informa os valores na tela do veículo.
-- Com os dois valores o veículo entra "à venda" e aparece no site (o preço só aparece no site
-  se alguém ligar "Mostrar preço no site" no veículo).
+- `valor_compra` e `preco_venda` podem ficar em branco: nada é chutado. A equipe informa os
+  valores na tela do veículo (sem valor de compra o estoque avisa e a venda não é registrada).
+- Todo veículo da planilha entra "à venda" e aparece no site (decisão da loja, 07/12/2026). O
+  preço só aparece no site se alguém ligar "Mostrar preço no site" no veículo; sem isso, o site
+  mostra "Quer saber mais?" e o WhatsApp.
 - Pode rodar de novo: o veículo que já existe (mesma placa, ou mesma marca, modelo, anos e cor)
-  é pulado. O cadastro passa por `criar_veiculo`, como na tela: audit log com o dono como autor.
+  não é cadastrado de novo; se ainda estiver em "preparação" (carga antiga, de antes dessa
+  decisão), passa para "à venda". Cadastro e mudança passam por `criar_veiculo` e
+  `atualizar_veiculo`, como na tela: audit log com o dono como autor.
 """
 
 import argparse
@@ -25,13 +27,14 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy import select
 
 from app import fotos, schemas
 from app.db import SessionLocal
 from app.models import Perfil, Situacao, TipoVeiculo, Usuario, Veiculo
-from app.rotas.veiculos import criar_veiculo
+from app.rotas.veiculos import atualizar_veiculo, criar_veiculo
 
 PASTA = Path(__file__).resolve().parent.parent / "estoque_inicial"
 PLANILHA_PADRAO = PASTA / "estoque.csv"
@@ -130,9 +133,7 @@ def _interpretar(numero: int, campo: dict[str, str], pasta: Path) -> Linha:
                 cor=campo["cor"] or None,
                 placa=campo["placa"] or None,
                 observacoes=campo["observacoes"] or None,
-                situacao=Situacao.a_venda
-                if numeros["valor_compra"] is not None and numeros["preco_venda"]
-                else Situacao.preparacao,
+                situacao=Situacao.a_venda,
                 **numeros,
             )
         except ValidationError as exc:
@@ -182,7 +183,11 @@ def _faltam(dados: schemas.VeiculoCriar) -> str:
         for nome, valor in (("valor de compra", dados.valor_compra), ("preço", dados.preco_venda))
         if valor is None
     ]
-    return " e ".join(faltam)
+    return (
+        f" (falta{'m' if len(faltam) > 1 else ''} {' e '.join(faltam)} no sistema)"
+        if faltam
+        else ""
+    )
 
 
 def executar(caminho: Path, gravar: bool) -> int:
@@ -199,18 +204,33 @@ def executar(caminho: Path, gravar: bool) -> int:
         if autor is None:
             print("Crie o dono antes (python -m app.seed).")
             return 1
-        novos = 0
+        novos = mudados = 0
         for linha in linhas:
             assert linha.dados is not None
             existente = ja_existe(db, linha.dados)
             if existente is not None:
-                print(f"= {linha.nome}: já está no estoque (veículo {existente.id}), pulei.")
+                if existente.situacao != Situacao.preparacao:
+                    print(f"= {linha.nome}: já está no estoque (veículo {existente.id}), pulei.")
+                    continue
+                qual = f"{linha.nome} (veículo {existente.id})"
+                if gravar:
+                    try:
+                        atualizar_veiculo(
+                            db,
+                            existente,
+                            schemas.VeiculoAtualizar(situacao=Situacao.a_venda),
+                            autor,
+                        )
+                    except HTTPException as exc:
+                        db.rollback()
+                        print(f"! {qual}: ficou em preparação: {exc.detail}")
+                        continue
+                    print(f"> {qual}: passou para à venda (no site).")
+                else:
+                    print(f"> {qual}: em preparação, passaria para à venda.")
+                mudados += 1
                 continue
-            onde = (
-                "à venda (no site)"
-                if linha.dados.situacao == Situacao.a_venda
-                else "preparação (faltam " + _faltam(linha.dados) + ")"
-            )
+            onde = "à venda (no site)" + _faltam(linha.dados)
             if gravar:
                 veiculo = cadastrar(db, linha, autor)
                 print(f"+ {linha.nome}: cadastrado como veículo {veiculo.id}, {onde}.")
@@ -218,7 +238,10 @@ def executar(caminho: Path, gravar: bool) -> int:
                 print(f"+ {linha.nome}: seria cadastrado, {onde}.")
             novos += 1
     if not gravar:
-        print(f"\n{novos} para cadastrar. Para gravar de verdade: --gravar")
+        print(
+            f"\n{novos} para cadastrar e {mudados} para pôr à venda. "
+            "Para gravar de verdade: --gravar"
+        )
     return 0
 
 

@@ -84,8 +84,6 @@ def _bloqueio_a_venda(veiculo: Veiculo) -> str | None:
     """Por que o veículo não pode ir "à venda" agora (com os débitos já carregados)."""
     if veiculo.venda_ativa is not None:
         return "Veículo vendido."
-    if veiculo.preco_venda is None:
-        return "Informe o preço de venda antes de colocar o veículo à venda."
     if veiculo.situacao == Situacao.a_venda:
         return None
     return linha.frase_bloqueio([d for d in veiculo.debitos if d.situacao == SituacaoDebito.aberto])

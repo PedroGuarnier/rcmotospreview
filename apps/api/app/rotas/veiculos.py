@@ -144,20 +144,14 @@ def _conferir_duplicados(db: Session, placa: str | None, chassi: str | None, ign
             )
 
 
-_PRECO_ATUAL = object()
-
-
 def _conferir_situacao(
     veiculo: Veiculo,
     nova: Situacao,
-    preco_venda: object = _PRECO_ATUAL,
-    valor_compra: object = _PRECO_ATUAL,
 ) -> None:
     """Regras da linha do veículo que valem para mudança manual de situação.
 
-    `preco_venda`/`valor_compra`: o que o veículo vai ter (na alteração, antes de gravar)."""
-    preco = veiculo.preco_venda if preco_venda is _PRECO_ATUAL else preco_venda
-    compra = veiculo.valor_compra if valor_compra is _PRECO_ATUAL else valor_compra
+    "À venda" não exige preço nem valor de compra (decisão da loja, 07/12/2026: o veículo aparece
+    no site com "Quer saber mais?"); o valor de compra só é exigido para registrar a venda."""
     vendido = veiculo.venda_ativa is not None
     if vendido and nova not in SITUACOES_VENDIDO:
         raise HTTPException(
@@ -168,16 +162,6 @@ def _conferir_situacao(
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Esta situação só vale para veículo vendido. Registre a venda primeiro.",
-        )
-    if nova == Situacao.a_venda and compra is None:
-        raise HTTPException(
-            422,
-            "Informe o valor de compra antes de colocar o veículo à venda (o lucro sai dele).",
-        )
-    if nova == Situacao.a_venda and preco is None:
-        raise HTTPException(
-            422,
-            "Informe o preço de venda antes de colocar o veículo à venda.",
         )
     if nova == Situacao.a_venda and veiculo.situacao != Situacao.a_venda:
         # Débito da compra em aberto (IPVA, licenciamento, multa) segura o veículo.
@@ -271,17 +255,13 @@ def conferir_atualizacao(db: Session, veiculo: Veiculo, campos: dict) -> None:
             raise HTTPException(422, "O valor de compra não pode ser apagado, só corrigido.")
         del campos["valor_compra"]
     _conferir_duplicados(db, campos.get("placa"), campos.get("chassi"), ignorar_id=veiculo.id)
-    preco = campos["preco_venda"] if "preco_venda" in campos else veiculo.preco_venda
-    if veiculo.situacao == Situacao.a_venda and preco is None:
-        raise HTTPException(422, "Veículo à venda precisa ter preço de venda.")
     nova_situacao = campos.get("situacao")
     if nova_situacao is not None and nova_situacao != veiculo.situacao:
         if nova_situacao == Situacao.vendido:
             raise HTTPException(
                 status.HTTP_409_CONFLICT, "Para marcar como vendido, registre a venda."
             )
-        compra = campos["valor_compra"] if "valor_compra" in campos else veiculo.valor_compra
-        _conferir_situacao(veiculo, nova_situacao, preco, compra)
+        _conferir_situacao(veiculo, nova_situacao)
 
 
 def atualizar_veiculo(

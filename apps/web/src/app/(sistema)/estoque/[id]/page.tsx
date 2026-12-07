@@ -474,7 +474,7 @@ function Procedencia({ v }: { v: VeiculoDetalhe }) {
   );
 }
 
-/** Veículo que entrou sem o valor de compra: não vai à venda nem é vendido até alguém informar. */
+/** Veículo que entrou sem o valor de compra: pode ir à venda (site sem preço), mas não é vendido até alguém informar. */
 function AvisoFaltaCompra({ v, aoEditar }: { v: VeiculoDetalhe; aoEditar?: () => void }) {
   if (!v.falta_valor_compra) return null;
   return (
@@ -483,7 +483,7 @@ function AvisoFaltaCompra({ v, aoEditar }: { v: VeiculoDetalhe; aoEditar?: () =>
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-bloco bg-amarelo/25 px-5 py-4 text-sm"
     >
       <p className="min-w-0 flex-1 basis-64">
-        Falta o valor de compra. Sem ele o veículo não vai à venda nem pode ser vendido (o lucro sai dele).
+        Falta o valor de compra. Sem ele o veículo não pode ser vendido (o lucro sai dele).
       </p>
       {aoEditar && (
         <Botao tom="secundario" pequeno onClick={aoEditar}>

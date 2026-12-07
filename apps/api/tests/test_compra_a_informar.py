@@ -3,7 +3,7 @@
 from tests.conftest import nova_venda, novo_veiculo
 
 
-def test_veiculo_sem_valor_de_compra_nao_vai_a_venda_nem_vende(dono, vendedor):
+def test_veiculo_sem_valor_de_compra_vai_a_venda_mas_nao_vende(dono, vendedor, anonimo):
     v = novo_veiculo(dono, valor_compra=None, situacao="preparacao")
     assert v["valor_compra"] is None and v["custo_total"] is None
     assert v["falta_valor_compra"] is True and v["lucro_previsto"] is None
@@ -11,17 +11,29 @@ def test_veiculo_sem_valor_de_compra_nao_vai_a_venda_nem_vende(dono, vendedor):
     visto = vendedor.get(f"/veiculos/{v['id']}").json()
     assert visto["falta_valor_compra"] is True and visto["valor_compra"] is None
 
+    # vai à venda e aparece no site (decisão da loja, 07/12/2026), mas não é vendido
     r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda"})
+    assert r.status_code == 200 and r.json()["situacao"] == "a_venda"
+    assert v["id"] in [p["id"] for p in anonimo.get("/publico/veiculos").json()["veiculos"]]
+    r = dono.post(
+        "/vendas",
+        json={
+            "veiculo_id": v["id"],
+            "cliente_novo": {"nome": "Maria Compradora", "telefone": "(86) 99999-0001"},
+            "valor": "14500.00",
+            "forma": "a_vista",
+        },
+    )
     assert r.status_code == 422 and "valor de compra" in r.json()["detail"]
     r = dono.post("/veiculos", json={**_basico(), "valor_compra": None, "situacao": "a_venda"})
-    assert r.status_code == 422 and "valor de compra" in r.json()["detail"]
+    assert r.status_code == 201
 
     # editar outro campo com o valor ainda em branco funciona (o formulário manda null)
     r = dono.patch(f"/veiculos/{v['id']}", json={"km": 1000, "valor_compra": None})
     assert r.status_code == 200 and r.json()["km"] == 1000
 
     # informado o valor, vai à venda e vende normalmente, com o lucro certo
-    r = dono.patch(f"/veiculos/{v['id']}", json={"valor_compra": "10000.00", "situacao": "a_venda"})
+    r = dono.patch(f"/veiculos/{v['id']}", json={"valor_compra": "10000.00"})
     assert r.status_code == 200, r.text
     assert r.json()["falta_valor_compra"] is False and r.json()["lucro_previsto"] == "4900.00"
     # o valor informado não se apaga

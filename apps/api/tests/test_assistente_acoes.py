@@ -372,7 +372,7 @@ def test_alteracoes_por_mensagem(dono, db, mensagem, campo, antes, depois):
     assert conversa.dizer("sim")["acao"] == "atualizado"
 
 
-def test_por_a_venda_sem_preco_pede_o_preco(dono, db):
+def test_por_a_venda_sem_preco_deixa(dono, db):
     novo_veiculo(
         dono,
         modelo="Biz 125",
@@ -383,25 +383,18 @@ def test_por_a_venda_sem_preco_pede_o_preco(dono, db):
     )
     conversa = Conversa(dono)
     r = conversa.dizer("põe a Biz 125 branca à venda")
-    assert r["acao"] == "nenhuma" and r["estado"]["aguardando"] == "preco_venda"
-    assert "preciso do preço" in r["resposta"]
-    r = conversa.dizer("9.900")
-    assert antes_e_depois(r) == {
-        "preco_venda": ("—", "R$ 9.900,00"),
-        "situacao": ("Preparação", "À venda"),
-        "lucro_previsto": ("—", "-R$ 1.600,00"),
-    }
+    assert antes_e_depois(r) == {"situacao": ("Preparação", "À venda")}
     assert r["acao"] == "confirmar"
     assert conversa.dizer("sim")["acao"] == "atualizado"
     db.expire_all()
     veiculo = db.scalar(select(Veiculo))
-    assert (veiculo.situacao, veiculo.preco_venda) == (Situacao.a_venda, Decimal("9900.00"))
+    assert (veiculo.situacao, veiculo.preco_venda) == (Situacao.a_venda, None)
 
 
-def test_tirar_preco_de_veiculo_a_venda_nao_deixa(dono):
+def test_tirar_preco_de_veiculo_a_venda_deixa(dono):
     novo_veiculo(dono)
     r = Conversa(dono).dizer("tira o preço da cg placa abc1d23")
-    assert "Veículo à venda precisa ter preço de venda" in r["resposta"] and r["pronto"] is False
+    assert r["acao"] == "confirmar" and antes_e_depois(r)["preco_venda"][1] == "—"
 
 
 def test_alteracao_com_dois_veiculos_pergunta(dono):
@@ -442,13 +435,11 @@ def test_patch_do_formulario_continua_igual(dono, db):
     """A edição foi extraída para `atualizar_veiculo`: o formulário não pode notar diferença."""
     v = novo_veiculo(dono, situacao="preparacao", preco_venda=None)
     r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "a_venda"})
-    assert r.status_code == 422 and "preço de venda" in r.json()["detail"]
-    r = dono.patch(f"/veiculos/{v['id']}", json={"preco_venda": "15000", "situacao": "a_venda"})
     assert r.status_code == 200 and r.json()["situacao"] == "a_venda"
-    r = dono.patch(f"/veiculos/{v['id']}", json={"preco_venda": None})
-    assert (
-        r.status_code == 422 and r.json()["detail"] == "Veículo à venda precisa ter preço de venda."
-    )
+    r = dono.patch(f"/veiculos/{v['id']}", json={"preco_venda": "15000"})
+    assert r.status_code == 200 and r.json()["preco_venda"] == "15000"
+    r = dono.patch(f"/veiculos/{v['id']}", json={"situacao": "compra"})
+    assert r.status_code == 200 and r.json()["situacao"] == "compra"
 
 
 # ---------- Cadastro: data da compra e marca fora do catálogo ----------
