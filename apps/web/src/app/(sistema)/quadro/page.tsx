@@ -2,13 +2,35 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { PONTO, PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
-import { Aviso, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, classeBotao, Chip } from "@/components/ui";
+import {
+  Aviso,
+  CLASSE_CAMPO,
+  Carregando,
+  Etiqueta,
+  Titulo,
+  classeBotao,
+  Chip,
+} from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
-import { COR_SITUACAO, SITUACAO, SITUACOES_ESTOQUE, moeda, placa } from "@/lib/formato";
+import {
+  COR_SITUACAO,
+  SITUACAO,
+  SITUACOES_ESTOQUE,
+  moeda,
+  placa,
+} from "@/lib/formato";
 import type { CartaoQuadro, Quadro, Situacao, TipoVeiculo } from "@/lib/tipos";
 
 const ETAPAS_VENDIDO: Situacao[] = ["pos_venda", "concluido"];
@@ -26,23 +48,71 @@ function MenuMover({
 }) {
   const pode = usePode();
   const menu = useRef<HTMLDetailsElement>(null);
+  const botao = useRef<HTMLElement>(null);
   const lista = useRef<HTMLDivElement>(null);
   const [aberto, setAberto] = useState(false);
-  const destinos = (c.vendido ? ETAPAS_VENDIDO : SITUACOES_ESTOQUE).filter((s) => s !== c.situacao);
+  // A lista fica "fixed" na tela, calculada a partir do botão: dentro da coluna (que rola e corta
+  // o que passa da borda) ela ficava cortada dos lados e escondida embaixo.
+  const [posicao, setPosicao] = useState<React.CSSProperties | null>(null);
+  const destinos = (c.vendido ? ETAPAS_VENDIDO : SITUACOES_ESTOQUE).filter(
+    (s) => s !== c.situacao,
+  );
 
-  // Fecha ao clicar fora ou com Esc.
+  const posicionar = useCallback(() => {
+    const r = botao.current?.getBoundingClientRect();
+    if (!r) return;
+    const margem = 8;
+    const largura = Math.min(256, window.innerWidth - 2 * margem);
+    const left = Math.min(
+      Math.max(margem, r.right - largura),
+      window.innerWidth - largura - margem,
+    );
+    // no celular, a barra de baixo (5rem) cobre o fim da tela
+    const rodape = window.matchMedia("(min-width: 1024px)").matches
+      ? margem
+      : 88;
+    const abaixo = window.innerHeight - r.bottom - rodape;
+    const acima = r.top - 72;
+    if (abaixo >= 240 || abaixo >= acima) {
+      setPosicao({
+        left,
+        width: largura,
+        top: r.bottom + 6,
+        maxHeight: Math.max(160, abaixo - 6),
+      });
+    } else {
+      setPosicao({
+        left,
+        width: largura,
+        bottom: window.innerHeight - r.top + 6,
+        maxHeight: Math.max(160, acima - 6),
+      });
+    }
+  }, []);
+
+  // Fecha ao clicar fora, com Esc, ao rolar a página/coluna ou ao mudar o tamanho da janela
+  // (a lista é fixa na tela e ficaria longe do botão).
   useEffect(() => {
     if (!aberto) return;
     const fechar = () => {
       if (menu.current) menu.current.open = false;
     };
-    const clique = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && fechar();
+    const clique = (e: MouseEvent | TouchEvent) =>
+      !menu.current?.contains(e.target as Node) && fechar();
     const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    const rolagem = (e: Event) =>
+      !lista.current?.contains(e.target as Node) && fechar();
     document.addEventListener("mousedown", clique);
+    document.addEventListener("touchstart", clique, { passive: true });
     document.addEventListener("keydown", tecla);
+    window.addEventListener("scroll", rolagem, true);
+    window.addEventListener("resize", fechar);
     return () => {
       document.removeEventListener("mousedown", clique);
+      document.removeEventListener("touchstart", clique);
       document.removeEventListener("keydown", tecla);
+      window.removeEventListener("scroll", rolagem, true);
+      window.removeEventListener("resize", fechar);
     };
   }, [aberto]);
 
@@ -52,17 +122,12 @@ function MenuMover({
       className="relative"
       onToggle={(e) => {
         const abriu = e.currentTarget.open;
+        if (abriu) posicionar();
         setAberto(abriu);
-        // Só apresentação: perto do fim da tela, rola até o menu aparecer inteiro (acima da barra do celular).
-        if (abriu) {
-          const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-          requestAnimationFrame(() =>
-            lista.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: suave ? "smooth" : "auto" }),
-          );
-        }
       }}
     >
       <summary
+        ref={botao}
         className={`${classeBotao("neutro", true)} cursor-pointer list-none [&::-webkit-details-marker]:hidden ${
           ocupado ? "pointer-events-none opacity-50" : ""
         }`}
@@ -71,7 +136,8 @@ function MenuMover({
       </summary>
       <div
         ref={lista}
-        className="absolute right-0 z-20 mt-1.5 w-64 scroll-mb-[calc(5rem+env(safe-area-inset-bottom))] scroll-mt-20 rounded-bloco border-[1.5px] border-borda bg-white p-2 lg:scroll-mb-4"
+        style={posicao ?? undefined}
+        className="fixed z-40 overflow-y-auto overscroll-contain rounded-bloco border-[1.5px] border-borda bg-white p-2"
       >
         <p className="sobre px-3 pb-1.5 pt-2 text-suave">Mover para</p>
         {destinos.map((s) => {
@@ -87,8 +153,14 @@ function MenuMover({
               }}
               className="block min-h-11 w-full rounded-2xl px-3 py-2.5 text-left text-sm hover:bg-gelo disabled:cursor-not-allowed disabled:hover:bg-transparent lg:min-h-0 lg:py-2"
             >
-              <span className={bloqueio ? "text-suave" : ""}>{SITUACAO[s]}</span>
-              {bloqueio && <span className="mt-0.5 block text-xs text-vermelho">{bloqueio}</span>}
+              <span className={bloqueio ? "text-suave" : ""}>
+                {SITUACAO[s]}
+              </span>
+              {bloqueio && (
+                <span className="mt-0.5 block text-xs text-vermelho">
+                  {bloqueio}
+                </span>
+              )}
             </button>
           );
         })}
@@ -133,7 +205,13 @@ function Cartao({
           {/* Sem foto: fica só o fundo gelo (o nome do veículo está ao lado) */}
           {c.foto_capa && (
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
-            <img src={c.foto_capa} alt="" loading="lazy" className="size-full object-cover" draggable={false} />
+            <img
+              src={c.foto_capa}
+              alt=""
+              loading="lazy"
+              className="size-full object-cover"
+              draggable={false}
+            />
           )}
         </div>
         <div className="min-w-0">
@@ -143,7 +221,9 @@ function Cartao({
           <p className="mt-0.5 truncate text-xs text-suave">
             {[c.ano_modelo, placa(c.placa)].filter(Boolean).join(" · ")}
           </p>
-          {c.preco_venda && !c.vendido && <p className="num text-sm font-semibold">{moeda(c.preco_venda)}</p>}
+          {c.preco_venda && !c.vendido && (
+            <p className="num text-sm font-semibold">{moeda(c.preco_venda)}</p>
+          )}
         </div>
       </Link>
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
@@ -151,7 +231,9 @@ function Cartao({
           <Etiqueta cor="laranja">Parado há {c.dias_na_etapa} dias</Etiqueta>
         ) : (
           <span className="text-suave">
-            {c.dias_na_etapa === 0 ? "entrou hoje" : `há ${c.dias_na_etapa} ${c.dias_na_etapa === 1 ? "dia" : "dias"}`}{" "}
+            {c.dias_na_etapa === 0
+              ? "entrou hoje"
+              : `há ${c.dias_na_etapa} ${c.dias_na_etapa === 1 ? "dia" : "dias"}`}{" "}
             nesta etapa
           </span>
         )}
@@ -159,15 +241,31 @@ function Cartao({
       {visiveis.length > 0 && (
         <ul className="mt-2 space-y-1.5">
           {visiveis.map((p) => (
-            <li key={`${p.tipo}-${p.titulo}`} className="flex items-start gap-1.5 text-xs leading-snug">
-              <i aria-hidden className={`mt-1 size-2 shrink-0 rounded-full ${PONTO[p.gravidade]}`} />
-              <span className={p.gravidade === "vermelho" ? "font-semibold text-vermelho" : ""}>{p.titulo}</span>
+            <li
+              key={`${p.tipo}-${p.titulo}`}
+              className="flex items-start gap-1.5 text-xs leading-snug"
+            >
+              <i
+                aria-hidden
+                className={`mt-1 size-2 shrink-0 rounded-full ${PONTO[p.gravidade]}`}
+              />
+              <span
+                className={
+                  p.gravidade === "vermelho"
+                    ? "font-semibold text-vermelho"
+                    : ""
+                }
+              >
+                {p.titulo}
+              </span>
             </li>
           ))}
           {c.pendencias.length > visiveis.length && (
             <li className="pl-3.5 text-xs text-suave">
               + {c.pendencias.length - visiveis.length}{" "}
-              {c.pendencias.length - visiveis.length === 1 ? "pendência" : "pendências"}
+              {c.pendencias.length - visiveis.length === 1
+                ? "pendência"
+                : "pendências"}
             </li>
           )}
         </ul>
@@ -215,7 +313,9 @@ function Coluna({
         if (id) aoSoltar(id, situacao);
       }}
       className={`flex min-h-40 flex-col rounded-cartao border-[1.5px] p-2.5 transition-colors lg:h-full lg:min-h-0 lg:w-[17rem] lg:shrink-0 lg:p-3 ${
-        sobre ? "border-azul/50 bg-azul/10" : "border-transparent bg-tinta/[0.04]"
+        sobre
+          ? "border-azul/50 bg-azul/10"
+          : "border-transparent bg-tinta/[0.04]"
       }`}
     >
       <header className="mb-3 hidden shrink-0 items-center justify-between px-2 pt-1 lg:flex">
@@ -223,18 +323,27 @@ function Coluna({
         <span className="num text-sm font-semibold text-suave">{total}</span>
       </header>
       {cartoes.length === 0 ? (
-        <p className="px-1 py-6 text-center text-sm text-suave">Nenhum veículo.</p>
+        <p className="px-1 py-6 text-center text-sm text-suave">
+          Nenhum veículo.
+        </p>
       ) : (
         // No computador cada coluna rola sozinha: o quadro cabe na tela e a barra de lado fica à vista.
         <div className="space-y-2.5 lg:-mx-1 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1 lg:pb-1">
           {cartoes.map((c) => (
-            <Cartao key={c.id} c={c} editar={editar} ocupado={ocupado} aoMover={aoMover} />
+            <Cartao
+              key={c.id}
+              c={c}
+              editar={editar}
+              ocupado={ocupado}
+              aoMover={aoMover}
+            />
           ))}
         </div>
       )}
       {situacao === "concluido" && total > cartoes.length && (
         <p className="mt-3 shrink-0 px-2 text-xs text-suave">
-          Mostrando os concluídos dos últimos 60 dias e os com pendência ({cartoes.length} de {total}).
+          Mostrando os concluídos dos últimos 60 dias e os com pendência (
+          {cartoes.length} de {total}).
         </p>
       )}
     </section>
@@ -247,7 +356,9 @@ function Conteudo() {
   const params = useSearchParams();
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState<TipoVeiculo | "">("");
-  const [soPendentes, setSoPendentes] = useState(params.get("pendentes") === "1");
+  const [soPendentes, setSoPendentes] = useState(
+    params.get("pendentes") === "1",
+  );
   const [soParados, setSoParados] = useState(false);
   const [etapaCelular, setEtapaCelular] = useState<Situacao>("a_venda");
   const trilho = useRef<HTMLDivElement>(null);
@@ -267,8 +378,12 @@ function Conteudo() {
   // Celular: a etapa escolhida fica à vista no trilho de etapas (que rola de lado).
   const carregou = !!q;
   useEffect(() => {
-    const escolhida = trilho.current?.querySelector<HTMLElement>("[aria-pressed=true]");
-    if (trilho.current && escolhida) trilho.current.scrollLeft = escolhida.offsetLeft - trilho.current.offsetLeft - 16;
+    const escolhida = trilho.current?.querySelector<HTMLElement>(
+      "[aria-pressed=true]",
+    );
+    if (trilho.current && escolhida)
+      trilho.current.scrollLeft =
+        escolhida.offsetLeft - trilho.current.offsetLeft - 16;
   }, [etapaCelular, carregou]);
 
   // Computador: o quadro ocupa o resto da tela (do topo dele até o pé da janela). Só apresentação.
@@ -277,7 +392,10 @@ function Conteudo() {
     if (!el) return;
     const topo = el.getBoundingClientRect().top + window.scrollY;
     setAltura(Math.max(360, window.innerHeight - topo - 24));
-    setBordas({ inicio: el.scrollLeft <= 1, fim: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
+    setBordas({
+      inicio: el.scrollLeft <= 1,
+      fim: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+    });
   }, []);
   useLayoutEffect(() => {
     medir();
@@ -288,9 +406,14 @@ function Conteudo() {
   function andar(sentido: 1 | -1) {
     const el = quadro.current;
     if (!el) return;
-    const coluna = el.querySelector("section")?.getBoundingClientRect().width ?? 272;
-    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({ left: sentido * (coluna + 12) * 2, behavior: suave ? "smooth" : "auto" });
+    const coluna =
+      el.querySelector("section")?.getBoundingClientRect().width ?? 272;
+    const suave = !window.matchMedia("(prefers-reduced-motion: reduce)")
+      .matches;
+    el.scrollBy({
+      left: sentido * (coluna + 12) * 2,
+      behavior: suave ? "smooth" : "auto",
+    });
   }
 
   // Arrastando um cartão perto da borda do quadro, ele anda sozinho para o lado.
@@ -308,7 +431,10 @@ function Conteudo() {
     setOcupado(true);
     setErro("");
     try {
-      await api(`/veiculos/${c.id}`, { metodo: "PATCH", corpo: { situacao: para } });
+      await api(`/veiculos/${c.id}`, {
+        metodo: "PATCH",
+        corpo: { situacao: para },
+      });
       await Promise.all([mutate(), mutar("/linha/pendencias")]);
     } catch (e) {
       setErro(`${c.marca} ${c.modelo}: ${mensagemDe(e)}`);
@@ -335,7 +461,10 @@ function Conteudo() {
   }
 
   const filtrar = (cartoes: CartaoQuadro[]) =>
-    cartoes.filter((c) => (!soPendentes || c.pendencias.length > 0) && (!soParados || c.parado));
+    cartoes.filter(
+      (c) =>
+        (!soPendentes || c.pendencias.length > 0) && (!soParados || c.parado),
+    );
 
   return (
     <>
@@ -360,7 +489,10 @@ function Conteudo() {
           <Chip ativo={tipo === "carro"} onClick={() => setTipo("carro")}>
             Carros
           </Chip>
-          <Chip ativo={soPendentes} onClick={() => setSoPendentes(!soPendentes)}>
+          <Chip
+            ativo={soPendentes}
+            onClick={() => setSoPendentes(!soPendentes)}
+          >
             Com pendência
           </Chip>
           <Chip ativo={soParados} onClick={() => setSoParados(!soParados)}>
@@ -383,10 +515,20 @@ function Conteudo() {
         <>
           <div className="mb-4 flex items-center justify-between gap-3">
             <p className="pl-1 text-xs text-suave">
-              Destaque laranja: parado há {q.dias_parado_alerta} dias ou mais na mesma etapa.
-              {editar && <span className="hidden lg:inline"> Arraste o cartão para outra coluna ou use “Mover”.</span>}
+              Destaque laranja: parado há {q.dias_parado_alerta} dias ou mais na
+              mesma etapa.
+              {editar && (
+                <span className="hidden lg:inline">
+                  {" "}
+                  Arraste o cartão para outra coluna ou use “Mover”.
+                </span>
+              )}
             </p>
-            <div className="hidden shrink-0 gap-2 lg:flex" role="group" aria-label="Andar pelo quadro">
+            <div
+              className="hidden shrink-0 gap-2 lg:flex"
+              role="group"
+              aria-label="Andar pelo quadro"
+            >
               <button
                 type="button"
                 className={classeBotao("neutro", true)}
@@ -410,10 +552,22 @@ function Conteudo() {
 
           {/* Celular: uma etapa por vez, escolhida no menu de etapas */}
           <div className="lg:hidden">
-            <div ref={trilho} className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6" role="group" aria-label="Etapas">
+            <div
+              ref={trilho}
+              className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6"
+              role="group"
+              aria-label="Etapas"
+            >
               {q.colunas.map((col) => (
-                <Chip key={col.situacao} ativo={etapaCelular === col.situacao} onClick={() => setEtapaCelular(col.situacao)}>
-                  {SITUACAO[col.situacao]} <span className="num ml-1 opacity-70">{filtrar(col.cartoes).length}</span>
+                <Chip
+                  key={col.situacao}
+                  ativo={etapaCelular === col.situacao}
+                  onClick={() => setEtapaCelular(col.situacao)}
+                >
+                  {SITUACAO[col.situacao]}{" "}
+                  <span className="num ml-1 opacity-70">
+                    {filtrar(col.cartoes).length}
+                  </span>
                 </Chip>
               ))}
             </div>
