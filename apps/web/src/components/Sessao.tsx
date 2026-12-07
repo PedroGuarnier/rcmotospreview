@@ -316,6 +316,14 @@ const MENU: ItemMenu[] = [
     icone: "historico",
     permissao: "historico.ver",
   },
+  // Histórico do Asaas: tudo o que está na conta (inclusive de antes do sistema), só leitura.
+  // Por chave no usuário (Equipe); por enquanto só a conta de TI.
+  {
+    href: "/historico-asaas",
+    rotulo: "Histórico do Asaas",
+    icone: "cobranca",
+    permissao: "asaas.historico",
+  },
   // Modelos de documentos: os textos do advogado (contrato, recibo, termos, notificação),
   // dono e gerente. "Documentos" no menu para caber numa linha.
   {

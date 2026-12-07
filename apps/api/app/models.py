@@ -131,6 +131,11 @@ class Usuario(Base):
     acesso_area_pessoal: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # Histórico do Asaas (espelho de tudo o que está na conta, inclusive de antes do sistema).
+    # Por enquanto só a conta de TI (pedido de 07/12/2026): ninguém tem por perfil, nem o dono.
+    acesso_historico_asaas: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Regra de comissão do vendedor (nula = não gera comissão).
     comissao_regra: Mapped[RegraComissao | None] = mapped_column(_enum(RegraComissao))
     comissao_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
@@ -1902,3 +1907,70 @@ class HistoricoPessoal(Base):
     resumo: Mapped[str | None] = mapped_column(String(300))
     alteracoes: Mapped[dict | None] = mapped_column(JSONB)
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------- Histórico do Asaas (espelho da conta, só leitura) ----------
+# Cópia do que está no Asaas (clientes e cobranças, inclusive de antes do sistema), para
+# consultar. Não é dado de negócio do sistema: nada aqui vira venda, parcela, régua ou painel,
+# e só `app/historico_asaas.py` grava (por SQL direto, sem audit log, como o cache da FIPE).
+
+
+class AsaasSincronizacao(Base):
+    """Cada vez que o espelho foi atualizado (pela tela ou pelo agendador)."""
+
+    __tablename__ = "asaas_sincronizacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    iniciada_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    terminada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    situacao: Mapped[str] = mapped_column(String(12))  # rodando | ok | erro
+    por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))  # vazio = agendador
+    clientes: Mapped[int | None] = mapped_column(Integer)
+    cobrancas: Mapped[int | None] = mapped_column(Integer)
+    erro: Mapped[str | None] = mapped_column(String(500))
+
+
+class AsaasCliente(Base):
+    __tablename__ = "asaas_clientes"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # cus_...
+    nome: Mapped[str | None] = mapped_column(String(200))
+    cpf_cnpj: Mapped[str | None] = mapped_column(String(20), index=True)
+    email: Mapped[str | None] = mapped_column(String(200))
+    telefone: Mapped[str | None] = mapped_column(String(30))
+    celular: Mapped[str | None] = mapped_column(String(30))
+    cadastrado_em: Mapped[date | None] = mapped_column(Date)  # dateCreated no Asaas
+    excluido: Mapped[bool] = mapped_column(Boolean, default=False)
+    dados: Mapped[dict] = mapped_column(JSONB)  # o registro inteiro, como veio
+    sincronizacao_id: Mapped[int] = mapped_column(Integer)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AsaasCobrancaEspelho(Base):
+    __tablename__ = "asaas_cobrancas"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)  # pay_...
+    cliente_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    parcelamento_id: Mapped[str | None] = mapped_column(String(60), index=True)
+    numero_parcela: Mapped[int | None] = mapped_column(Integer)
+    valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    valor_liquido: Mapped[Decimal | None] = mapped_column(Dinheiro)
+    status: Mapped[str | None] = mapped_column(String(40), index=True)
+    forma: Mapped[str | None] = mapped_column(String(20))  # billingType
+    vencimento: Mapped[date | None] = mapped_column(Date, index=True)
+    pago_em: Mapped[date | None] = mapped_column(Date)
+    criada_em: Mapped[date | None] = mapped_column(Date)  # dateCreated no Asaas
+    descricao: Mapped[str | None] = mapped_column(String(500))
+    referencia_externa: Mapped[str | None] = mapped_column(String(100))
+    link_fatura: Mapped[str | None] = mapped_column(String(300))
+    # Sumiu do Asaas (excluída lá) desde a última atualização completa.
+    excluida: Mapped[bool] = mapped_column(Boolean, default=False)
+    dados: Mapped[dict] = mapped_column(JSONB)
+    sincronizacao_id: Mapped[int] = mapped_column(Integer)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

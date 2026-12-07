@@ -100,6 +100,10 @@ app.include_router(area_pessoal.router)
 from app.rotas import avisos  # noqa: E402
 
 app.include_router(avisos.router)
+# Histórico do Asaas: espelho da conta inteira, só leitura (por enquanto só a conta de TI)
+from app.rotas import historico_asaas  # noqa: E402
+
+app.include_router(historico_asaas.router)
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")

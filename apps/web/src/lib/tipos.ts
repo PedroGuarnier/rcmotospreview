@@ -27,6 +27,8 @@ export type Permissao =
   | "vendas.acompanhar"
   // quadro da linha do veículo (o vendedor não vê)
   | "quadro.ver"
+  // Histórico do Asaas (espelho da conta, só leitura): por chave no usuário, por enquanto só a TI
+  | "asaas.historico"
   | "vendas.cancelar"
   | "clientes.ver"
   | "comissoes.ver_todas"
@@ -72,6 +74,8 @@ export interface Usuario {
   acesso_aportes: boolean;
   /** Minha área liberada pelo dono */
   acesso_area_pessoal: boolean;
+  /** Histórico do Asaas (por enquanto só a conta de TI) */
+  acesso_historico_asaas: boolean;
   comissao_regra: RegraComissao | null;
   comissao_valor: string | null;
   // --- Segurança ---
@@ -2107,4 +2111,113 @@ export interface ResumoSemana {
   avisos: AvisoSistema[];
   perguntas: string[];
   ilustrativo: boolean;
+}
+
+// ---------- Histórico do Asaas (espelho da conta, só leitura) ----------
+
+export type GrupoAsaas = "recebida" | "a_vencer" | "vencida" | "estornada" | "excluida" | "outra";
+
+export interface AsaasSincronizacao {
+  id: number;
+  situacao: "rodando" | "ok" | "erro";
+  iniciada_em: string;
+  terminada_em: string | null;
+  /** vazio = agendador */
+  por_nome: string | null;
+  clientes: number | null;
+  cobrancas: number | null;
+  erro: string | null;
+}
+
+export interface AsaasTotal {
+  quantidade: number;
+  valor: string;
+}
+
+export interface AsaasHistoricoResumo {
+  configurado: boolean;
+  sandbox: boolean;
+  ultima: AsaasSincronizacao | null;
+  ultima_ok: AsaasSincronizacao | null;
+  clientes: number;
+  cobrancas: number;
+  por_grupo: Partial<Record<GrupoAsaas, AsaasTotal>>;
+  /** cobranças que não são parcela de carnê criado pelo sistema */
+  fora_do_sistema: AsaasTotal;
+  primeira_cobranca: string | null;
+  ultima_cobranca: string | null;
+}
+
+export interface AsaasClienteResumo {
+  id: string;
+  nome: string;
+  cpf_cnpj: string | null;
+  telefone: string | null;
+  excluido: boolean;
+  cobrancas: number;
+  recebido: string;
+  a_vencer: string;
+  vencido: string;
+  vencidas: number;
+  ultimo_vencimento: string | null;
+  cliente_sistema_id: number | null;
+}
+
+export interface AsaasClientesPagina {
+  total: number;
+  itens: AsaasClienteResumo[];
+}
+
+export interface AsaasCobranca {
+  id: string;
+  cliente_id: string | null;
+  cliente_nome: string | null;
+  parcelamento_id: string | null;
+  numero_parcela: number | null;
+  total_parcelas: number | null;
+  valor: string | null;
+  valor_liquido: string | null;
+  status: string | null;
+  status_texto: string;
+  grupo: GrupoAsaas;
+  forma: string | null;
+  vencimento: string | null;
+  pago_em: string | null;
+  criada_em: string | null;
+  descricao: string | null;
+  link_fatura: string | null;
+  excluida: boolean;
+  /** parcela de carnê criado pelo sistema */
+  venda_id: number | null;
+}
+
+export interface AsaasCarne {
+  /** vazio = cobranças avulsas */
+  parcelamento_id: string | null;
+  descricao: string | null;
+  parcelas: AsaasCobranca[];
+  valor_total: string;
+  recebido: string;
+  em_aberto: string;
+  vencido: string;
+  venda_id: number | null;
+}
+
+export interface AsaasClienteDetalhe {
+  id: string;
+  nome: string;
+  cpf_cnpj: string | null;
+  email: string | null;
+  telefone: string | null;
+  celular: string | null;
+  cadastrado_em: string | null;
+  excluido: boolean;
+  cliente_sistema_id: number | null;
+  carnes: AsaasCarne[];
+}
+
+export interface AsaasCobrancasPagina {
+  total: number;
+  soma: string;
+  itens: AsaasCobranca[];
 }

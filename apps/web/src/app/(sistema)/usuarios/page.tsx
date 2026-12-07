@@ -96,6 +96,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
   // Minha área: pessoa nova do perfil dono já vem liberada (a API faz o mesmo)
   const [areaPessoal, setAreaPessoal] = useState<boolean | null>(usuario ? usuario.acesso_area_pessoal : null);
   const areaLigada = areaPessoal ?? perfil === "dono";
+  const [historicoAsaas, setHistoricoAsaas] = useState(usuario?.acesso_historico_asaas ?? false);
   const [regra, setRegra] = useState<RegraComissao | "">(usuario?.comissao_regra ?? "");
   const [regraValor, setRegraValor] = useState(
     usuario?.comissao_valor
@@ -116,6 +117,7 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
         perfil,
         acesso_aportes: aportes,
         acesso_area_pessoal: areaLigada,
+        acesso_historico_asaas: historicoAsaas,
         comissao_regra: regra || null,
         comissao_valor: regra ? valorParaApi(regraValor) : null,
       };
@@ -218,6 +220,21 @@ function FormUsuario({ usuario, aoFechar, aoSalvar }: { usuario?: Usuario; aoFec
             </span>
           </span>
         </label>
+        <label className="flex items-start gap-2.5 py-1 text-sm">
+          <input
+            type="checkbox"
+            checked={historicoAsaas}
+            onChange={(e) => setHistoricoAsaas(e.target.checked)}
+            className="mt-0.5 size-4 accent-azul"
+          />
+          <span>
+            <span className="font-semibold">Pode ver o histórico do Asaas</span>
+            <span className="block text-xs text-suave">
+              Tudo o que está na conta do Asaas, inclusive de antes do sistema (clientes, carnês e pagamentos). Por
+              enquanto, só para a conta de TI.
+            </span>
+          </span>
+        </label>
         {/* --- Segurança: redefinir as duas etapas de quem perdeu o celular */}
         {usuario && !euMesmo && usuario.dois_fatores_ativo && (
           <RedefinirDoisFatores usuario={usuario} aoRedefinir={aoSalvar} />
@@ -280,6 +297,7 @@ function Conteudo() {
                     {u.ativo && u.dois_fatores_ativo && <Etiqueta cor="verde">Duas etapas</Etiqueta>}
                     {u.acesso_aportes && u.perfil !== "dono" && <Etiqueta cor="amarelo">Vê aportes</Etiqueta>}
                     {u.ativo && u.acesso_area_pessoal && <Etiqueta cor="cinza">Minha área</Etiqueta>}
+                    {u.ativo && u.acesso_historico_asaas && <Etiqueta cor="cinza">Histórico do Asaas</Etiqueta>}
                   </span>
                   <span className="mt-0.5 block truncate text-sm text-suave">
                     {u.email}

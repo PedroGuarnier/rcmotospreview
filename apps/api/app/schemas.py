@@ -97,6 +97,7 @@ class UsuarioOut(Modelo):
     ativo: bool
     acesso_aportes: bool
     acesso_area_pessoal: bool = False  # Minha área liberada pelo dono
+    acesso_historico_asaas: bool = False  # Histórico do Asaas (por enquanto só a conta de TI)
     comissao_regra: RegraComissao | None
     comissao_valor: Decimal | None
     # --- Segurança ---
@@ -183,6 +184,7 @@ class UsuarioCriar(_RegraComissaoMixin):
     perfil: Perfil
     acesso_aportes: bool = False
     acesso_area_pessoal: bool | None = None  # vazio: liberada para dono, fechada para os outros
+    acesso_historico_asaas: bool = False
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -194,6 +196,7 @@ class UsuarioAtualizar(_RegraComissaoMixin):
     ativo: bool | None = None
     acesso_aportes: bool | None = None
     acesso_area_pessoal: bool | None = None
+    acesso_historico_asaas: bool | None = None
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -2980,3 +2983,108 @@ class ResumoSemana(BaseModel):
     avisos: list[AvisoSistema]
     perguntas: list[str]  # sugestões para o assistente, conforme o perfil
     ilustrativo: bool = False  # há cobrança de demonstração nos números
+
+
+# ---------- Histórico do Asaas (espelho da conta, só leitura) ----------
+
+
+class AsaasSincronizacaoOut(Modelo):
+    id: int
+    situacao: Literal["rodando", "ok", "erro"]
+    iniciada_em: datetime
+    terminada_em: datetime | None
+    por_nome: str | None = None  # vazio = agendador
+    clientes: int | None
+    cobrancas: int | None
+    erro: str | None
+
+
+class AsaasTotal(BaseModel):
+    quantidade: int
+    valor: Decimal
+
+
+class AsaasHistoricoResumo(BaseModel):
+    configurado: bool  # há chave do Asaas no servidor
+    sandbox: bool
+    ultima: AsaasSincronizacaoOut | None  # a mais recente (qualquer situação)
+    ultima_ok: AsaasSincronizacaoOut | None
+    clientes: int
+    cobrancas: int
+    # recebida | a_vencer | vencida | estornada | excluida | outra
+    por_grupo: dict[str, AsaasTotal]
+    fora_do_sistema: AsaasTotal  # cobranças que não são parcela de carnê criado pelo sistema
+    primeira_cobranca: date | None
+    ultima_cobranca: date | None
+
+
+class AsaasClienteResumo(BaseModel):
+    id: str
+    nome: str
+    cpf_cnpj: str | None
+    telefone: str | None
+    excluido: bool
+    cobrancas: int
+    recebido: Decimal
+    a_vencer: Decimal
+    vencido: Decimal
+    vencidas: int
+    ultimo_vencimento: date | None
+    cliente_sistema_id: int | None  # o mesmo cliente no sistema (Cliente.asaas_id)
+
+
+class AsaasClientesPagina(BaseModel):
+    total: int
+    itens: list[AsaasClienteResumo]
+
+
+class AsaasCobrancaOut(BaseModel):
+    id: str
+    cliente_id: str | None
+    cliente_nome: str | None = None
+    parcelamento_id: str | None
+    numero_parcela: int | None
+    total_parcelas: int | None = None
+    valor: Decimal | None
+    valor_liquido: Decimal | None
+    status: str | None
+    status_texto: str
+    grupo: str
+    forma: str | None
+    vencimento: date | None
+    pago_em: date | None
+    criada_em: date | None
+    descricao: str | None
+    link_fatura: str | None
+    excluida: bool
+    venda_id: int | None  # parcela de carnê criado pelo sistema
+
+
+class AsaasCarne(BaseModel):
+    parcelamento_id: str | None  # vazio = cobranças avulsas
+    descricao: str | None
+    parcelas: list[AsaasCobrancaOut]
+    valor_total: Decimal
+    recebido: Decimal
+    em_aberto: Decimal
+    vencido: Decimal
+    venda_id: int | None
+
+
+class AsaasClienteDetalhe(BaseModel):
+    id: str
+    nome: str
+    cpf_cnpj: str | None
+    email: str | None
+    telefone: str | None
+    celular: str | None
+    cadastrado_em: date | None
+    excluido: bool
+    cliente_sistema_id: int | None
+    carnes: list[AsaasCarne]
+
+
+class AsaasCobrancasPagina(BaseModel):
+    total: int
+    soma: Decimal
+    itens: list[AsaasCobrancaOut]

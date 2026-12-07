@@ -112,6 +112,16 @@ class ClienteAsaas:
                 return itens
             offset += len(dados)
 
+    # ----- histórico (espelho da conta inteira)
+
+    def listar_clientes(self) -> list[dict]:
+        """Todos os clientes da conta, de todas as páginas."""
+        return self._listar("/customers")
+
+    def listar_cobrancas(self) -> list[dict]:
+        """Todas as cobranças da conta (de todas as datas e situações), de todas as páginas."""
+        return self._listar("/payments")
+
     # ----- clientes
 
     def buscar_cliente_por_documento(self, cpf_cnpj: str) -> dict | None:

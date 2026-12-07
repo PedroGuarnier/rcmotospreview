@@ -81,10 +81,14 @@ class P(enum.StrEnum):
     # da loja, 07/12/2026): registra a venda (valor, forma, parcelas) e não acompanha mais nada;
     # dos valores, só vê o preço de vitrine do veículo.
     vendas_acompanhar = "vendas.acompanhar"
+    # ---- Histórico do Asaas: tudo o que está na conta (clientes e cobranças, inclusive de antes
+    # do sistema), só leitura. Por chave no usuário (`acesso_historico_asaas`), nem o dono tem
+    # por perfil: por enquanto só a conta de TI (07/12/2026).
+    asaas_historico = "asaas.historico"
 
 
 # Permissões que não vêm do perfil (nem do perfil dono): dependem de uma chave no usuário.
-POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal})
+POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal, P.asaas_historico})
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -164,6 +168,8 @@ def permissoes_de(usuario: Usuario) -> frozenset[P]:
         base = base | {P.aportes_ver}
     if usuario.acesso_area_pessoal:
         base = base | {P.area_pessoal}
+    if usuario.acesso_historico_asaas:
+        base = base | {P.asaas_historico}
     return base
 
 

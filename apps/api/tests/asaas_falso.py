@@ -37,6 +37,8 @@ class AsaasFalso:
         self.falhar_remocao = False  # DELETE /payments/{id} responde 500
         self.timeout_depois_de_criar = False  # cria e "perde" a resposta (timeout)
         self.cabecalhos: list[httpx.Headers] = []
+        self.por_pagina = 100  # o Asaas devolve no máximo 100 por página
+        self.falhar_listagem = False  # GET /payments (lista completa) responde 500
 
     # ----- ajudantes dos testes
 
@@ -109,16 +111,19 @@ class AsaasFalso:
         self.cobrancas[cid] = cobranca
         return cobranca
 
-    def _lista(self, itens: list[dict]) -> httpx.Response:
+    def _lista(self, itens: list[dict], q: httpx.QueryParams | None = None) -> httpx.Response:
+        offset = int(q.get("offset", 0)) if q else 0
+        limite = min(int(q.get("limit", 10)), self.por_pagina) if q else 100
+        pagina = itens[offset : offset + limite]
         return httpx.Response(
             200,
             json={
                 "object": "list",
-                "hasMore": False,
+                "hasMore": offset + len(pagina) < len(itens),
                 "totalCount": len(itens),
-                "limit": 100,
-                "offset": 0,
-                "data": itens,
+                "limit": limite,
+                "offset": offset,
+                "data": pagina,
             },
         )
 
@@ -130,6 +135,8 @@ class AsaasFalso:
         corpo = json.loads(request.content) if request.content else {}
 
         if request.method == "GET" and caminho == "/customers":
+            if "cpfCnpj" not in q:  # a conta inteira (histórico)
+                return self._lista(list(self.clientes.values()), q)
             achados = [c for c in self.clientes.values() if c["cpfCnpj"] == q.get("cpfCnpj")]
             return self._lista(achados)
         if request.method == "POST" and caminho == "/customers":
@@ -176,6 +183,10 @@ class AsaasFalso:
                 corpo,
             )
             return httpx.Response(200, json=c)
+        if request.method == "GET" and caminho == "/payments" and "externalReference" not in q:
+            if self.falhar_listagem:
+                return httpx.Response(500, json={"errors": []})
+            return self._lista([c for c in self.cobrancas.values() if not c["deleted"]], q)
         if request.method == "GET" and caminho == "/payments":
             ref = q.get("externalReference")
             return self._lista(
