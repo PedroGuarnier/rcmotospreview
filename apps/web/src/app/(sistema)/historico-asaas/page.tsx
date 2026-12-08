@@ -5,7 +5,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { GRUPO, GraficoAsaas, LinhaCobranca, telefoneAsaas } from "@/components/asaas/historico";
 import { TrazerParaOSistema } from "@/components/asaas/importacao";
-import { LINHA_CLICAVEL, TITULO_SECAO } from "@/components/gestao/visual";
+import { LINHA_CLICAVEL, TITULO_SECAO, valorEncaixado } from "@/components/gestao/visual";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, Carregando, Cartao, Chip, Etiqueta, Selecao, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
@@ -90,16 +90,12 @@ function Total({
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col rounded-cartao p-5 sm:p-6 ${
+      className={`@container flex min-w-0 flex-col rounded-cartao p-5 sm:p-6 ${
         destaque ? "superficie-destaque fundo-escuro" : "superficie"
       }`}
     >
       <p className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
-      <p
-        className={`titulo-display num mt-3 whitespace-nowrap text-[28px] leading-none sm:text-[30px] xl:text-[26px] 2xl:text-[30px] ${cor}`}
-      >
-        {valor}
-      </p>
+      <p className={`mt-3 ${valorEncaixado(valor, "30 sempre")} ${cor}`}>{valor}</p>
       <p className={`mt-2 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>
     </div>
   );

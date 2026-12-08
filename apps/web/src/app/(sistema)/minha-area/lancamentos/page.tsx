@@ -87,7 +87,7 @@ export default function LancamentosPessoais() {
       {!r && !error && <Carregando />}
       {r && (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <Numero rotulo="Entradas" valor={moeda(r.totais.entradas)} detalhe={`${moeda(r.totais.a_receber)} a receber`} />
             <Numero rotulo="Saídas" valor={moeda(r.totais.saidas)} detalhe={`${moeda(r.totais.a_pagar)} a pagar`} />
             <Numero

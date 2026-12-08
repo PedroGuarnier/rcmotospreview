@@ -16,6 +16,37 @@ export const LINHA_CLICAVEL = "-mx-3 rounded-bloco px-3 transition-colors hover:
 export const LINK_CANTO =
   "-mx-3 inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-medium text-azul transition-colors hover:bg-azul/10 lg:min-h-9";
 
+/** Valor grande de um cartão de número, sempre numa linha só: o tamanho acompanha a largura do cartão
+ * (o cartão precisa da classe `@container`) e o comprimento do texto. Na Anton, "R$ 99.999,99" mede
+ * 5,34em, "R$ 216.414,96" 5,52em e "R$ 1.234.567,89" 6,45em: daí 18,5cqi, 18cqi e 14cqi. Abaixo de 26px
+ * (o mínimo da Anton) o número sai em DM Sans 600, mais largo: 1/1,25 do tamanho. Teto de 34px; "30 no celular"
+ * e "30 sempre" limitam a 30px. Classes escritas por inteiro para o Tailwind encontrar. */
+const ENCAIXE = {
+  curto: {
+    base: "@max-[141px]:font-sans @max-[141px]:font-semibold @max-[141px]:normal-case @max-[141px]:tracking-normal @max-[141px]:!text-[length:clamp(13px,14.5cqi,22px)]",
+    "34": "text-[length:clamp(26px,18.5cqi,34px)]",
+    "30 no celular": "text-[length:clamp(26px,18.5cqi,30px)] sm:text-[length:clamp(26px,18.5cqi,34px)]",
+    "30 sempre": "text-[length:clamp(26px,18.5cqi,30px)]",
+  },
+  medio: {
+    base: "@max-[145px]:font-sans @max-[145px]:font-semibold @max-[145px]:normal-case @max-[145px]:tracking-normal @max-[145px]:!text-[length:clamp(13px,14cqi,22px)]",
+    "34": "text-[length:clamp(26px,18cqi,34px)]",
+    "30 no celular": "text-[length:clamp(26px,18cqi,30px)] sm:text-[length:clamp(26px,18cqi,34px)]",
+    "30 sempre": "text-[length:clamp(26px,18cqi,30px)]",
+  },
+  longo: {
+    base: "@max-[186px]:font-sans @max-[186px]:font-semibold @max-[186px]:normal-case @max-[186px]:tracking-normal @max-[186px]:!text-[length:clamp(13px,11cqi,22px)]",
+    "34": "text-[length:clamp(26px,14cqi,34px)]",
+    "30 no celular": "text-[length:clamp(26px,14cqi,30px)] sm:text-[length:clamp(26px,14cqi,34px)]",
+    "30 sempre": "text-[length:clamp(26px,14cqi,30px)]",
+  },
+};
+export type TetoValor = "34" | "30 no celular" | "30 sempre";
+export function valorEncaixado(valor: string, teto: TetoValor = "34"): string {
+  const e = ENCAIXE[valor.length <= 12 ? "curto" : valor.length === 13 ? "medio" : "longo"];
+  return `titulo-display num whitespace-nowrap leading-none ${e.base} ${e[teto]}`;
+}
+
 /** Número de destaque (painel, financeiro, despesas): rótulo pequeno, valor na display. */
 export function Numero({
   rotulo,
@@ -36,22 +67,12 @@ export function Numero({
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col rounded-cartao ${largo ? "p-5" : "p-4"} sm:p-6 lg:p-7 ${
+      className={`@container flex min-w-0 flex-col rounded-cartao ${largo ? "p-5" : "p-4"} sm:p-6 lg:p-7 ${
         destaque ? "superficie-destaque fundo-escuro" : "superficie"
       } ${largo ? "col-span-2 lg:col-span-1" : ""} ${className}`}
     >
       <p className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
-      <p
-        className={`titulo-display mt-3 break-words leading-none ${
-          largo
-            ? "text-[30px] sm:text-[34px]"
-            : // meia largura: display a 26px (o mínimo da Anton); no celular bem estreito (< 380px) não cabe
-              // R$ 99.999,99, e o número sai em DM Sans 600 de 20px
-              "text-[26px] max-[379px]:font-sans max-[379px]:text-[20px] max-[379px]:font-semibold max-[379px]:normal-case max-[379px]:tracking-normal sm:text-[34px]"
-        }`}
-      >
-        {valor}
-      </p>
+      <p className={`mt-3 ${valorEncaixado(valor, largo ? "30 no celular" : "34")}`}>{valor}</p>
       {detalhe && <p className={`mt-2 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>}
     </div>
   );
