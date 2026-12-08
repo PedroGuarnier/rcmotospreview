@@ -82,6 +82,15 @@ export function retornoRelativo(iso: string | null, hoje: Date = new Date()): st
   return dias === -1 ? "atrasado 1 dia" : `atrasado ${-dias} dias`;
 }
 
+/** "Olá, Gesson! Aqui é da RC Motos." Só a saudação: a mensagem não fala de dívida, porque o
+ * número pode não ser mais do cliente (nunca falar da dívida com terceiros; a pessoa confirma
+ * com quem fala e escreve o resto). */
+export function saudacaoDaLoja(nome: string): string {
+  const primeiro = nome.trim().split(/\s+/)[0] ?? "";
+  const bonito = primeiro ? primeiro.charAt(0).toUpperCase() + primeiro.slice(1).toLowerCase() : "";
+  return bonito ? `Olá, ${bonito}! Aqui é da RC Motos.` : "Olá! Aqui é da RC Motos.";
+}
+
 /** wa.me para falar com o interessado (Brasil), com ou sem mensagem. */
 export function linkConversa(telefone: string, mensagem?: string): string {
   const numero = telefone.replace(/\D/g, "");

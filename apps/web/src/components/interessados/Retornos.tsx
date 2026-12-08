@@ -30,17 +30,28 @@ export function BotaoWhats({
   href,
   children = "WhatsApp",
   className = "",
+  leve,
+  rotulo,
 }: {
   href: string;
   children?: React.ReactNode;
   className?: string;
+  /** contorno em vez de navy cheio (em listas, para não pesar) */
+  leve?: boolean;
+  /** nome acessível, quando o texto visível não diz com quem é */
+  rotulo?: string;
 }) {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener"
-      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-tinta px-4 text-sm font-medium text-white transition-colors hover:bg-azul lg:min-h-9 ${className}`}
+      aria-label={rotulo}
+      className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition-colors lg:min-h-9 ${
+        leve
+          ? "border-[1.5px] border-borda bg-white text-tinta hover:border-tinta"
+          : "bg-tinta text-white hover:bg-azul"
+      } ${className}`}
     >
       <IconeWhats />
       {children}

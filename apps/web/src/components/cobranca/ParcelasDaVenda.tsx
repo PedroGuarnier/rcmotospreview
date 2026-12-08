@@ -4,6 +4,8 @@ import { useState } from "react";
 import useSWR from "swr";
 import { usePode } from "@/components/Sessao";
 import { TITULO_SECAO } from "@/components/gestao/visual";
+import { BotaoWhats } from "@/components/interessados/Retornos";
+import { linkConversa, saudacaoDaLoja } from "@/lib/relacionamento";
 import { AreaTexto, Aviso, Botao, CLASSE_AREA, Campo, Carregando, Cartao, Etiqueta, Modal, Resumo, classeBotao, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
@@ -352,9 +354,16 @@ export function ParcelasDaVenda({ vendaId }: { vendaId: number }) {
             {c.cliente.cpf_cnpj && <> · {cpfCnpj(c.cliente.cpf_cnpj)}</>}
           </p>
         </div>
-        <Etiqueta cor={c.status === "criada" ? "verde" : c.status === "cancelada" ? "cinza" : "laranja"}>
-          {c.ilustrativa ? "Ilustrativo" : STATUS_COBRANCA[c.status]}
-        </Etiqueta>
+        <div className="flex flex-wrap items-center gap-2">
+          <Etiqueta cor={c.status === "criada" ? "verde" : c.status === "cancelada" ? "cinza" : "laranja"}>
+            {c.ilustrativa ? "Ilustrativo" : STATUS_COBRANCA[c.status]}
+          </Etiqueta>
+          {c.cliente.telefone && (
+            <BotaoWhats href={linkConversa(c.cliente.telefone, saudacaoDaLoja(c.cliente.nome))}>
+              Conversar no WhatsApp
+            </BotaoWhats>
+          )}
+        </div>
       </div>
 
       <div className="space-y-3">

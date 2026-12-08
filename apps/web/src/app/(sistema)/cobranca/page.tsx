@@ -6,10 +6,12 @@ import useSWR from "swr";
 import { ListaAcordos, PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { LINHA_CLICAVEL } from "@/components/gestao/visual";
+import { BotaoWhats } from "@/components/interessados/Retornos";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, Carregando, Cartao, Etiqueta, Selecao, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import { COR_ACORDO, STATUS_ACORDO, STATUS_DISPARO_CURTO, data, moeda, telefone } from "@/lib/formato";
+import { linkConversa, saudacaoDaLoja } from "@/lib/relacionamento";
 import type { Conciliacao, Devedor, Inadimplencia } from "@/lib/tipos";
 
 type Faixa = "todas" | "ate7" | "8a30" | "mais30";
@@ -50,46 +52,58 @@ function noFiltro(d: Devedor, filtro: Filtro) {
 
 function LinhaDevedor({ d }: { d: Devedor }) {
   return (
-    <Link
-      href={`/estoque/${d.veiculo_id}#parcelas`}
-      className={`grid gap-2 py-4 sm:grid-cols-[1fr_auto] sm:gap-4 ${LINHA_CLICAVEL}`}
-    >
-      <span className="min-w-0">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="truncate font-semibold">{d.cliente.nome}</span>
-          {d.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
-          {d.importada && <Etiqueta cor="azul">Do Asaas</Etiqueta>}
-          {d.promessa_ate && <Etiqueta cor="amarelo">Promessa até {data(d.promessa_ate)}</Etiqueta>}
-          {d.acordo_status && (
-            <Etiqueta cor={COR_ACORDO[d.acordo_status]}>
-              Acordo nº {d.acordo_id}: {STATUS_ACORDO[d.acordo_status].toLowerCase()}
-            </Etiqueta>
-          )}
-          {d.regua_pausada && <Etiqueta cor="cinza">Régua pausada</Etiqueta>}
-          {d.cliente.cobranca_optout && <Etiqueta cor="cinza">Sem cobrança automática</Etiqueta>}
-          {d.contestada && <Etiqueta cor="laranja">Contestada</Etiqueta>}
-          {d.ligacao_pendente && <Etiqueta cor="laranja">Ligar</Etiqueta>}
+    <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:gap-4">
+      <Link
+        href={`/estoque/${d.veiculo_id}#parcelas`}
+        className={`grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_auto] sm:gap-4 ${LINHA_CLICAVEL}`}
+      >
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="truncate font-semibold">{d.cliente.nome}</span>
+            {d.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
+            {d.importada && <Etiqueta cor="azul">Do Asaas</Etiqueta>}
+            {d.promessa_ate && <Etiqueta cor="amarelo">Promessa até {data(d.promessa_ate)}</Etiqueta>}
+            {d.acordo_status && (
+              <Etiqueta cor={COR_ACORDO[d.acordo_status]}>
+                Acordo nº {d.acordo_id}: {STATUS_ACORDO[d.acordo_status].toLowerCase()}
+              </Etiqueta>
+            )}
+            {d.regua_pausada && <Etiqueta cor="cinza">Régua pausada</Etiqueta>}
+            {d.cliente.cobranca_optout && <Etiqueta cor="cinza">Sem cobrança automática</Etiqueta>}
+            {d.contestada && <Etiqueta cor="laranja">Contestada</Etiqueta>}
+            {d.ligacao_pendente && <Etiqueta cor="laranja">Ligar</Etiqueta>}
+          </span>
+          <span className="mt-0.5 block truncate text-sm text-suave">
+            {d.veiculo} · venda nº {d.venda_id}
+            {d.cliente.telefone && <> · {telefone(d.cliente.telefone)}</>}
+          </span>
+          <span className="mt-0.5 block text-xs text-suave">
+            {d.ultima_mensagem
+              ? `Última mensagem: ${data(d.ultima_mensagem.dia)} — ${d.ultima_mensagem.etapa} · ${
+                  STATUS_DISPARO_CURTO[d.ultima_mensagem.status] ?? d.ultima_mensagem.status
+                }`
+              : "Nenhuma mensagem da régua ainda."}
+          </span>
         </span>
-        <span className="mt-0.5 block truncate text-sm text-suave">
-          {d.veiculo} · venda nº {d.venda_id}
-          {d.cliente.telefone && <> · {telefone(d.cliente.telefone)}</>}
+        <span className="flex items-baseline justify-between gap-3 sm:block sm:text-right">
+          <b className="num block text-lg font-semibold text-vermelho">{moeda(d.valor_atrasado)}</b>
+          <span className="num block text-sm">
+            {d.dias_atraso} {d.dias_atraso === 1 ? "dia" : "dias"} ·{" "}
+            {d.parcelas_atrasadas} {d.parcelas_atrasadas === 1 ? "parcela" : "parcelas"}
+          </span>
         </span>
-        <span className="mt-0.5 block text-xs text-suave">
-          {d.ultima_mensagem
-            ? `Última mensagem: ${data(d.ultima_mensagem.dia)} — ${d.ultima_mensagem.etapa} · ${
-                STATUS_DISPARO_CURTO[d.ultima_mensagem.status] ?? d.ultima_mensagem.status
-              }`
-            : "Nenhuma mensagem da régua ainda."}
-        </span>
-      </span>
-      <span className="flex items-baseline justify-between gap-3 sm:block sm:text-right">
-        <b className="num block text-lg font-semibold text-vermelho">{moeda(d.valor_atrasado)}</b>
-        <span className="num block text-sm">
-          {d.dias_atraso} {d.dias_atraso === 1 ? "dia" : "dias"} ·{" "}
-          {d.parcelas_atrasadas} {d.parcelas_atrasadas === 1 ? "parcela" : "parcelas"}
-        </span>
-      </span>
-    </Link>
+      </Link>
+      {d.cliente.telefone && (
+        <BotaoWhats
+          leve
+          href={linkConversa(d.cliente.telefone, saudacaoDaLoja(d.cliente.nome))}
+          rotulo={`WhatsApp de ${d.cliente.nome}`}
+          className="self-start sm:self-center"
+        >
+          WhatsApp
+        </BotaoWhats>
+      )}
+    </div>
   );
 }
 
