@@ -79,7 +79,6 @@ def criar(
             if dados.acesso_area_pessoal is not None
             else dados.perfil == Perfil.dono
         ),
-        acesso_historico_asaas=dados.acesso_historico_asaas,
         comissao_regra=dados.comissao_regra,
         comissao_valor=dados.comissao_valor if dados.comissao_regra else None,
     )
@@ -110,8 +109,6 @@ def atualizar(
         _email_livre(db, campos["email"], ignorar_id=usuario.id)
     if "comissao_regra" in campos and campos["comissao_regra"] is None:
         campos["comissao_valor"] = None
-    if campos.get("acesso_historico_asaas", False) is None:
-        del campos["acesso_historico_asaas"]
 
     perfil_antes = usuario.perfil
     for campo, valor in campos.items():

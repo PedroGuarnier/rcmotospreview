@@ -1,5 +1,6 @@
 """Histórico do Asaas (07/12/2026): espelho de tudo o que está na conta, inclusive de antes do
-sistema. Só leitura no Asaas; por enquanto só a conta de TI vê (chave no usuário)."""
+sistema. Só leitura no Asaas; vê quem vê a cobrança (dono, gerente e financeiro). Desde
+08/12/2026 os carnês de antes do sistema entram como vendas importadas (só o dono importa)."""
 
 import re
 from datetime import date, timedelta
@@ -11,8 +12,17 @@ from sqlalchemy import func, select, update
 
 from app import asaas, historico_asaas
 from app.config import obter_config
-from app.models import AsaasCobrancaEspelho, AsaasSincronizacao, AuditLog, Perfil
-from app.tempo import agora
+from app.importacao_asaas import veiculo_da_descricao
+from app.models import (
+    AsaasCobrancaEspelho,
+    AsaasSincronizacao,
+    AuditLog,
+    Perfil,
+    SituacaoParcela,
+    TipoVeiculo,
+    Venda,
+)
+from app.tempo import agora, hoje
 from tests.asaas_falso import AsaasFalso, gerar_cpf
 from tests.conftest import cliente_logado, criar_usuario
 from tests.test_cobranca import venda_parcelada
@@ -29,9 +39,7 @@ def asaas_falso(monkeypatch):
 
 @pytest.fixture
 def ti():
-    return cliente_logado(
-        criar_usuario(Perfil.dono, "ti@teste.com", nome="TI", acesso_historico_asaas=True)
-    )
+    return cliente_logado(criar_usuario(Perfil.dono, "ti@teste.com", nome="TI"))
 
 
 def carne_antigo(falso, nome="Cliente Antigo", parcelas=4, pagas=2, vencidas=1):
@@ -59,23 +67,22 @@ def carne_antigo(falso, nome="Cliente Antigo", parcelas=4, pagas=2, vencidas=1):
     return cid, ids
 
 
-def test_so_quem_tem_a_chave_ve(dono, ti, financeiro, asaas_falso):
-    for api in (dono, financeiro):
-        assert "asaas.historico" not in api.get("/auth/eu").json()["permissoes"]
-        assert api.get("/asaas-historico/resumo").status_code == 403
-        assert api.get("/asaas-historico/clientes").status_code == 403
-        assert api.get("/asaas-historico/cobrancas").status_code == 403
-        assert api.post("/asaas-historico/sincronizar").status_code == 403
-    assert "asaas.historico" in ti.get("/auth/eu").json()["permissoes"]
-    assert ti.get("/asaas-historico/resumo").status_code == 200
+def test_ve_pelo_perfil_e_so_o_dono_importa(dono, gerente, financeiro, vendedor, asaas_falso):
+    for api in (dono, gerente, financeiro):
+        assert "asaas.historico" in api.get("/auth/eu").json()["permissoes"]
+        assert api.get("/asaas-historico/resumo").status_code == 200
+        assert api.get("/asaas-historico/meses").status_code == 200
+        assert api.get("/asaas-historico/importacao").status_code == 200
+    assert "asaas.historico" not in vendedor.get("/auth/eu").json()["permissoes"]
+    for caminho in ("resumo", "clientes", "cobrancas", "meses", "importacao"):
+        assert vendedor.get(f"/asaas-historico/{caminho}").status_code == 403
+    assert vendedor.post("/asaas-historico/sincronizar").status_code == 403
 
-    # quem gere a equipe liga e desliga a chave
-    eu_dono = dono.get("/auth/eu").json()
-    r = dono.patch(f"/usuarios/{eu_dono['id']}", json={"acesso_historico_asaas": True})
-    assert r.status_code == 200 and r.json()["acesso_historico_asaas"] is True
-    assert dono.get("/asaas-historico/resumo").status_code == 200
-    dono.patch(f"/usuarios/{eu_dono['id']}", json={"acesso_historico_asaas": False})
-    assert dono.get("/asaas-historico/resumo").status_code == 403
+    assert dono.get("/asaas-historico/importacao").json()["pode_importar"] is True
+    for api in (gerente, financeiro):
+        assert api.get("/asaas-historico/importacao").json()["pode_importar"] is False
+        assert api.post("/asaas-historico/importacao", json={}).status_code == 403
+    assert vendedor.post("/asaas-historico/importacao", json={}).status_code == 403
 
 
 def test_puxa_a_conta_inteira_com_o_que_e_de_antes_do_sistema(dono, ti, asaas_falso, db):
@@ -185,10 +192,175 @@ def test_agendador_atualiza_uma_vez_por_dia_depois_da_primeira(ti, asaas_falso, 
 def test_nenhum_outro_modulo_le_o_espelho():
     """O espelho é só para consulta: não vira venda, painel, régua nem resposta da IA."""
     raiz = Path(__file__).resolve().parents[1] / "app"
-    permitidos = {"models.py", "historico_asaas.py"}
+    permitidos = {"models.py", "historico_asaas.py", "importacao_asaas.py"}
     for arquivo in raiz.rglob("*.py"):
         if arquivo.name in permitidos:
             continue
         texto = arquivo.read_text(encoding="utf-8")
         for nome in ("AsaasCobrancaEspelho", "AsaasCliente", "AsaasSincronizacao"):
             assert not re.search(rf"\b{nome}\b", texto), f"{arquivo.relative_to(raiz)} cita {nome}"
+
+
+# ---------- vendas importadas (08/12/2026): os carnês de antes do sistema entram na cobrança
+
+
+def carne_recente(falso, nome, descricao, parcelas=4, pagas=1, vencidas=1, cid=None):
+    """Carnê feito direto no Asaas, com vencimentos em volta de hoje (ilustrativo)."""
+    if cid is None:
+        cid = f"cus_recente_{len(falso.clientes) + 1}"
+        falso.clientes[cid] = {
+            "object": "customer",
+            "id": cid,
+            "name": nome,
+            "cpfCnpj": gerar_cpf(len(falso.clientes) + 555),
+            "mobilePhone": "5586999990000",
+            "deleted": False,
+        }
+    inst = f"inst-recente-{len(falso.cobrancas) + 1}"
+    ids = []
+    for n in range(1, parcelas + 1):
+        dia = hoje() + timedelta(days=30 * (n - pagas - vencidas) - 5)
+        c = falso._cobranca(n, cid, 500.0, dia, None, inst)
+        c["description"] = f"Parcela {n} de {parcelas}. {descricao}"
+        if n <= pagas:
+            falso.pagar(c["id"], dia=(dia - timedelta(days=1)).isoformat())
+        elif n <= pagas + vencidas:
+            c["status"] = "OVERDUE"
+        ids.append(c["id"])
+    return cid, inst, ids
+
+
+def avulsa(falso, cid, valor=300.0, dias=-12, descricao="Taxa de documentação", ref=None):
+    c = falso._cobranca(1, cid, valor, hoje() + timedelta(days=dias), ref, None)
+    c["description"] = descricao
+    if dias < 0:
+        c["status"] = "OVERDUE"
+    return c
+
+
+def importadas(db):
+    db.expire_all()
+    return db.scalars(select(Venda).where(Venda.importada.is_(True)).order_by(Venda.id)).all()
+
+
+def test_veiculo_sai_da_descricao():
+    v = veiculo_da_descricao("Parcela 3 de 24. Moto Honda CG 160 Fan 2020/2021 placa QRS1A23")
+    assert (v.tipo, v.marca, v.modelo, v.ano, v.placa) == (
+        TipoVeiculo.moto,
+        "Honda",
+        "CG 160 FAN",
+        2021,
+        "QRS1A23",
+    )
+    assert v.identificado
+    v = veiculo_da_descricao("Parcela 1 de 10. FAZER 250 2019 AZUL")
+    assert (v.marca, v.ano) == ("Yamaha", 2019) and v.modelo == "Fazer 250"
+    v = veiculo_da_descricao("Financiamento Gol 1.0 2015")
+    assert (v.tipo, v.marca, v.ano) == (TipoVeiculo.carro, "Volkswagen", 2015)
+    v = veiculo_da_descricao("Mensalidade")
+    assert not v.identificado and v.marca == "Não informada" and v.modelo == "Mensalidade"
+    assert veiculo_da_descricao(None).modelo == "Veículo do carnê importado"
+
+
+def test_importa_os_carnes_de_antes_do_sistema(ti, financeiro, asaas_falso, db):
+    cid, inst, ids = carne_recente(
+        asaas_falso, "Fulano Ilustrativo", "Moto Honda CG 160 Fan 2020/2021 placa QRS1A23"
+    )
+    avulsa(asaas_falso, cid)
+    avulsa(asaas_falso, cid, ref="rc-acordo-de-teste")  # criada pelo sistema: fica de fora
+    venda_sistema = venda_parcelada(ti)  # carnê do sistema: já está dentro
+    ti.post("/asaas-historico/sincronizar")
+
+    previa = ti.get("/asaas-historico/importacao").json()
+    assert previa["carnes"] == 2 and previa["parcelas"] == 5 and previa["ja_importadas"] == 0
+    assert previa["vencido"] == "800.00" and previa["veiculos_identificados"] == 1
+    carne = next(i for i in previa["itens"] if not i["avulsas"])
+    assert carne["chave"] == inst and carne["cliente_nome"] == "Fulano Ilustrativo"
+    assert carne["veiculo"]["marca"] == "Honda" and carne["veiculo"]["placa"] == "QRS1A23"
+    assert carne["recebido"] == "500.00" and carne["em_aberto"] == "1500.00"
+    soltas = next(i for i in previa["itens"] if i["avulsas"])
+    assert soltas["veiculo"]["identificado"] is False and soltas["parcelas"] == 1
+
+    antes = len(asaas_falso.chamadas)
+    r = ti.post("/asaas-historico/importacao", json={})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"vendas": 2, "acrescentadas": 0, "parcelas": 5, "erros": []}
+    assert asaas_falso.chamadas[antes:] == []  # nada muda no Asaas (nem é lido)
+    nova = ti.get("/asaas-historico/importacao").json()
+    assert nova["carnes"] == 0 and nova["ja_importadas"] == 2
+
+    v_carne, v_avulsas = importadas(db)
+    assert v_carne.veiculo.importado and v_carne.veiculo.situacao.value == "vendido"
+    assert v_carne.veiculo.placa == "QRS1A23" and v_carne.veiculo.ano_modelo == 2021
+    assert v_carne.cliente.asaas_id == cid and v_carne.cliente.telefone == "86999990000"
+    assert v_avulsas.cliente_id == v_carne.cliente_id  # o mesmo cliente
+    assert v_carne.valor == 2000 and v_carne.lucro == 0 and v_carne.vendedor_id is not None
+    assert v_carne.cobranca.asaas_parcelamento_id == inst
+    assert [p.situacao for p in v_carne.cobranca.parcelas] == [
+        SituacaoParcela.paga,
+        SituacaoParcela.vencida,
+        SituacaoParcela.aberta,
+        SituacaoParcela.aberta,
+    ]
+    assert [p.asaas_id for p in v_carne.cobranca.parcelas] == ids
+    assert (
+        db.scalar(
+            select(AuditLog).where(AuditLog.entidade == "venda", AuditLog.entidade_id == v_carne.id)
+        ).usuario_nome
+        == "TI"
+    )
+
+    # entra na cobrança...
+    devedores = financeiro.get("/cobranca/inadimplencia").json()["devedores"]
+    assert {d["venda_id"] for d in devedores} == {v_carne.id, v_avulsas.id}
+    assert financeiro.get(f"/cobranca/vendas/{v_carne.id}").status_code == 200
+    # ...mas não na lista de vendas, no estoque, no quadro nem no faturamento
+    assert [v["id"] for v in ti.get("/vendas").json()] == [venda_sistema["id"]]
+    assert all(not v["importado"] for v in ti.get("/veiculos").json())
+    painel = ti.get("/painel").json()
+    assert sum(m["total"]["vendas"] for m in painel["meses"]) == 1  # só a do sistema
+    detalhe = ti.get(f"/vendas/{v_carne.id}").json()
+    assert detalhe["importada"] is True
+    r = ti.post(f"/vendas/{v_carne.id}/cancelar", json={"motivo": "teste"})
+    assert r.status_code == 409 and "importada" in r.json()["detail"]
+    r = ti.get(f"/vendas/{v_carne.id}/documentos/contrato")
+    assert r.status_code == 409
+
+
+def test_depois_da_primeira_o_que_aparece_entra_sozinho(ti, asaas_falso, db):
+    cid, inst, _ = carne_recente(asaas_falso, "Beltrano Ilustrativo", "Biz 125 2019")
+    ti.post("/asaas-historico/sincronizar")
+    assert importadas(db) == []  # a primeira vez é pela tela, com conferência
+    ti.post("/asaas-historico/importacao", json={"chaves": [inst]})
+    (venda,) = importadas(db)
+    eu = ti.get("/auth/eu").json()["id"]
+
+    # no Asaas: mais uma parcela no carnê e um carnê novo de outro cliente
+    asaas_falso._cobranca(5, cid, 500.0, hoje() + timedelta(days=140), None, inst)
+    carne_recente(asaas_falso, "Ciclano Ilustrativo", "Moto Yamaha Factor 150 2022")
+    ti.post("/asaas-historico/sincronizar")
+
+    primeira, segunda = importadas(db)
+    assert (
+        primeira.id == venda.id and len(primeira.cobranca.parcelas) == 5 and primeira.valor == 2500
+    )
+    assert segunda.veiculo.marca == "Yamaha" and segunda.vendedor_id == eu
+    assert segunda.registrada_por_id is None  # trazida pelo sistema
+
+
+def test_conciliacao_confere_as_importadas_sem_cancelar_avulsas(ti, financeiro, asaas_falso, db):
+    cid, inst, ids = carne_recente(asaas_falso, "Fulano Ilustrativo", "CG 160 2020")
+    a1 = avulsa(asaas_falso, cid, dias=-3)
+    a2 = avulsa(asaas_falso, cid, dias=20, descricao="Outra taxa")
+    ti.post("/asaas-historico/sincronizar")
+    ti.post("/asaas-historico/importacao", json={})
+    asaas_falso.pagar(ids[1], dia=hoje().isoformat())
+    asaas_falso.pagar(a1["id"], dia=hoje().isoformat())
+
+    r = financeiro.post("/cobranca/conciliar")
+    assert r.status_code == 200, r.text
+    assert r.json()["erros"] == []
+    carne, soltas = importadas(db)
+    assert carne.cobranca.parcelas[1].situacao == SituacaoParcela.paga
+    por_id = {p.asaas_id: p.situacao for p in soltas.cobranca.parcelas}
+    assert por_id == {a1["id"]: SituacaoParcela.paga, a2["id"]: SituacaoParcela.aberta}

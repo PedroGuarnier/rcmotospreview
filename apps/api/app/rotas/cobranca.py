@@ -281,6 +281,7 @@ def inadimplencia(
                 ilustrativa=cobranca.ilustrativa,
                 acordo_id=acordo.id if acordo else None,
                 acordo_status=acordo.status if acordo else None,
+                importada=venda.importada,
             )
         )
     devedores.sort(key=lambda d: (-d.dias_atraso, -d.valor_atrasado))

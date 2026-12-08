@@ -144,7 +144,12 @@ def montar(db: Session, mes: date, usuario: Usuario) -> list[Aba]:
     # ---------- Vendas
     vendas = db.scalars(
         select(Venda)
-        .where(Venda.status == StatusVenda.ativa, Venda.data_venda >= mes, Venda.data_venda < fim)
+        .where(
+            Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),  # importadas do Asaas: só na cobrança (Recebimentos)
+            Venda.data_venda >= mes,
+            Venda.data_venda < fim,
+        )
         .options(
             selectinload(Venda.veiculo),
             selectinload(Venda.cliente),

@@ -27,8 +27,10 @@ export type Permissao =
   | "vendas.acompanhar"
   // quadro da linha do veículo (o vendedor não vê)
   | "quadro.ver"
-  // Histórico do Asaas (espelho da conta, só leitura): por chave no usuário, por enquanto só a TI
+  // Histórico do Asaas (espelho da conta, só leitura): dono, gerente e financeiro
   | "asaas.historico"
+  // trazer os carnês de antes do sistema como vendas importadas (dono)
+  | "asaas.importar"
   | "vendas.cancelar"
   | "clientes.ver"
   | "comissoes.ver_todas"
@@ -74,8 +76,6 @@ export interface Usuario {
   acesso_aportes: boolean;
   /** Minha área liberada pelo dono */
   acesso_area_pessoal: boolean;
-  /** Histórico do Asaas (por enquanto só a conta de TI) */
-  acesso_historico_asaas: boolean;
   comissao_regra: RegraComissao | null;
   comissao_valor: string | null;
   // --- Segurança ---
@@ -125,6 +125,8 @@ export interface Veiculo {
   mostrar_preco: boolean;
   /** valor de compra ainda não informado: pode ir à venda, mas não é vendido */
   falta_valor_compra: boolean;
+  /** veículo de venda importada do Asaas (carnê de antes do sistema): fora do estoque */
+  importado: boolean;
   valor_compra: string | null;
   total_custos: string | null;
   custo_total: string | null;
@@ -173,6 +175,8 @@ export interface VeiculoDetalhe extends Veiculo {
     /** comissoes.ver_todas ou a própria venda; `comissao_visivel` falso = não pode ver */
     comissao: ComissaoResumo | null;
     comissao_visivel: boolean;
+    /** carnê de antes do sistema, importado do Asaas (só cobrança) */
+    importada: boolean;
   } | null;
   // avaliação FIPE guardada no veículo (referência; vê quem vê o estoque)
   fipe_codigo: string | null;
@@ -265,6 +269,9 @@ export interface Venda {
   tem_garantia: boolean;
   /** aviso depois da ação (ex.: cobranças que ficaram no Asaas ao cancelar) */
   aviso: string | null;
+  /** carnê de antes do sistema, importado do Asaas: só cobrança (sem lucro, comissão,
+   * documentos, cancelamento ou entrega por aqui) */
+  importada: boolean;
 }
 
 export type FormaDevolucao = "pix" | "dinheiro" | "transferencia" | "estorno_cartao" | "outro";
@@ -823,6 +830,8 @@ export interface Devedor {
   /** acordo em negociação, ativo ou quebrado */
   acordo_id: number | null;
   acordo_status: StatusAcordo | null;
+  /** venda importada do Asaas (carnê de antes do sistema) */
+  importada: boolean;
 }
 
 export interface Inadimplencia {
@@ -2220,4 +2229,65 @@ export interface AsaasCobrancasPagina {
   total: number;
   soma: string;
   itens: AsaasCobranca[];
+}
+
+export interface AsaasMes {
+  /** AAAA-MM */
+  mes: string;
+  /** pago neste mês (data do pagamento) */
+  recebido: string;
+  /** vence neste mês e não foi pago */
+  a_receber: string;
+}
+
+// ---------- Trazer para o sistema (vendas importadas do Asaas) ----------
+
+export interface ImportacaoVeiculo {
+  tipo: TipoVeiculo;
+  marca: string;
+  modelo: string;
+  ano: number | null;
+  placa: string | null;
+  /** achou marca/modelo na descrição da cobrança */
+  identificado: boolean;
+}
+
+export interface ImportacaoItem {
+  /** id do parcelamento no Asaas, ou "avulsas:<cliente>" */
+  chave: string;
+  avulsas: boolean;
+  cliente_nome: string;
+  cpf_cnpj: string | null;
+  /** o cliente já existe no sistema (fica o mesmo) */
+  cliente_sistema_id: number | null;
+  descricao: string | null;
+  veiculo: ImportacaoVeiculo;
+  parcelas: number;
+  valor_total: string;
+  recebido: string;
+  em_aberto: string;
+  vencido: string;
+  primeiro_vencimento: string | null;
+  ultimo_vencimento: string | null;
+  /** carnê já importado: só entram as parcelas novas */
+  acrescenta_venda_id: number | null;
+}
+
+export interface ImportacaoPrevia {
+  carnes: number;
+  parcelas: number;
+  em_aberto: string;
+  vencido: string;
+  veiculos_identificados: number;
+  /** vendas importadas que já estão no sistema */
+  ja_importadas: number;
+  pode_importar: boolean;
+  itens: ImportacaoItem[];
+}
+
+export interface ImportacaoResultado {
+  vendas: number;
+  acrescentadas: number;
+  parcelas: number;
+  erros: string[];
 }

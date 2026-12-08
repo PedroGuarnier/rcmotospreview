@@ -131,11 +131,6 @@ class Usuario(Base):
     acesso_area_pessoal: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
-    # Histórico do Asaas (espelho de tudo o que está na conta, inclusive de antes do sistema).
-    # Por enquanto só a conta de TI (pedido de 07/12/2026): ninguém tem por perfil, nem o dono.
-    acesso_historico_asaas: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=text("false")
-    )
     # Regra de comissão do vendedor (nula = não gera comissão).
     comissao_regra: Mapped[RegraComissao | None] = mapped_column(_enum(RegraComissao))
     comissao_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
@@ -199,6 +194,9 @@ class Veiculo(Base):
     # Ilustração (desenho com fundo transparente, PNG relativo a UPLOADS_DIR): aparece no site e
     # nas telas enquanto o veículo não tem foto. Não é foto: a primeira foto passa na frente.
     ilustracao: Mapped[str | None] = mapped_column(String(255))
+    # Veículo montado a partir da descrição de um carnê importado do Asaas (venda de antes do
+    # sistema): fora do estoque, do quadro e da linha do veículo; só existe para a venda.
+    importado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # RENAVE: entrada do veículo no estoque da loja (vazia = pendente). Sem integração: a
     # entrada é feita no sistema do RENAVE e a equipe anota aqui.
     renave_entrada_em: Mapped[date | None] = mapped_column(Date)
@@ -371,6 +369,10 @@ class Venda(Base):
     valor_compra: Mapped[Decimal] = mapped_column(Dinheiro)
     total_custos: Mapped[Decimal] = mapped_column(Dinheiro)
     lucro: Mapped[Decimal] = mapped_column(Dinheiro)
+    # Venda importada do Asaas (carnê de antes do sistema, app/importacao_asaas.py): entra na
+    # cobrança, mas não no faturamento, lucro, comissões, metas nem na linha do veículo. Sem
+    # valor de compra nem vendedor de verdade (valor_compra/lucro ficam 0 e não aparecem).
+    importada: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     # Imposto estimado sobre a margem (venda − compra), com a alíquota do dia da baixa.
     # Não entra em `lucro` (base da comissão): lucro líquido = lucro − imposto.
     imposto_aliquota: Mapped[Decimal] = mapped_column(

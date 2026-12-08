@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.permissoes import P, exigir, pode, usuario_atual
 from app.rotas.vendas import _obter as obter_venda
+from app.rotas.vendas import conferir_nao_importada
 from app.tempo import hoje
 
 router = APIRouter(tags=["vendas"])
@@ -125,6 +126,7 @@ def _venda_do_documento(
     """A venda (que o usuário vê) e, no recibo de uma entrada, a entrada; recusa o documento
     que a venda não tem."""
     venda = obter_venda(db, venda_id, usuario)
+    conferir_nao_importada(venda, "emitir documentos (contrato, recibo e termos)")
     if tipo in docs.SO_DA_CANCELADA and venda.status != StatusVenda.cancelada:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

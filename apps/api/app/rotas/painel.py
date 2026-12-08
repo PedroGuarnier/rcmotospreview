@@ -73,7 +73,11 @@ def painel(
             func.coalesce(func.sum(Venda.imposto), 0),
         )
         .join(Venda.veiculo)
-        .where(Venda.status == StatusVenda.ativa, Venda.data_venda >= lista_meses[0])
+        .where(
+            Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),  # vendas importadas do Asaas: só na cobrança
+            Venda.data_venda >= lista_meses[0],
+        )
         .group_by(mes_col, Veiculo.tipo)
     ).all()
     por_mes: dict[tuple[str, TipoVeiculo], tuple[int, Decimal, Decimal, Decimal]] = {
@@ -97,7 +101,9 @@ def painel(
     # Estoque
     por_situacao = dict(
         db.execute(
-            select(Veiculo.situacao, func.count(Veiculo.id)).group_by(Veiculo.situacao)
+            select(Veiculo.situacao, func.count(Veiculo.id))
+            .where(Veiculo.importado.is_(False))
+            .group_by(Veiculo.situacao)
         ).all()
     )
     em_estoque = Veiculo.situacao.in_(SITUACOES_EM_ESTOQUE)

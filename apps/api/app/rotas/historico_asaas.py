@@ -1,6 +1,7 @@
 """Histórico do Asaas: tudo o que está na conta da loja (clientes e cobranças, inclusive de antes
-do sistema), só leitura. Quem vê: `asaas.historico` (por enquanto só a conta de TI).
-Regras em `app/historico_asaas.py`."""
+do sistema), só leitura. Quem vê: `asaas.historico` (dono, gerente e financeiro). Trazer os
+carnês de antes do sistema como vendas importadas: `asaas.importar` (dono).
+Regras em `app/historico_asaas.py` e `app/importacao_asaas.py`."""
 
 import re
 from collections import defaultdict
@@ -11,7 +12,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, s
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import asaas, schemas
+from app import asaas, importacao_asaas, schemas
 from app import historico_asaas as H
 from app.cobranca import STATUS_ASAAS
 from app.config import obter_config
@@ -21,10 +22,13 @@ from app.models import (
     AsaasCobrancaEspelho,
     AsaasSincronizacao,
     Cliente,
+    Cobranca,
     Parcela,
     Usuario,
+    Venda,
 )
-from app.permissoes import P, exigir
+from app.permissoes import P, exigir, pode
+from app.tempo import hoje
 
 router = APIRouter(prefix="/asaas-historico", tags=["historico-asaas"])
 ZERO = Decimal("0.00")
@@ -139,6 +143,58 @@ def resumo(
         primeira_cobranca=primeira,
         ultima_cobranca=ultima_data,
     )
+
+
+@router.get("/meses", response_model=list[schemas.AsaasMes])
+def meses(
+    _: Usuario = Depends(exigir(P.asaas_historico)),
+    db: Session = Depends(obter_db),
+):
+    """Os 12 meses passados (o que entrou, pela data do pagamento) e os 12 seguintes (o que
+    vence e ainda não foi pago), da conta inteira do Asaas."""
+    dia = hoje()
+    inicio = date(dia.year - 1, dia.month, 1)
+    fim = date(dia.year + 1, dia.month, 1)
+    mes_pago = func.to_char(AsaasCobrancaEspelho.pago_em, "YYYY-MM")
+    mes_venc = func.to_char(AsaasCobrancaEspelho.vencimento, "YYYY-MM")
+    ativas = AsaasCobrancaEspelho.excluida.is_(False)
+    recebido = dict(
+        db.execute(
+            select(mes_pago, func.sum(AsaasCobrancaEspelho.valor))
+            .where(
+                ativas,
+                AsaasCobrancaEspelho.status.in_(H.PAGOS | H.EM_DISPUTA),
+                AsaasCobrancaEspelho.pago_em >= inicio,
+                AsaasCobrancaEspelho.pago_em <= dia,
+            )
+            .group_by(mes_pago)
+        ).all()
+    )
+    a_receber = dict(
+        db.execute(
+            select(mes_venc, func.sum(AsaasCobrancaEspelho.valor))
+            .where(
+                ativas,
+                AsaasCobrancaEspelho.status.in_(H.A_VENCER | H.VENCIDOS),
+                AsaasCobrancaEspelho.vencimento >= inicio,
+                AsaasCobrancaEspelho.vencimento < fim,
+            )
+            .group_by(mes_venc)
+        ).all()
+    )
+    saida = []
+    ano, mes = inicio.year, inicio.month
+    while date(ano, mes, 1) < fim:
+        chave = f"{ano:04d}-{mes:02d}"
+        saida.append(
+            schemas.AsaasMes(
+                mes=chave,
+                recebido=Decimal(recebido.get(chave) or 0),
+                a_receber=Decimal(a_receber.get(chave) or 0),
+            )
+        )
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return saida
 
 
 @router.post(
@@ -416,4 +472,107 @@ def cobrancas(
             _cobranca_out(c, venda_id, cliente_nome=nome or _nome(None, c.cliente_id))
             for c, venda_id, nome in linhas
         ],
+    )
+
+
+# ---------- trazer para dentro do sistema (vendas importadas)
+
+
+@router.get("/importacao", response_model=schemas.ImportacaoPrevia)
+def importacao_previa(
+    usuario: Usuario = Depends(exigir(P.asaas_historico)),
+    db: Session = Depends(obter_db),
+):
+    """O que ainda está só no Asaas, agrupado como vai entrar: um carnê = uma venda importada
+    (as avulsas de um cliente viram uma). Nada é gravado aqui."""
+    grupos = importacao_asaas.grupos_pendentes(db)
+    cadastros = {
+        c.id: c
+        for c in db.scalars(
+            select(AsaasCliente).where(
+                AsaasCliente.id.in_({g.cliente_id for g in grupos if g.cliente_id})
+            )
+        )
+    }
+    acrescenta = dict(
+        db.execute(
+            select(Cobranca.id, Cobranca.venda_id).where(
+                Cobranca.id.in_(
+                    {g.cobranca_existente_id for g in grupos if g.cobranca_existente_id}
+                )
+            )
+        ).all()
+    )
+    itens = []
+    for g in grupos:
+        cad = cadastros.get(g.cliente_id) if g.cliente_id else None
+        sistema = importacao_asaas.cliente_do_sistema(db, cad, g.cliente_id)
+        v = importacao_asaas.veiculo_da_descricao(g.descricao())
+        grupos_valor: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        for c in g.cobrancas:
+            grupos_valor[H.grupo(c.status)] += c.valor or ZERO
+        vencimentos = sorted(c.vencimento for c in g.cobrancas if c.vencimento)
+        itens.append(
+            schemas.ImportacaoItem(
+                chave=g.chave,
+                avulsas=g.parcelamento_id is None,
+                cliente_nome=_nome(cad, g.cliente_id),
+                cpf_cnpj=cad.cpf_cnpj if cad else None,
+                cliente_sistema_id=sistema.id if sistema else None,
+                descricao=g.descricao() or None,
+                veiculo=schemas.ImportacaoVeiculo(
+                    tipo=v.tipo,
+                    marca=v.marca,
+                    modelo=v.modelo,
+                    ano=v.ano,
+                    placa=v.placa,
+                    identificado=v.identificado,
+                ),
+                parcelas=len(g.cobrancas),
+                valor_total=sum((c.valor or ZERO for c in g.cobrancas), ZERO),
+                recebido=grupos_valor["recebida"],
+                em_aberto=grupos_valor["a_vencer"] + grupos_valor["vencida"],
+                vencido=grupos_valor["vencida"],
+                primeiro_vencimento=vencimentos[0] if vencimentos else None,
+                ultimo_vencimento=vencimentos[-1] if vencimentos else None,
+                acrescenta_venda_id=acrescenta.get(g.cobranca_existente_id)
+                if g.cobranca_existente_id
+                else None,
+            )
+        )
+    # Quem deve primeiro; depois quem tem mais em aberto.
+    itens.sort(key=lambda i: (-i.vencido, -i.em_aberto, i.cliente_nome.lower()))
+    return schemas.ImportacaoPrevia(
+        carnes=len(itens),
+        parcelas=sum(i.parcelas for i in itens),
+        em_aberto=sum((i.em_aberto for i in itens), ZERO),
+        vencido=sum((i.vencido for i in itens), ZERO),
+        veiculos_identificados=sum(1 for i in itens if i.veiculo.identificado),
+        ja_importadas=db.scalar(
+            select(func.count()).select_from(Venda).where(Venda.importada.is_(True))
+        )
+        or 0,
+        pode_importar=pode(usuario, P.asaas_importar),
+        itens=itens,
+    )
+
+
+@router.post("/importacao", response_model=schemas.ImportacaoResultado)
+def importar(
+    dados: schemas.ImportacaoPedido,
+    usuario: Usuario = Depends(exigir(P.asaas_importar)),
+    db: Session = Depends(obter_db),
+):
+    """Traz para o sistema os carnês escolhidos (ou todos, sem `chaves`) como vendas
+    importadas. Só lê o espelho: nada muda no Asaas. Um carnê com erro não desfaz os outros.
+    Depois da primeira vez, o que aparecer no Asaas entra sozinho todo dia."""
+    if H.em_andamento(db) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "O histórico está sendo atualizado. Tente em instantes."
+        )
+    r = importacao_asaas.importar(
+        db, usuario, set(dados.chaves) if dados.chaves is not None else None
+    )
+    return schemas.ImportacaoResultado(
+        vendas=r.vendas, acrescentadas=r.acrescentadas, parcelas=r.parcelas, erros=r.erros
     )

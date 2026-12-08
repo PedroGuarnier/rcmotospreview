@@ -97,6 +97,7 @@ def vendas_sem_comissao(
             Venda.data_venda >= inicio,
             Venda.data_venda < fim,
             Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),  # importada do Asaas não tem comissão
             Comissao.id.is_(None),
         )
         .options(selectinload(Venda.vendedor), selectinload(Venda.veiculo))

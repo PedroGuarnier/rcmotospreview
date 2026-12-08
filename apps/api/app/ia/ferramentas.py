@@ -159,6 +159,7 @@ def consultar_vendas(db: Session, usuario: Usuario, entrada: dict) -> dict:
         .options(*rotas_vendas._CARGA)
         .where(
             Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),  # importadas do Asaas não são vendas do período
             Venda.data_venda >= inicio,
             Venda.data_venda <= fim,
         )

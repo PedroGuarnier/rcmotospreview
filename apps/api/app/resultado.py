@@ -58,6 +58,7 @@ def calcular(db: Session, meses: list[date]) -> list[schemas.ResultadoMes]:
             )
             .where(
                 Venda.status == StatusVenda.ativa,
+                Venda.importada.is_(False),  # importadas do Asaas: só na cobrança
                 Venda.data_venda >= inicio,
                 Venda.data_venda < fim,
             )

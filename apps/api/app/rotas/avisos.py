@@ -296,6 +296,7 @@ def _numeros_vendas(db: Session, usuario: Usuario, inicio: date, fim: date):
         _vendas(usuario)
         .where(
             Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),
             Venda.data_venda >= inicio,
             Venda.data_venda <= fim,
         )
@@ -373,7 +374,10 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
 
     if pode(usuario, P.estoque_ver):
         entraram = db.scalars(
-            select(Veiculo).where(Veiculo.criado_em >= _inicio_do_dia(inicio))
+            select(Veiculo).where(
+                Veiculo.criado_em >= _inicio_do_dia(inicio),
+                Veiculo.importado.is_(False),  # veículos de vendas importadas do Asaas
+            )
         ).all()
         a_venda = db.scalar(
             select(func.count(Veiculo.id)).where(Veiculo.situacao == Situacao.a_venda)

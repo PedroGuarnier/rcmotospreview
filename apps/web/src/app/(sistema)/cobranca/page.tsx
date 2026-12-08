@@ -58,6 +58,7 @@ function LinhaDevedor({ d }: { d: Devedor }) {
         <span className="flex flex-wrap items-center gap-2">
           <span className="truncate font-semibold">{d.cliente.nome}</span>
           {d.ilustrativa && <Etiqueta cor="amarelo">Ilustrativo</Etiqueta>}
+          {d.importada && <Etiqueta cor="azul">Do Asaas</Etiqueta>}
           {d.promessa_ate && <Etiqueta cor="amarelo">Promessa até {data(d.promessa_ate)}</Etiqueta>}
           {d.acordo_status && (
             <Etiqueta cor={COR_ACORDO[d.acordo_status]}>

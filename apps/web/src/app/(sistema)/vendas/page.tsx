@@ -111,6 +111,16 @@ function DetalheVenda({
 
   return (
     <Modal titulo={`Venda nº ${venda.id}`} aoFechar={aoFechar}>
+      {venda.importada && (
+        <div className="mb-4 space-y-2">
+          <Etiqueta cor="azul">Importada do Asaas</Etiqueta>
+          <p className="text-sm text-suave">
+            Carnê de antes do sistema, trazido do Asaas: só a cobrança é acompanhada aqui (parcelas, régua, acordos).
+            Não entra no faturamento, no lucro nem nas comissões, e não tem documentos, entrega ou cancelamento por
+            aqui. Mudanças no carnê, direto no Asaas.
+          </p>
+        </div>
+      )}
       <dl className="lista-pontilhada text-sm">
         <Linha rotulo="Veículo">
           <Link href={`/estoque/${venda.veiculo.id}`} className="text-azul hover:underline">
@@ -121,7 +131,7 @@ function DetalheVenda({
         <Linha rotulo="Comprador">{venda.cliente.nome}</Linha>
         {venda.cliente.telefone && <Linha rotulo="WhatsApp">{telefone(venda.cliente.telefone)}</Linha>}
         {venda.cliente.cpf_cnpj && <Linha rotulo="CPF/CNPJ">{cpfCnpj(venda.cliente.cpf_cnpj)}</Linha>}
-        <Linha rotulo="Vendedor">{venda.vendedor.nome}</Linha>
+        <Linha rotulo={venda.importada ? "Importada por" : "Vendedor"}>{venda.vendedor.nome}</Linha>
         <Linha rotulo="Valor">{moeda(venda.valor)}</Linha>
         {venda.preco_anunciado && Number(venda.preco_anunciado) !== Number(venda.valor) && (
           <Linha rotulo="Anunciado por">{moeda(venda.preco_anunciado)}</Linha>
@@ -192,15 +202,18 @@ function DetalheVenda({
         )}
       </dl>
 
-      <div className="divisor mt-3 pt-4">
-        <EntregaDaVenda venda={venda} aoAtualizar={aoAtualizar} />
-      </div>
+      {!venda.importada && (
+        <div className="divisor mt-3 pt-4">
+          <EntregaDaVenda venda={venda} aoAtualizar={aoAtualizar} />
+        </div>
+      )}
       {venda.status === "cancelada" && (
         <div className="divisor mt-4 pt-4">
           <DevolucaoDaVenda venda={venda} aoAtualizar={aoAtualizar} />
         </div>
       )}
 
+      {!venda.importada && (
       <div className="divisor mt-5 pt-5">
         <p className="mb-3 text-base font-semibold">Documentos</p>
         {aviso && (
@@ -215,8 +228,9 @@ function DetalheVenda({
           temGarantia={venda.tem_garantia}
         />
       </div>
+      )}
 
-      {venda.status === "ativa" && pode("vendas.cancelar") && (
+      {venda.status === "ativa" && !venda.importada && pode("vendas.cancelar") && (
         <div className="divisor mt-5 pt-5">
           {cancelando ? (
             <form onSubmit={cancelar} className="space-y-4">

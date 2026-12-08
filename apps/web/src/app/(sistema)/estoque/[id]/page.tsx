@@ -693,16 +693,22 @@ function Veiculo() {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Etiqueta cor={COR_SITUACAO[v.situacao]}>{SITUACAO[v.situacao]}</Etiqueta>
-            <span className="text-xs text-suave">
-              há {v.dias_na_situacao} {v.dias_na_situacao === 1 ? "dia" : "dias"} nesta etapa
-            </span>
+            {v.importado ? (
+              <Etiqueta cor="azul">Importado do Asaas</Etiqueta>
+            ) : (
+              <span className="text-xs text-suave">
+                há {v.dias_na_situacao} {v.dias_na_situacao === 1 ? "dia" : "dias"} nesta etapa
+              </span>
+            )}
           </div>
           <h1 className="titulo-display text-[32px] sm:text-[40px] lg:text-5xl">
             {v.marca} {v.modelo}
           </h1>
-          <p className="num mt-2 text-2xl font-semibold text-azul">
-            {v.preco_venda ? moeda(v.preco_venda) : "Sem preço de venda"}
-          </p>
+          {!v.importado && (
+            <p className="num mt-2 text-2xl font-semibold text-azul">
+              {v.preco_venda ? moeda(v.preco_venda) : "Sem preço de venda"}
+            </p>
+          )}
           {!v.venda && <PrecoNoSite v={v} editar={editar} aoMudar={atualizar} />}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -720,7 +726,22 @@ function Veiculo() {
       </div>
 
       <div className="space-y-5 lg:space-y-6">
-        {v.venda && (
+        {v.venda?.importada && (
+          <Cartao className="pad-cartao border-azul/30 bg-azul/5">
+            <p className="text-sm leading-relaxed">
+              <b className="font-semibold">Venda importada do Asaas</b> (carnê de antes do sistema) para{" "}
+              {v.venda.cliente.nome}: <b className="num font-semibold">{moeda(v.venda.valor)}</b> no carnê.{" "}
+              <Link href={`/vendas?venda=${v.venda.id}`} className="font-semibold text-azul hover:underline">
+                Ver a venda
+              </Link>
+            </p>
+            <p className="mt-2 text-sm text-suave">
+              O veículo saiu da descrição da cobrança no Asaas: confira e corrija em “Editar”. Só a cobrança é
+              acompanhada aqui; não entra no estoque, no faturamento, no lucro nem nas comissões.
+            </p>
+          </Cartao>
+        )}
+        {v.venda && !v.venda.importada && (
           <Cartao className="pad-cartao border-verde/30 bg-verde/5">
             <p className="text-sm leading-relaxed">
               <b className="font-semibold">Vendido em {data(v.venda.data_venda)}</b> para {v.venda.cliente.nome} por{" "}
@@ -745,7 +766,7 @@ function Veiculo() {
 
         {v.venda?.forma === "parcelado_loja" && pode("cobranca.ver") && <ParcelasDaVenda vendaId={v.venda.id} />}
 
-        {editar && (
+        {editar && !v.importado && (
           <Secao titulo="Etapa do veículo">
             <div className="flex flex-wrap gap-2">
               {etapas.map((s) => (
@@ -773,7 +794,7 @@ function Veiculo() {
           </Secao>
         )}
 
-        {pode("quadro.ver") && (
+        {pode("quadro.ver") && !v.importado && (
           <LinhaDoVeiculo
             v={v}
             aoMudarVeiculo={() => {
@@ -805,13 +826,14 @@ function Veiculo() {
 
         <Procedencia v={v} />
 
-        {pode("interessados.ver") && <InteressadosDoVeiculo v={v} />}
+        {pode("interessados.ver") && !v.importado && <InteressadosDoVeiculo v={v} />}
 
         {pode("documentos.veiculo") && <Documentos dono="veiculos" id={v.id} podeEditar />}
 
-        <ProcuraNoSite v={v} />
+        {/* veículo de venda importada do Asaas: sem site, sem custos (não se sabe a compra) */}
+        {!v.importado && <ProcuraNoSite v={v} />}
 
-        <Custos v={v} aoMudar={atualizar} />
+        {!v.importado && <Custos v={v} aoMudar={atualizar} />}
 
         {verHistorico && (
           <Secao titulo="Histórico do veículo">

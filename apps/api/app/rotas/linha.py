@@ -548,7 +548,7 @@ def registrar_emissao_notificacao(
 
 def _veiculos(db: Session, tipo: TipoVeiculo | None, busca: str | None) -> list[Veiculo]:
     """Tudo o que não está concluído, mais os concluídos recentes ou com pendência."""
-    filtros = []
+    filtros = [Veiculo.importado.is_(False)]  # vendas importadas do Asaas: fora do quadro
     if tipo:
         filtros.append(Veiculo.tipo == tipo)
     if busca and busca.strip():

@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
-import { GRUPO, LinhaCobranca, telefoneAsaas } from "@/components/asaas/historico";
-import { LINHA_CLICAVEL, Numero } from "@/components/gestao/visual";
+import { GRUPO, GraficoAsaas, LinhaCobranca, telefoneAsaas } from "@/components/asaas/historico";
+import { TrazerParaOSistema } from "@/components/asaas/importacao";
+import { LINHA_CLICAVEL, TITULO_SECAO } from "@/components/gestao/visual";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Botao, Campo, Carregando, Cartao, Chip, Etiqueta, Selecao, Titulo, Vazio, useAcao } from "@/components/ui";
 import { api, buscar, mensagemDe } from "@/lib/api";
-import { cpfCnpj, data, dataHora, moeda, numero } from "@/lib/formato";
+import { cpfCnpj, data, dataHora, mesAtual, moeda, numero } from "@/lib/formato";
 import type {
   AsaasClientesPagina,
+  AsaasMes,
   AsaasCobrancasPagina,
   AsaasHistoricoResumo,
   AsaasSincronizacao,
@@ -70,34 +72,84 @@ function Situacao({ resumo }: { resumo: AsaasHistoricoResumo }) {
   );
 }
 
+/** Um número do topo. Os valores da conta passam de R$ 1 milhão: o cartão nunca quebra o número
+ * em duas linhas (no celular ocupa a linha inteira; no computador, quatro lado a lado só na tela
+ * larga). */
+function Total({
+  rotulo,
+  valor,
+  detalhe,
+  destaque,
+  cor = "",
+}: {
+  rotulo: string;
+  valor: string;
+  detalhe: string;
+  destaque?: boolean;
+  cor?: string;
+}) {
+  return (
+    <div
+      className={`flex min-w-0 flex-col rounded-cartao p-5 sm:p-6 ${
+        destaque ? "superficie-destaque fundo-escuro" : "superficie"
+      }`}
+    >
+      <p className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
+      <p
+        className={`titulo-display num mt-3 whitespace-nowrap text-[28px] leading-none sm:text-[30px] xl:text-[26px] 2xl:text-[30px] ${cor}`}
+      >
+        {valor}
+      </p>
+      <p className={`mt-2 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>
+    </div>
+  );
+}
+
 function Numeros({ resumo }: { resumo: AsaasHistoricoResumo }) {
   const g = resumo.por_grupo;
   const total = (k: GrupoAsaas) => g[k] ?? { quantidade: 0, valor: "0" };
+  const fora = resumo.fora_do_sistema;
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-      <Numero
+    <div className="grid gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-4">
+      <Total
         destaque
-        largo
         rotulo="Recebido"
         valor={moeda(total("recebida").valor)}
-        detalhe={quantas(total("recebida").quantidade, "cobrança", "cobranças")}
+        detalhe={quantas(total("recebida").quantidade, "cobrança paga", "cobranças pagas")}
       />
-      <Numero
+      <Total
         rotulo="A vencer"
         valor={moeda(total("a_vencer").valor)}
         detalhe={quantas(total("a_vencer").quantidade, "cobrança", "cobranças")}
       />
-      <Numero
+      <Total
         rotulo="Vencido"
+        cor={Number(total("vencida").valor) > 0 ? "text-vermelho" : ""}
         valor={moeda(total("vencida").valor)}
-        detalhe={quantas(total("vencida").quantidade, "cobrança", "cobranças")}
+        detalhe={quantas(total("vencida").quantidade, "cobrança em atraso", "cobranças em atraso")}
       />
-      <Numero
-        rotulo="Fora do sistema"
-        valor={numero(resumo.fora_do_sistema.quantidade)}
-        detalhe={`${moeda(resumo.fora_do_sistema.valor)} em cobranças de antes do sistema ou feitas direto no Asaas`}
+      <Total
+        rotulo="Só no Asaas"
+        valor={fora.quantidade ? quantas(fora.quantidade, "cobrança", "cobranças") : "Nenhuma"}
+        detalhe={
+          fora.quantidade
+            ? `${moeda(fora.valor)} que ainda não ${fora.quantidade === 1 ? "está" : "estão"} no sistema`
+            : "Tudo o que está no Asaas também está no sistema"
+        }
       />
     </div>
+  );
+}
+
+function Meses() {
+  const { data: meses } = useSWR<AsaasMes[]>("/asaas-historico/meses", buscar);
+  if (!meses) return null;
+  if (!meses.some((m) => Number(m.recebido) || Number(m.a_receber))) return null;
+  return (
+    <Cartao className="pad-cartao">
+      <h2 className={`${TITULO_SECAO} mb-4`}>Mês a mês</h2>
+      <GraficoAsaas meses={meses} mesAtual={mesAtual()} />
+    </Cartao>
   );
 }
 
@@ -290,8 +342,7 @@ function Conteudo() {
               <Numeros resumo={resumo} />
               <p className="text-xs text-suave">
                 Tudo o que está na conta do Asaas, de {data(resumo.primeira_cobranca)} a {data(resumo.ultima_cobranca)}{" "}
-                (vencimentos), inclusive o que é de antes do sistema. É só consulta: nada aqui muda o Asaas nem entra
-                na cobrança, no painel ou nos relatórios do sistema.
+                (vencimentos), inclusive o que é de antes do sistema. Nada aqui muda o Asaas.
                 {(resumo.por_grupo.estornada || resumo.por_grupo.excluida) && (
                   <>
                     {" "}
@@ -308,6 +359,8 @@ function Conteudo() {
                   </>
                 )}
               </p>
+              <TrazerParaOSistema />
+              <Meses />
               <Cartao className="pad-cartao">
                 <div role="tablist" className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1">
                   {(

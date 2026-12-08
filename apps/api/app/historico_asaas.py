@@ -10,7 +10,7 @@ por enquanto". Então:
 - O espelho não é dado de negócio do sistema: não vira venda, parcela, régua, painel nem
   resposta do assistente. Grava por SQL direto, sem audit log (como o cache da FIPE); quem
   atualizou e quando fica em `asaas_sincronizacoes`.
-- Quem vê: a permissão `asaas.historico`, por chave no usuário (`acesso_historico_asaas`).
+- Quem vê: a permissão `asaas.historico` (dono, gerente e financeiro, como a cobrança).
 - Uma cobrança do espelho "está no sistema" quando é parcela de um carnê criado pelo sistema
   (`Parcela.asaas_id`); o resto é de antes do sistema ou foi feito direto no Asaas.
 """
@@ -234,7 +234,20 @@ def executar(sinc_id: int, cli: ClienteAsaas | None = None) -> AsaasSincronizaca
                 db.rollback()
                 _terminar(db, sinc, f"Erro inesperado: {type(exc).__name__}.")
                 raise
-            return _terminar(db, sinc, None)
+            fim = _terminar(db, sinc, None)
+    _importar_novos()
+    return fim
+
+
+def _importar_novos() -> None:
+    """Depois da primeira importação pela tela, o que apareceu no Asaas entra sozinho."""
+    from app import importacao_asaas  # só aqui: o espelho não depende da importação
+
+    with SessionLocal() as db:
+        try:
+            importacao_asaas.automatica(db)
+        except Exception:  # noqa: BLE001 - o espelho já foi atualizado; a importação tenta amanhã
+            db.rollback()
 
 
 def _terminar(db: Session, sinc: AsaasSincronizacao, erro: str | None) -> AsaasSincronizacao:

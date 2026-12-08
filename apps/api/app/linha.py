@@ -428,6 +428,7 @@ def _vendas_sem_transferencia(db: Session, dia: date) -> list[Venda]:
             select(Venda)
             .where(
                 Venda.status == StatusVenda.ativa,
+                Venda.importada.is_(False),  # venda de antes do sistema: fora da linha
                 Venda.data_venda <= dia,
                 Venda.id.not_in(transferidas),
             )
@@ -604,6 +605,8 @@ def pendencias_do_veiculo(
     ver_valores: bool,
 ) -> list[Pendencia]:
     """O que falta na linha deste veículo. `veiculo` com débitos, laudos e vendas carregados."""
+    if veiculo.importado:  # veículo de venda importada do Asaas: fora da linha
+        return []
     itens: list[Pendencia] = []
     base = {"veiculo_id": veiculo.id, "veiculo": veiculo.descricao}
 

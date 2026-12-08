@@ -32,7 +32,7 @@ function Carne({ carne, linkVenda }: { carne: AsaasCarne; linkVenda: boolean }) 
         <h2 className="titulo-display text-[26px] sm:text-[28px]">{titulo}</h2>
         {carne.venda_id ? (
           linkVenda ? (
-            <Link href={`/vendas/${carne.venda_id}`} className={classeBotao("fantasma", true)}>
+            <Link href={`/vendas?venda=${carne.venda_id}`} className={classeBotao("fantasma", true)}>
               Venda nº {carne.venda_id} no sistema ›
             </Link>
           ) : (

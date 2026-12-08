@@ -62,6 +62,16 @@ def serializar_pagamento(parte: VendaPagamento) -> schemas.PagamentoOut:
     )
 
 
+def conferir_nao_importada(venda: Venda, acao: str) -> None:
+    """Venda importada do Asaas (carnê de antes do sistema) só existe para a cobrança."""
+    if venda.importada:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Venda importada do Asaas (de antes do sistema): não dá para {acao} por aqui. "
+            "O carnê continua sendo acompanhado na Cobrança; mudanças no carnê, direto no Asaas.",
+        )
+
+
 def intervalo_do_mes(mes: str) -> tuple[date, date]:
     """'AAAA-MM' → (primeiro dia, primeiro dia do mês seguinte)."""
     try:
@@ -93,6 +103,7 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
     propria = venda.vendedor_id == usuario.id
     dados = {
         "id": venda.id,
+        "importada": venda.importada,
         "data_venda": venda.data_venda,
         "valor": venda.valor,
         "preco_anunciado": venda.preco_anunciado,
@@ -125,7 +136,7 @@ def serializar(venda: Venda, usuario: Usuario, aviso: str | None = None) -> sche
         "tem_garantia": docs.tem_garantia(docs.configuracao(object_session(venda))),
         "aviso": aviso,
     }
-    if pode(usuario, P.custos_ver):
+    if pode(usuario, P.custos_ver) and not venda.importada:  # importada: sem compra nem lucro
         dados.update(
             valor_compra=venda.valor_compra,
             total_custos=venda.total_custos,
@@ -177,6 +188,8 @@ def listar(
         consulta = consulta.where(Venda.data_venda >= inicio, Venda.data_venda < fim)
     if not incluir_canceladas:
         consulta = consulta.where(Venda.status == StatusVenda.ativa)
+    # Vendas importadas do Asaas (carnês de antes do sistema) ficam na cobrança, não na lista.
+    consulta = consulta.where(Venda.importada.is_(False))
     consulta = consulta.order_by(Venda.data_venda.desc(), Venda.id.desc()).limit(500)
     return [serializar(v, usuario) for v in db.scalars(consulta)]
 
@@ -237,6 +250,7 @@ def cancelar(
     db: Session = Depends(obter_db),
 ):
     venda = _obter(db, venda_id, usuario)
+    conferir_nao_importada(venda, "cancelar a venda")
     removidos = servicos.cancelar_venda(db, venda, dados.motivo, usuario, dados.devolucao)
     db.commit()
     avisos = [cobranca.cancelar_no_asaas(db, venda.id)]
@@ -262,6 +276,7 @@ def editar_devolucao(
     """Dados da devolução da venda cancelada (termo de devolução), informados depois do
     cancelamento ou corrigidos. O corpo inteiro substitui o que estava."""
     venda = _obter(db, venda_id, usuario)
+    conferir_nao_importada(venda, "registrar devolução")
     servicos.gravar_devolucao(venda, dados)
     db.commit()
     return serializar(_obter(db, venda.id, usuario), usuario)
@@ -277,6 +292,7 @@ def definir_vendedor(
     """Quem vendeu e a comissão desta venda (a regra vale só para ela). Comissão nula = venda
     sem comissão. Comissão já paga não muda."""
     venda = _obter(db, venda_id, usuario)
+    conferir_nao_importada(venda, "trocar o vendedor nem a comissão")
     servicos.definir_vendedor_e_comissao(db, venda, dados)
     db.commit()
     return serializar(_obter(db, venda.id, usuario), usuario)
@@ -292,6 +308,7 @@ def editar_entrega(
     """Data/hora e km da entrega do veículo (termo de responsabilidade). Quem registra vendas
     corrige nas que vê (o vendedor, nas dele); na venda cancelada, só quem cancela vendas."""
     venda = _obter(db, venda_id, usuario)
+    conferir_nao_importada(venda, "registrar a entrega")
     if venda.status != StatusVenda.ativa and not pode(usuario, P.vendas_cancelar):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Venda cancelada: só quem cancela vendas altera a entrega."

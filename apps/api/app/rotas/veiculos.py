@@ -74,7 +74,8 @@ def _resumo(veiculo: Veiculo, com_custos: bool) -> dict:
         "ilustracao_url": fotos.url(veiculo.ilustracao) if veiculo.ilustracao else None,
         "laudo_valido": procedencia.laudo_valido(veiculo) is not None,
         "mostrar_preco": veiculo.mostrar_preco,
-        "falta_valor_compra": veiculo.valor_compra is None,
+        "falta_valor_compra": veiculo.valor_compra is None and not veiculo.importado,
+        "importado": veiculo.importado,
     }
     if com_custos:
         dados["valor_compra"] = veiculo.valor_compra
@@ -131,9 +132,12 @@ def _detalhe(veiculo: Veiculo, usuario: Usuario) -> schemas.VeiculoDetalhe:
             forma=venda.forma,
             cliente=schemas.PessoaRef.model_validate(venda.cliente),
             vendedor=schemas.PessoaRef.model_validate(venda.vendedor),
-            lucro=venda.lucro if com_custos else None,
-            imposto=venda.imposto if com_custos else None,
-            lucro_liquido=venda.lucro - venda.imposto if com_custos else None,
+            lucro=venda.lucro if com_custos and not venda.importada else None,
+            imposto=venda.imposto if com_custos and not venda.importada else None,
+            lucro_liquido=(
+                venda.lucro - venda.imposto if com_custos and not venda.importada else None
+            ),
+            importada=venda.importada,
         )
         if pode(usuario, P.comissoes_ver_todas) or venda.vendedor_id == usuario.id:
             c = venda.comissao  # (quem chega aqui sem ver todas acompanha as próprias)
@@ -202,7 +206,8 @@ def listar(
     usuario: Usuario = Depends(exigir(P.estoque_ver)),
     db: Session = Depends(obter_db),
 ):
-    consulta = select(Veiculo).options(*_CARGA)
+    # Veículos de vendas importadas do Asaas não são estoque: aparecem pela venda/cobrança.
+    consulta = select(Veiculo).options(*_CARGA).where(Veiculo.importado.is_(False))
     if situacao:
         consulta = consulta.where(Veiculo.situacao == situacao)
     if grupo == "estoque":

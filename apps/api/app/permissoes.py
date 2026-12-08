@@ -82,13 +82,14 @@ class P(enum.StrEnum):
     # dos valores, só vê o preço de vitrine do veículo.
     vendas_acompanhar = "vendas.acompanhar"
     # ---- Histórico do Asaas: tudo o que está na conta (clientes e cobranças, inclusive de antes
-    # do sistema), só leitura. Por chave no usuário (`acesso_historico_asaas`), nem o dono tem
-    # por perfil: por enquanto só a conta de TI (07/12/2026).
+    # do sistema). Pelo perfil, como a cobrança (08/12/2026): dono, gerente e financeiro.
     asaas_historico = "asaas.historico"
+    # Trazer os carnês antigos do Asaas para dentro do sistema (vendas importadas). Só o dono.
+    asaas_importar = "asaas.importar"
 
 
 # Permissões que não vêm do perfil (nem do perfil dono): dependem de uma chave no usuário.
-POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal, P.asaas_historico})
+POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal})
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -122,6 +123,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.documentos_cliente_editar,
             # modelos de documentos (o texto do advogado)
             P.documentos_modelos,
+            P.asaas_historico,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -139,6 +141,7 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             # documentos do cliente (contrato assinado, comprovantes para a cobrança)
             P.documentos_cliente_ver,
             P.documentos_cliente_editar,
+            P.asaas_historico,
         }
     ),
     Perfil.vendedor: frozenset(
@@ -168,8 +171,6 @@ def permissoes_de(usuario: Usuario) -> frozenset[P]:
         base = base | {P.aportes_ver}
     if usuario.acesso_area_pessoal:
         base = base | {P.area_pessoal}
-    if usuario.acesso_historico_asaas:
-        base = base | {P.asaas_historico}
     return base
 
 

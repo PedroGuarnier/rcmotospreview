@@ -723,9 +723,14 @@ def conciliar(
             cobranca = _carregar(db, venda_id, travar=True)
             if cobranca is None:
                 continue
+            # Cobranças avulsas importadas do Asaas não têm parcelamento nem a referência do
+            # sistema: confere uma a uma (só as que importam), e o resto fica como está.
+            avulsas_importadas = cobranca.venda.importada and not cobranca.asaas_parcelamento_id
             try:
                 if cobranca.asaas_parcelamento_id:
                     pagamentos = cli.cobrancas_do_parcelamento(cobranca.asaas_parcelamento_id)
+                elif avulsas_importadas:
+                    pagamentos = _avulsas_importadas(cli, cobranca)
                 else:
                     pagamentos = cli.cobrancas_da_referencia(cobranca.referencia)
             except ErroAsaas as erro:
@@ -746,6 +751,8 @@ def conciliar(
             acordos_mexidos: set[int] = set()
             for parcela in cobranca.parcelas:
                 pagamento = por_id.get(parcela.asaas_id)
+                if pagamento is None and avulsas_importadas:
+                    continue  # não conferida agora (quitada há tempo ou cancelada)
                 if pagamento is None and parcela.acordo_id and parcela.asaas_id:
                     # Cobrança de acordo: avulsa, fora do parcelamento do carnê.
                     if parcela.situacao == SituacaoParcela.cancelada:
@@ -789,6 +796,27 @@ def conciliar(
                     acordos.conferir_quitacao(db, acordo_id, origem="conciliacao")
             db.commit()
     return resultado
+
+
+def _avulsas_importadas(cli: ClienteAsaas, cobranca: Cobranca) -> list[dict]:
+    """As cobranças avulsas de uma venda importada que valem conferir (em aberto ou pagas há
+    pouco), uma chamada cada. A que sumiu do Asaas (404) volta como excluída."""
+    recente = hoje() - timedelta(days=DIAS_CONFERIR_PAGAS)
+    pagamentos = []
+    for parcela in cobranca.parcelas:
+        if not parcela.asaas_id or parcela.situacao == SituacaoParcela.cancelada:
+            continue
+        if parcela.situacao not in PARCELA_EM_ABERTO and not (
+            parcela.pago_em and parcela.pago_em >= recente
+        ):
+            continue
+        try:
+            pagamentos.append(cli.obter_cobranca(parcela.asaas_id))
+        except ErroAsaas as erro:
+            if erro.status != 404:
+                raise
+            pagamentos.append({"id": parcela.asaas_id, "deleted": True})
+    return pagamentos
 
 
 # ---------- Pix e boleto

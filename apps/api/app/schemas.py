@@ -97,7 +97,6 @@ class UsuarioOut(Modelo):
     ativo: bool
     acesso_aportes: bool
     acesso_area_pessoal: bool = False  # Minha área liberada pelo dono
-    acesso_historico_asaas: bool = False  # Histórico do Asaas (por enquanto só a conta de TI)
     comissao_regra: RegraComissao | None
     comissao_valor: Decimal | None
     # --- Segurança ---
@@ -184,7 +183,6 @@ class UsuarioCriar(_RegraComissaoMixin):
     perfil: Perfil
     acesso_aportes: bool = False
     acesso_area_pessoal: bool | None = None  # vazio: liberada para dono, fechada para os outros
-    acesso_historico_asaas: bool = False
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -196,7 +194,6 @@ class UsuarioAtualizar(_RegraComissaoMixin):
     ativo: bool | None = None
     acesso_aportes: bool | None = None
     acesso_area_pessoal: bool | None = None
-    acesso_historico_asaas: bool | None = None
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -316,6 +313,7 @@ class VendaDoVeiculo(BaseModel):
     # "sem comissão")
     comissao: "ComissaoResumo | None" = None
     comissao_visivel: bool = False
+    importada: bool = False  # carnê de antes do sistema, importado do Asaas
 
 
 class VeiculoOut(BaseModel):
@@ -348,6 +346,8 @@ class VeiculoOut(BaseModel):
     total_custos: Decimal | None = None
     custo_total: Decimal | None = None
     lucro_previsto: Decimal | None = None
+    # Veículo de venda importada do Asaas (fora do estoque; existe só para a venda)
+    importado: bool = False
 
 
 class VeiculoDetalhe(VeiculoOut):
@@ -690,6 +690,9 @@ class PagamentoOut(BaseModel):
 
 class VendaOut(BaseModel):
     id: int
+    # Venda importada do Asaas (carnê de antes do sistema): só cobrança; sem lucro, comissão,
+    # documentos nem cancelamento pelo sistema
+    importada: bool = False
     data_venda: date
     valor: Decimal
     preco_anunciado: Decimal | None = None
@@ -1348,6 +1351,7 @@ class Devedor(BaseModel):
     ilustrativa: bool
     acordo_id: int | None = None  # acordo em negociação, ativo ou quebrado
     acordo_status: StatusAcordo | None = None
+    importada: bool = False  # venda importada do Asaas (carnê de antes do sistema)
 
 
 class Inadimplencia(BaseModel):
@@ -3018,6 +3022,12 @@ class AsaasHistoricoResumo(BaseModel):
     ultima_cobranca: date | None
 
 
+class AsaasMes(BaseModel):
+    mes: str  # AAAA-MM
+    recebido: Decimal  # pago neste mês (data do pagamento)
+    a_receber: Decimal  # vence neste mês e não foi pago (a vencer ou vencido)
+
+
 class AsaasClienteResumo(BaseModel):
     id: str
     nome: str
@@ -3088,3 +3098,52 @@ class AsaasCobrancasPagina(BaseModel):
     total: int
     soma: Decimal
     itens: list[AsaasCobrancaOut]
+
+
+class ImportacaoVeiculo(BaseModel):
+    tipo: TipoVeiculo
+    marca: str
+    modelo: str
+    ano: int | None
+    placa: str | None
+    identificado: bool  # achou marca/modelo na descrição da cobrança
+
+
+class ImportacaoItem(BaseModel):
+    chave: str  # id do parcelamento no Asaas, ou "avulsas:<cliente>"
+    avulsas: bool
+    cliente_nome: str
+    cpf_cnpj: str | None
+    cliente_sistema_id: int | None  # o cliente já existe no sistema (fica o mesmo)
+    descricao: str | None
+    veiculo: ImportacaoVeiculo
+    parcelas: int
+    valor_total: Decimal
+    recebido: Decimal
+    em_aberto: Decimal
+    vencido: Decimal
+    primeiro_vencimento: date | None
+    ultimo_vencimento: date | None
+    acrescenta_venda_id: int | None  # carnê já importado: só entram as parcelas novas
+
+
+class ImportacaoPrevia(BaseModel):
+    carnes: int
+    parcelas: int
+    em_aberto: Decimal
+    vencido: Decimal
+    veiculos_identificados: int
+    ja_importadas: int  # vendas importadas que já estão no sistema
+    pode_importar: bool
+    itens: list[ImportacaoItem]
+
+
+class ImportacaoPedido(BaseModel):
+    chaves: list[Annotated[str, Field(max_length=80)]] | None = Field(None, max_length=5000)
+
+
+class ImportacaoResultado(BaseModel):
+    vendas: int
+    acrescentadas: int
+    parcelas: int
+    erros: list[str]

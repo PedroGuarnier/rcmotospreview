@@ -237,7 +237,8 @@ def vendas_para_previa(
         .options(selectinload(Venda.cliente), selectinload(Venda.veiculo))
         .where(
             Venda.status
-            == (StatusVenda.cancelada if tipo in docs.SO_DA_CANCELADA else StatusVenda.ativa)
+            == (StatusVenda.cancelada if tipo in docs.SO_DA_CANCELADA else StatusVenda.ativa),
+            Venda.importada.is_(False),  # importada do Asaas não tem documentos
         )
         .order_by(Venda.data_venda.desc(), Venda.id.desc())
         .limit(20)

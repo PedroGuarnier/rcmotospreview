@@ -35,6 +35,7 @@ def realizado(db: Session, mes: date, vendedor_ids: list[int]) -> dict[int, Nume
         .join(Venda.veiculo)
         .where(
             Venda.status == StatusVenda.ativa,
+            Venda.importada.is_(False),
             Venda.data_venda >= mes,
             Venda.data_venda < somar_meses(mes, 1),
             Venda.vendedor_id.in_(vendedor_ids),
