@@ -1,6 +1,6 @@
 """Histórico do Asaas (07/12/2026): espelho de tudo o que está na conta, inclusive de antes do
-sistema. Só leitura no Asaas; vê quem vê a cobrança (dono, gerente e financeiro). Desde
-08/12/2026 os carnês de antes do sistema entram como vendas importadas (só o dono importa)."""
+sistema. Só leitura no Asaas. Desde 08/12/2026 os carnês de antes do sistema entram como vendas
+importadas; até a TI liberar para a equipe, só a conta de TI (chave no usuário) vê tudo isso."""
 
 import re
 from datetime import date, timedelta
@@ -10,7 +10,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select, update
 
-from app import asaas, historico_asaas
+from app import asaas, historico_asaas, regua
 from app.config import obter_config
 from app.importacao_asaas import veiculo_da_descricao
 from app.models import (
@@ -39,7 +39,9 @@ def asaas_falso(monkeypatch):
 
 @pytest.fixture
 def ti():
-    return cliente_logado(criar_usuario(Perfil.dono, "ti@teste.com", nome="TI"))
+    return cliente_logado(
+        criar_usuario(Perfil.dono, "ti@teste.com", nome="TI", acesso_historico_asaas=True)
+    )
 
 
 def carne_antigo(falso, nome="Cliente Antigo", parcelas=4, pagas=2, vencidas=1):
@@ -67,22 +69,47 @@ def carne_antigo(falso, nome="Cliente Antigo", parcelas=4, pagas=2, vencidas=1):
     return cid, ids
 
 
-def test_ve_pelo_perfil_e_so_o_dono_importa(dono, gerente, financeiro, vendedor, asaas_falso):
-    for api in (dono, gerente, financeiro):
-        assert "asaas.historico" in api.get("/auth/eu").json()["permissoes"]
-        assert api.get("/asaas-historico/resumo").status_code == 200
-        assert api.get("/asaas-historico/meses").status_code == 200
-        assert api.get("/asaas-historico/importacao").status_code == 200
-    assert "asaas.historico" not in vendedor.get("/auth/eu").json()["permissoes"]
-    for caminho in ("resumo", "clientes", "cobrancas", "meses", "importacao"):
-        assert vendedor.get(f"/asaas-historico/{caminho}").status_code == 403
-    assert vendedor.post("/asaas-historico/sincronizar").status_code == 403
+def test_so_a_ti_ate_liberar_depois_pelo_perfil(
+    dono, ti, gerente, financeiro, vendedor, asaas_falso
+):
+    assert {"asaas.historico", "asaas.importar", "asaas.importadas"} <= set(
+        ti.get("/auth/eu").json()["permissoes"]
+    )
+    for api in (dono, gerente, financeiro, vendedor):
+        assert not {"asaas.historico", "asaas.importar", "asaas.importadas"} & set(
+            api.get("/auth/eu").json()["permissoes"]
+        )
+        for caminho in ("resumo", "clientes", "cobrancas", "meses", "importacao"):
+            assert api.get(f"/asaas-historico/{caminho}").status_code == 403
+        assert api.post("/asaas-historico/sincronizar").status_code == 403
+        assert api.post("/asaas-historico/importacao", json={}).status_code == 403
+        assert api.post("/asaas-historico/importacao/liberacao").status_code == 403
+    previa = ti.get("/asaas-historico/importacao").json()
+    assert previa["pode_importar"] is True and previa["liberadas_em"] is None
 
+    # quem gere a equipe liga e desliga a chave
+    eu = gerente.get("/auth/eu").json()
+    r = dono.patch(f"/usuarios/{eu['id']}", json={"acesso_historico_asaas": True})
+    assert r.status_code == 200 and r.json()["acesso_historico_asaas"] is True
+    assert gerente.get("/asaas-historico/resumo").status_code == 200
+    dono.patch(f"/usuarios/{eu['id']}", json={"acesso_historico_asaas": False})
+    assert gerente.get("/asaas-historico/resumo").status_code == 403
+
+    # a TI libera: o histórico vai para dono, gerente e financeiro; o dono também importa
+    assert ti.post("/asaas-historico/importacao/liberacao").status_code == 204
+    previa = ti.get("/asaas-historico/importacao").json()
+    assert previa["liberadas_em"] and previa["liberadas_por"] == "TI"
+    for api in (dono, gerente, financeiro):
+        assert api.get("/asaas-historico/resumo").status_code == 200
+        assert "asaas.importadas" in api.get("/auth/eu").json()["permissoes"]
     assert dono.get("/asaas-historico/importacao").json()["pode_importar"] is True
     for api in (gerente, financeiro):
         assert api.get("/asaas-historico/importacao").json()["pode_importar"] is False
-        assert api.post("/asaas-historico/importacao", json={}).status_code == 403
-    assert vendedor.post("/asaas-historico/importacao", json={}).status_code == 403
+    assert vendedor.get("/asaas-historico/resumo").status_code == 403
+    # só quem tem a chave volta a esconder
+    assert dono.delete("/asaas-historico/importacao/liberacao").status_code == 403
+    assert ti.delete("/asaas-historico/importacao/liberacao").status_code == 204
+    assert gerente.get("/asaas-historico/resumo").status_code == 403
 
 
 def test_puxa_a_conta_inteira_com_o_que_e_de_antes_do_sistema(dono, ti, asaas_falso, db):
@@ -262,7 +289,7 @@ def test_veiculo_sai_da_descricao():
     assert veiculo_da_descricao(None).modelo == "Veículo do carnê importado"
 
 
-def test_importa_os_carnes_de_antes_do_sistema(ti, financeiro, asaas_falso, db):
+def test_importa_os_carnes_de_antes_do_sistema(ti, dono, financeiro, asaas_falso, db):
     cid, inst, ids = carne_recente(
         asaas_falso, "Fulano Ilustrativo", "Moto Honda CG 160 Fan 2020/2021 placa QRS1A23"
     )
@@ -310,10 +337,30 @@ def test_importa_os_carnes_de_antes_do_sistema(ti, financeiro, asaas_falso, db):
         == "TI"
     )
 
-    # entra na cobrança...
+    # até a TI liberar, só ela vê
+    assert {d["venda_id"] for d in ti.get("/cobranca/inadimplencia").json()["devedores"]} == {
+        v_carne.id,
+        v_avulsas.id,
+    }
+    assert financeiro.get("/cobranca/inadimplencia").json()["devedores"] == []
+    assert financeiro.get("/cobranca/resumo").json()["em_atraso_clientes"] == 0
+    assert financeiro.get(f"/cobranca/vendas/{v_carne.id}").status_code == 404
+    assert dono.get(f"/vendas/{v_carne.id}").status_code == 404
+    assert dono.get(f"/veiculos/{v_carne.veiculo_id}").status_code == 404
+    assert dono.get(f"/clientes/{v_carne.cliente_id}/ficha").status_code == 404
+    assert all(c["id"] != v_carne.cliente_id for c in dono.get("/clientes").json())
+    assert ti.get(f"/clientes/{v_carne.cliente_id}/ficha").status_code == 200
+    # a régua não corre nelas
+    assert not any(p.venda.importada for p in regua._candidatas(db, hoje(), -60))
+
+    # liberada: entra na cobrança para a equipe
+    ti.post("/asaas-historico/importacao/liberacao")
     devedores = financeiro.get("/cobranca/inadimplencia").json()["devedores"]
     assert {d["venda_id"] for d in devedores} == {v_carne.id, v_avulsas.id}
+    assert all(d["importada"] for d in devedores)
+    assert {v_carne.id, v_avulsas.id} <= {p.venda_id for p in regua._candidatas(db, hoje(), -60)}
     assert financeiro.get(f"/cobranca/vendas/{v_carne.id}").status_code == 200
+    assert dono.get(f"/clientes/{v_carne.cliente_id}/ficha").status_code == 200
     # ...mas não na lista de vendas, no estoque, no quadro nem no faturamento
     assert [v["id"] for v in ti.get("/vendas").json()] == [venda_sistema["id"]]
     assert all(not v["importado"] for v in ti.get("/veiculos").json())

@@ -38,7 +38,7 @@ from app.models import (
     Veiculo,
     Venda,
 )
-from app.permissoes import P, pode
+from app.permissoes import P, filtro_importadas, pode
 from app.tempo import agora
 
 ZERO = Decimal("0.00")
@@ -358,10 +358,12 @@ def montar(db: Session, mes: date, usuario: Usuario) -> list[Aba]:
     # ---------- Recebimentos (parcelas pagas no mês, confirmadas pelo Asaas)
     parcelas = db.scalars(
         select(Parcela)
+        .join(Parcela.venda)
         .where(
             Parcela.situacao == SituacaoParcela.paga,
             Parcela.pago_em >= mes,
             Parcela.pago_em < fim,
+            filtro_importadas(usuario),
         )
         .options(
             selectinload(Parcela.cobranca),

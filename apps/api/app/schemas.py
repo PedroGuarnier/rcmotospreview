@@ -97,6 +97,8 @@ class UsuarioOut(Modelo):
     ativo: bool
     acesso_aportes: bool
     acesso_area_pessoal: bool = False  # Minha área liberada pelo dono
+    # Histórico do Asaas e vendas importadas (por enquanto só a conta de TI)
+    acesso_historico_asaas: bool = False
     comissao_regra: RegraComissao | None
     comissao_valor: Decimal | None
     # --- Segurança ---
@@ -183,6 +185,7 @@ class UsuarioCriar(_RegraComissaoMixin):
     perfil: Perfil
     acesso_aportes: bool = False
     acesso_area_pessoal: bool | None = None  # vazio: liberada para dono, fechada para os outros
+    acesso_historico_asaas: bool = False
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -194,6 +197,7 @@ class UsuarioAtualizar(_RegraComissaoMixin):
     ativo: bool | None = None
     acesso_aportes: bool | None = None
     acesso_area_pessoal: bool | None = None
+    acesso_historico_asaas: bool | None = None
     comissao_regra: RegraComissao | None = None
     comissao_valor: Valor | None = None
 
@@ -3135,6 +3139,10 @@ class ImportacaoPrevia(BaseModel):
     veiculos_identificados: int
     ja_importadas: int  # vendas importadas que já estão no sistema
     pode_importar: bool
+    # Até a TI liberar, só quem tem a chave do histórico do Asaas vê as vendas importadas e a
+    # régua não corre nelas.
+    liberadas_em: datetime | None
+    liberadas_por: str | None
     itens: list[ImportacaoItem]
 
 

@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -273,6 +273,11 @@ class Disparo:
 
 
 def _candidatas(db: Session, dia: date, menor_dia: int) -> list[Parcela]:
+    # Vendas importadas do Asaas: a régua só corre nelas depois que a TI libera para a equipe.
+    liberadas = db.scalar(
+        select(Configuracao.asaas_importadas_liberadas_em).where(Configuracao.id == 1)
+    )
+    importadas = true() if liberadas is not None else Venda.importada.is_(False)
     return list(
         db.scalars(
             select(Parcela)
@@ -283,6 +288,7 @@ def _candidatas(db: Session, dia: date, menor_dia: int) -> list[Parcela]:
                 Cobranca.status == StatusCobranca.criada,
                 Venda.status == StatusVenda.ativa,
                 Parcela.vencimento <= dia - timedelta(days=menor_dia),
+                importadas,
             )
             .options(
                 selectinload(Parcela.cobranca).selectinload(Cobranca.parcelas),

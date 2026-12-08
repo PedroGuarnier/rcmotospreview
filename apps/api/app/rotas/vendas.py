@@ -18,7 +18,15 @@ from app.models import (
     Venda,
     VendaPagamento,
 )
-from app.permissoes import P, acompanha_proprias, exigir, pode, usuario_atual, ve_a_venda
+from app.permissoes import (
+    P,
+    acompanha_proprias,
+    conferir_importada,
+    exigir,
+    pode,
+    usuario_atual,
+    ve_a_venda,
+)
 from app.tempo import hoje
 
 router = APIRouter(prefix="/vendas", tags=["vendas"])
@@ -165,6 +173,7 @@ def _obter(db: Session, venda_id: int, usuario: Usuario) -> Venda:
     # Venda que a pessoa não acompanha responde 404, para não revelar que existe.
     if venda is None or not ve_a_venda(usuario, venda.vendedor_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Venda não encontrada.")
+    conferir_importada(usuario, venda)
     return venda
 
 

@@ -317,7 +317,7 @@ const MENU: ItemMenu[] = [
     permissao: "historico.ver",
   },
   // Histórico do Asaas: tudo o que está na conta (inclusive de antes do sistema), só leitura.
-  // Por chave no usuário (Equipe); por enquanto só a conta de TI.
+  // Só a conta de TI (chave em Equipe) até liberar para a equipe; depois, dono, gerente e financeiro.
   {
     href: "/historico-asaas",
     rotulo: "Histórico do Asaas",

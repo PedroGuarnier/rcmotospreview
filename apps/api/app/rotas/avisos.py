@@ -35,7 +35,7 @@ from app.models import (
     Veiculo,
     Venda,
 )
-from app.permissoes import P, acompanha_proprias, pode, usuario_atual
+from app.permissoes import P, acompanha_proprias, filtro_importadas, pode, usuario_atual
 from app.rotas import comissoes as rotas_comissoes
 from app.tempo import hoje
 from app.venda_pagamentos import moeda
@@ -94,7 +94,11 @@ def _avisos_cobranca(db: Session, usuario: Usuario, dia: date) -> list[schemas.A
     base = (
         select(func.count(Parcela.id), func.coalesce(func.sum(Parcela.valor), 0))
         .join(Parcela.venda)
-        .where(Parcela.situacao.in_(PARCELA_EM_ABERTO), Venda.status == StatusVenda.ativa)
+        .where(
+            Parcela.situacao.in_(PARCELA_EM_ABERTO),
+            Venda.status == StatusVenda.ativa,
+            filtro_importadas(usuario),
+        )
     )
     qtd, total = db.execute(base.where(Parcela.vencimento < dia)).one()
     if qtd:
@@ -105,6 +109,7 @@ def _avisos_cobranca(db: Session, usuario: Usuario, dia: date) -> list[schemas.A
                 Parcela.situacao.in_(PARCELA_EM_ABERTO),
                 Venda.status == StatusVenda.ativa,
                 Parcela.vencimento < dia,
+                filtro_importadas(usuario),
             )
         )
         saida.append(
@@ -404,10 +409,13 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
         def recebido(de: date, ate: date) -> Decimal:
             return Decimal(
                 db.scalar(
-                    select(func.coalesce(func.sum(_valor_recebido), 0)).where(
+                    select(func.coalesce(func.sum(_valor_recebido), 0))
+                    .join(Parcela.venda)
+                    .where(
                         Parcela.situacao == SituacaoParcela.paga,
                         Parcela.pago_em >= de,
                         Parcela.pago_em <= ate,
+                        filtro_importadas(usuario),
                     )
                 )
             )
@@ -431,6 +439,7 @@ def semana(usuario: Usuario = Depends(usuario_atual), db: Session = Depends(obte
                     Venda.status == StatusVenda.ativa,
                     Parcela.vencimento >= dia,
                     Parcela.vencimento <= dia + timedelta(days=DIAS),
+                    filtro_importadas(usuario),
                 )
             )
         )

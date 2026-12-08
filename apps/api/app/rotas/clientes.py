@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import false, or_, select
+from sqlalchemy import exists, false, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import audit, schemas
 from app.db import obter_db
 from app.interessados import filtro_visiveis, resumo_interesse
 from app.models import Cliente, Interessado, Usuario, Venda
-from app.permissoes import P, acompanha_proprias, exigir, pode
+from app.permissoes import P, acompanha_proprias, exigir, filtro_importadas, pode
 from app.validacao import so_digitos
 
 router = APIRouter(prefix="/clientes", tags=["clientes"])
@@ -22,13 +22,23 @@ def _cpf_livre(db: Session, cpf_cnpj: str | None, ignorar_id: int | None = None)
         )
 
 
+def _cliente_visivel(usuario: Usuario):
+    """Cliente que só existe por vendas importadas do Asaas fica escondido de quem não as vê
+    (antes da liberação para a equipe)."""
+    if pode(usuario, P.asaas_importadas):
+        return Cliente.id.is_not(None)
+    so_importadas = exists().where(Venda.cliente_id == Cliente.id, Venda.importada.is_(True))
+    outras = exists().where(Venda.cliente_id == Cliente.id, Venda.importada.is_(False))
+    return ~so_importadas | outras
+
+
 @router.get("", response_model=list[schemas.ClienteOut])
 def listar(
     busca: str | None = None,
-    _: Usuario = Depends(exigir(P.clientes_ver)),
+    usuario: Usuario = Depends(exigir(P.clientes_ver)),
     db: Session = Depends(obter_db),
 ):
-    consulta = select(Cliente)
+    consulta = select(Cliente).where(_cliente_visivel(usuario))
     if busca and busca.strip():
         termo = busca.strip()
         filtros = [Cliente.nome.ilike(f"%{termo}%")]
@@ -87,12 +97,12 @@ def ficha(
     usuario: Usuario = Depends(exigir(P.clientes_ver)),
     db: Session = Depends(obter_db),
 ):
-    cliente = db.get(Cliente, cliente_id)
+    cliente = db.scalar(select(Cliente).where(Cliente.id == cliente_id, _cliente_visivel(usuario)))
     if cliente is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Cliente não encontrado.")
     consulta = (
         select(Venda)
-        .where(Venda.cliente_id == cliente.id)
+        .where(Venda.cliente_id == cliente.id, filtro_importadas(usuario))
         .options(selectinload(Venda.veiculo))
         .order_by(Venda.data_venda.desc(), Venda.id.desc())
     )

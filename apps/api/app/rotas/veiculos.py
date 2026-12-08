@@ -269,6 +269,8 @@ def detalhar(
     db: Session = Depends(obter_db),
 ):
     veiculo = _obter(db, veiculo_id)
+    if veiculo.importado and not pode(usuario, P.asaas_importadas):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Veículo não encontrado.")
     detalhe = _detalhe(veiculo, usuario)
     audit.registrar_consulta(
         db,

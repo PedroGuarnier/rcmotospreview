@@ -32,7 +32,7 @@ from app.models import (
     Usuario,
     Venda,
 )
-from app.permissoes import P, exigir
+from app.permissoes import P, conferir_importada, exigir, filtro_importadas
 from app.rotas.vendas import intervalo_do_mes
 from app.tempo import hoje
 
@@ -190,14 +190,16 @@ def detalhe(db: Session, venda_id: int) -> schemas.CobrancaDetalhe:
 @router.get("/vendas/{venda_id}", response_model=schemas.CobrancaDetalhe)
 def ver_venda(
     venda_id: int,
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
+    conferir_importada(usuario, db.get(Venda, venda_id))
     return detalhe(db, venda_id)
 
 
-def _abertas(db: Session):
-    """Parcelas em aberto de vendas ativas com carnê não cancelado."""
+def _abertas(db: Session, usuario: Usuario):
+    """Parcelas em aberto de vendas ativas com carnê não cancelado (as vendas importadas do
+    Asaas só para quem as vê)."""
     return (
         select(Parcela)
         .join(Parcela.cobranca)
@@ -206,6 +208,7 @@ def _abertas(db: Session):
             Parcela.situacao.in_(PARCELA_EM_ABERTO),
             Cobranca.status != StatusCobranca.cancelada,
             Venda.status == StatusVenda.ativa,
+            filtro_importadas(usuario),
         )
         .options(
             selectinload(Parcela.cobranca).selectinload(Cobranca.parcelas),
@@ -228,13 +231,13 @@ def _acordo_da_venda(cobranca: Cobranca) -> Acordo | None:
 
 @router.get("/inadimplencia", response_model=schemas.Inadimplencia)
 def inadimplencia(
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
     """Quem deve, quanto, há quantos dias, promessa, última mensagem — por venda."""
     dia = hoje()
     atrasadas = db.scalars(
-        _abertas(db).where(Parcela.vencimento < dia).order_by(Parcela.vencimento)
+        _abertas(db, usuario).where(Parcela.vencimento < dia).order_by(Parcela.vencimento)
     ).all()
     por_venda: dict[int, list[Parcela]] = defaultdict(list)
     for parcela in atrasadas:
@@ -295,19 +298,21 @@ def inadimplencia(
 
 @router.get("/resumo", response_model=schemas.ResumoCobranca)
 def resumo(
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
     """Avisos do dia para o painel: o que vence hoje, atraso e alertas da régua."""
     dia = hoje()
-    abertas = db.scalars(_abertas(db).where(Parcela.vencimento <= dia)).all()
+    abertas = db.scalars(_abertas(db, usuario).where(Parcela.vencimento <= dia)).all()
     vencem = [p for p in abertas if p.vencimento == dia]
     atrasadas = [p for p in abertas if p.vencimento < dia]
     alertas: list[schemas.AlertaCobranca] = []
     alertas_internos = db.execute(
         select(DisparoRegua, Parcela)
         .join(DisparoRegua.parcela)
+        .join(Parcela.venda)
         .where(
+            filtro_importadas(usuario),
             DisparoRegua.acao == AcaoEtapa.alerta_interno,
             DisparoRegua.dia >= dia - timedelta(days=30),
             Parcela.situacao.in_(PARCELA_EM_ABERTO),
@@ -346,12 +351,15 @@ def resumo(
         .join(Cobranca.venda)
         .where(
             Venda.status == StatusVenda.ativa,
+            filtro_importadas(usuario),
             Cobranca.status.in_([StatusCobranca.erro, StatusCobranca.pendente_dados]),
         )
         .options(selectinload(Cobranca.venda).selectinload(Venda.cliente))
     ).all()
     acordos_atencao = db.scalars(
         select(Acordo)
+        .join(Acordo.venda)
+        .where(filtro_importadas(usuario))
         .where(
             (Acordo.status == StatusAcordo.erro)
             | (
@@ -444,7 +452,7 @@ def _linhas(parcelas: list[Parcela], recebido: bool = False) -> list[schemas.Lin
 @router.get("/financeiro", response_model=schemas.Financeiro)
 def financeiro(
     mes: str | None = Query(None, description="AAAA-MM do recebido (padrão: mês atual)"),
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
     """A receber até o fim do mês que vem e recebido no mês, por venda. O recebido é o que o
@@ -452,7 +460,7 @@ def financeiro(
     dia = hoje()
     inicio_mes_que_vem = cob.somar_meses(dia.replace(day=1), 1)
     ate = cob.somar_meses(inicio_mes_que_vem, 1) - timedelta(days=1)
-    abertas = db.scalars(_abertas(db).where(Parcela.vencimento <= ate)).all()
+    abertas = db.scalars(_abertas(db, usuario).where(Parcela.vencimento <= ate)).all()
     a_receber = [p for p in abertas if p.vencimento >= dia]
     mes = mes or dia.strftime("%Y-%m")
     inicio, fim = intervalo_do_mes(mes)
@@ -463,6 +471,7 @@ def financeiro(
             Parcela.situacao == SituacaoParcela.paga,
             Parcela.pago_em >= inicio,
             Parcela.pago_em < fim,
+            filtro_importadas(usuario),
         )
         .options(
             selectinload(Parcela.cobranca),

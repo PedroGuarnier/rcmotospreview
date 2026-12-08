@@ -8,7 +8,7 @@ from app import acordos, schemas
 from app.acordos import ErroAcordo
 from app.db import obter_db
 from app.models import ACORDO_EM_NEGOCIACAO, Acordo, StatusAcordo, Usuario, Venda
-from app.permissoes import P, exigir
+from app.permissoes import P, conferir_importada, exigir, filtro_importadas
 from app.tempo import hoje
 
 router = APIRouter(prefix="/cobranca", tags=["cobrança: acordos"])
@@ -147,11 +147,13 @@ SITUACOES = {
 def listar(
     situacao: str | None = Query(None, description=", ".join(SITUACOES)),
     venda_id: int | None = None,
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
     consulta = (
         select(Acordo)
+        .join(Acordo.venda)
+        .where(filtro_importadas(usuario))
         .options(
             selectinload(Acordo.venda).selectinload(Venda.cliente),
             selectinload(Acordo.venda).selectinload(Venda.veiculo),
@@ -174,11 +176,13 @@ def listar(
 @router.get("/acordos/{acordo_id}", response_model=schemas.AcordoOut)
 def ver(
     acordo_id: int,
-    _: Usuario = Depends(exigir(P.cobranca_ver)),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
     db: Session = Depends(obter_db),
 ):
     try:
-        return acordos.acordo_out(acordos.carregar(db, acordo_id))
+        acordo = acordos.carregar(db, acordo_id)
+        conferir_importada(usuario, acordo.venda)
+        return acordos.acordo_out(acordo)
     except ErroAcordo as erro:
         raise _falha(erro) from erro
 

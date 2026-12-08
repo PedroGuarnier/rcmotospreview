@@ -27,10 +27,13 @@ export type Permissao =
   | "vendas.acompanhar"
   // quadro da linha do veículo (o vendedor não vê)
   | "quadro.ver"
-  // Histórico do Asaas (espelho da conta, só leitura): dono, gerente e financeiro
+  // Histórico do Asaas (espelho da conta, só leitura): só a conta de TI (chave no usuário) até
+  // liberar para a equipe; depois, dono, gerente e financeiro
   | "asaas.historico"
-  // trazer os carnês de antes do sistema como vendas importadas (dono)
+  // trazer os carnês de antes do sistema como vendas importadas (TI; depois de liberar, o dono)
   | "asaas.importar"
+  // ver as vendas importadas na cobrança (TI; depois de liberar, todos)
+  | "asaas.importadas"
   | "vendas.cancelar"
   | "clientes.ver"
   | "comissoes.ver_todas"
@@ -76,6 +79,8 @@ export interface Usuario {
   acesso_aportes: boolean;
   /** Minha área liberada pelo dono */
   acesso_area_pessoal: boolean;
+  /** conta de TI: histórico do Asaas e vendas importadas antes de liberar para a equipe */
+  acesso_historico_asaas: boolean;
   comissao_regra: RegraComissao | null;
   comissao_valor: string | null;
   // --- Segurança ---
@@ -2282,6 +2287,9 @@ export interface ImportacaoPrevia {
   /** vendas importadas que já estão no sistema */
   ja_importadas: number;
   pode_importar: boolean;
+  /** quando as vendas importadas foram liberadas para a equipe (nulo = só a TI vê) */
+  liberadas_em: string | null;
+  liberadas_por: string | null;
   itens: ImportacaoItem[];
 }
 

@@ -1,6 +1,7 @@
 """Histórico do Asaas: tudo o que está na conta da loja (clientes e cobranças, inclusive de antes
-do sistema), só leitura. Quem vê: `asaas.historico` (dono, gerente e financeiro). Trazer os
-carnês de antes do sistema como vendas importadas: `asaas.importar` (dono).
+do sistema), só leitura. Por enquanto só a conta de TI (chave no usuário) vê, traz os carnês
+de antes do sistema como vendas importadas e libera para a equipe; depois da liberação, o
+histórico é de dono, gerente e financeiro e o dono também importa (`app/permissoes.py`).
 Regras em `app/historico_asaas.py` e `app/importacao_asaas.py`."""
 
 import re
@@ -12,7 +13,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, s
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import asaas, importacao_asaas, schemas
+from app import asaas, importacao_asaas, regua, schemas
 from app import historico_asaas as H
 from app.cobranca import STATUS_ASAAS
 from app.config import obter_config
@@ -28,7 +29,7 @@ from app.models import (
     Venda,
 )
 from app.permissoes import P, exigir, pode
-from app.tempo import hoje
+from app.tempo import agora, hoje
 
 router = APIRouter(prefix="/asaas-historico", tags=["historico-asaas"])
 ZERO = Decimal("0.00")
@@ -553,8 +554,53 @@ def importacao_previa(
         )
         or 0,
         pode_importar=pode(usuario, P.asaas_importar),
+        **_liberacao(db),
         itens=itens,
     )
+
+
+def _liberacao(db: Session) -> dict:
+    cfg = regua.configuracao(db)
+    por = (
+        db.get(Usuario, cfg.asaas_importadas_liberadas_por_id)
+        if cfg.asaas_importadas_liberadas_por_id
+        else None
+    )
+    return {
+        "liberadas_em": cfg.asaas_importadas_liberadas_em,
+        "liberadas_por": por.nome if por else None,
+    }
+
+
+@router.post("/importacao/liberacao", status_code=status.HTTP_204_NO_CONTENT)
+def liberar(
+    usuario: Usuario = Depends(exigir(P.asaas_importar)),
+    db: Session = Depends(obter_db),
+):
+    """Libera as vendas importadas para a equipe: aparecem na cobrança para todos, a régua
+    passa a correr nelas e o histórico abre para dono, gerente e financeiro."""
+    cfg = regua.configuracao(db)
+    if cfg.asaas_importadas_liberadas_em is None:
+        cfg.asaas_importadas_liberadas_em = agora()
+        cfg.asaas_importadas_liberadas_por_id = usuario.id
+        db.commit()
+
+
+@router.delete("/importacao/liberacao", status_code=status.HTTP_204_NO_CONTENT)
+def voltar_para_a_ti(
+    usuario: Usuario = Depends(exigir(P.asaas_importar)),
+    db: Session = Depends(obter_db),
+):
+    """Volta a ser só da TI (quem tem a chave): some para o resto da equipe e a régua para."""
+    if not usuario.acesso_historico_asaas:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Só quem tem a chave do histórico do Asaas (a conta de TI) volta a esconder.",
+        )
+    cfg = regua.configuracao(db)
+    cfg.asaas_importadas_liberadas_em = None
+    cfg.asaas_importadas_liberadas_por_id = None
+    db.commit()
 
 
 @router.post("/importacao", response_model=schemas.ImportacaoResultado)

@@ -7,12 +7,13 @@ pronta em /auth/eu, sem duplicar a regra.
 import enum
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy.orm import Session
+from sqlalchemy import select, true
+from sqlalchemy.orm import Session, object_session
 
 from app import sessoes
 from app.db import obter_db
 from app.dois_fatores import perfis_exigidos
-from app.models import Perfil, SessaoLogin, Usuario
+from app.models import Configuracao, Perfil, SessaoLogin, Usuario, Venda
 
 
 class P(enum.StrEnum):
@@ -81,15 +82,24 @@ class P(enum.StrEnum):
     # da loja, 07/12/2026): registra a venda (valor, forma, parcelas) e não acompanha mais nada;
     # dos valores, só vê o preço de vitrine do veículo.
     vendas_acompanhar = "vendas.acompanhar"
-    # ---- Histórico do Asaas: tudo o que está na conta (clientes e cobranças, inclusive de antes
-    # do sistema). Pelo perfil, como a cobrança (08/12/2026): dono, gerente e financeiro.
+    # ---- Histórico do Asaas e vendas importadas (08/12/2026). Por enquanto só a conta de TI
+    # (chave `Usuario.acesso_historico_asaas`): vê o histórico, importa os carnês antigos e vê
+    # as vendas importadas. Quando a TI libera para a equipe (`importadas_liberadas`), o
+    # histórico passa a dono, gerente e financeiro, o dono também importa e as vendas
+    # importadas aparecem para todos (cada tela continua com a sua permissão).
     asaas_historico = "asaas.historico"
-    # Trazer os carnês antigos do Asaas para dentro do sistema (vendas importadas). Só o dono.
     asaas_importar = "asaas.importar"
+    asaas_importadas = "asaas.importadas"
 
 
 # Permissões que não vêm do perfil (nem do perfil dono): dependem de uma chave no usuário.
-POR_CHAVE: frozenset[P] = frozenset({P.area_pessoal})
+POR_CHAVE: frozenset[P] = frozenset(
+    {P.area_pessoal, P.asaas_historico, P.asaas_importar, P.asaas_importadas}
+)
+CHAVE_ASAAS = frozenset({P.asaas_historico, P.asaas_importar, P.asaas_importadas})
+# Depois da liberação para a equipe:
+HISTORICO_LIBERADO = frozenset({Perfil.dono, Perfil.gerente, Perfil.financeiro})
+IMPORTAR_LIBERADO = frozenset({Perfil.dono})
 
 
 MATRIZ: dict[Perfil, frozenset[P]] = {
@@ -123,7 +133,6 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             P.documentos_cliente_editar,
             # modelos de documentos (o texto do advogado)
             P.documentos_modelos,
-            P.asaas_historico,
         }
     ),
     Perfil.financeiro: frozenset(
@@ -141,7 +150,6 @@ MATRIZ: dict[Perfil, frozenset[P]] = {
             # documentos do cliente (contrato assinado, comprovantes para a cobrança)
             P.documentos_cliente_ver,
             P.documentos_cliente_editar,
-            P.asaas_historico,
         }
     ),
     Perfil.vendedor: frozenset(
@@ -165,13 +173,45 @@ _GESTAO: dict[Perfil, set[P]] = {
 MATRIZ = {perfil: base | _GESTAO.get(perfil, set()) for perfil, base in MATRIZ.items()}
 
 
+def importadas_liberadas(db: Session | None) -> bool:
+    """A TI já liberou as vendas importadas do Asaas para a equipe? Lido uma vez por sessão."""
+    if db is None:
+        return False
+    if "asaas_importadas_liberadas" not in db.info:
+        quando = db.scalar(
+            select(Configuracao.asaas_importadas_liberadas_em).where(Configuracao.id == 1)
+        )
+        db.info["asaas_importadas_liberadas"] = quando is not None
+    return db.info["asaas_importadas_liberadas"]
+
+
 def permissoes_de(usuario: Usuario) -> frozenset[P]:
     base = MATRIZ[usuario.perfil]
     if usuario.acesso_aportes:
         base = base | {P.aportes_ver}
     if usuario.acesso_area_pessoal:
         base = base | {P.area_pessoal}
+    if usuario.acesso_historico_asaas:
+        base = base | CHAVE_ASAAS
+    elif importadas_liberadas(object_session(usuario)):
+        base = base | {P.asaas_importadas}
+        if usuario.perfil in HISTORICO_LIBERADO:
+            base = base | {P.asaas_historico}
+        if usuario.perfil in IMPORTAR_LIBERADO:
+            base = base | {P.asaas_importar}
     return base
+
+
+def filtro_importadas(usuario: Usuario):
+    """Condição sobre `Venda` para as consultas: quem não vê as vendas importadas do Asaas
+    (antes da liberação, todos menos a TI) não as recebe."""
+    return true() if pode(usuario, P.asaas_importadas) else Venda.importada.is_(False)
+
+
+def conferir_importada(usuario: Usuario, venda: Venda | None) -> None:
+    """Venda importada do Asaas antes da liberação: para quem não a vê, não existe (404)."""
+    if venda is not None and venda.importada and not pode(usuario, P.asaas_importadas):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Venda não encontrada.")
 
 
 def pode(usuario: Usuario, permissao: P) -> bool:

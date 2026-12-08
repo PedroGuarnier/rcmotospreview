@@ -1,8 +1,8 @@
 """Vendas importadas do Asaas e histórico pelo perfil
 
 Os carnês antigos do Asaas (de antes do sistema) viram vendas importadas: entram na cobrança,
-mas não no faturamento, lucro, comissões, metas nem na linha do veículo. O histórico do Asaas
-passa a ser visto pelo perfil (dono, gerente e financeiro): sai a chave por usuário.
+mas não no faturamento, lucro, comissões, metas nem na linha do veículo. (A chave por usuário
+do histórico do Asaas fica: ver 0021.)
 
 Revision ID: 0020
 Revises: 0019
@@ -30,15 +30,8 @@ def upgrade() -> None:
         "veiculos",
         sa.Column("importado", sa.Boolean(), server_default=sa.text("false"), nullable=False),
     )
-    op.drop_column("usuarios", "acesso_historico_asaas")
 
 
 def downgrade() -> None:
-    op.add_column(
-        "usuarios",
-        sa.Column(
-            "acesso_historico_asaas", sa.Boolean(), server_default=sa.text("false"), nullable=False
-        ),
-    )
     op.drop_column("veiculos", "importado")
     op.drop_column("vendas", "importada")

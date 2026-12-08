@@ -131,6 +131,11 @@ class Usuario(Base):
     acesso_area_pessoal: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # Histórico do Asaas e vendas importadas (08/12/2026): por enquanto só a conta de TI vê,
+    # importa e libera para a equipe (`Configuracao.asaas_importadas_liberadas_em`).
+    acesso_historico_asaas: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Regra de comissão do vendedor (nula = não gera comissão).
     comissao_regra: Mapped[RegraComissao | None] = mapped_column(_enum(RegraComissao))
     comissao_valor: Mapped[Decimal | None] = mapped_column(Dinheiro)
@@ -506,6 +511,12 @@ class Configuracao(Base):
     acordo_dias_quebra: Mapped[int] = mapped_column(
         Integer, default=3, server_default=text("3")
     )  # parcela do acordo vencida há N dias = acordo quebrado
+    # Vendas importadas do Asaas: até alguém da TI liberar, só quem tem a chave do histórico
+    # do Asaas as vê, e a régua não corre nelas (pedido de 08/12/2026).
+    asaas_importadas_liberadas_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    asaas_importadas_liberadas_por_id: Mapped[int | None] = mapped_column(
+        ForeignKey("usuarios.id", ondelete="SET NULL")
+    )
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

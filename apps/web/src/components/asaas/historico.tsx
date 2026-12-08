@@ -1,6 +1,7 @@
 "use client";
 /*
- * Peças da tela "Histórico do Asaas" (espelho da conta, só leitura; dono, gerente e financeiro).
+ * Peças da tela "Histórico do Asaas" (espelho da conta, só leitura; a conta de TI até liberar
+ * para a equipe, depois dono, gerente e financeiro).
  */
 import Link from "next/link";
 import { useState } from "react";
