@@ -407,7 +407,7 @@ export function PainelSemana({
                       onClick={aoFechar}
                       className="font-semibold text-azul underline"
                     >
-                      continue no Assistente
+                      continue no Assistente de IA
                     </Link>
                     .
                   </p>
@@ -467,7 +467,7 @@ export function PainelSemana({
                 onClick={aoFechar}
                 className={classeBotao("primario")}
               >
-                Continuar no Assistente
+                Continuar no Assistente de IA
               </Link>
             )}
           </div>

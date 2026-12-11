@@ -80,3 +80,24 @@
     opacity: 0.6;
   }
 }
+
+/* Gravando áudio: ponto vermelho pulsando. */
+.assistente__gravando {
+  display: block;
+  flex-shrink: 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--color-vermelho);
+  animation: assistente-gravando 1.2s ease-in-out infinite;
+}
+@keyframes assistente-gravando {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistente__gravando {
+    animation: none;
+  }
+}

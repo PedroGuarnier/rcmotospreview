@@ -12,6 +12,8 @@ export interface Mensagem {
   id: number;
   de: "voce" | "assistente" | "sistema";
   texto: string;
+  /** mensagem falada (o texto é o que o sistema entendeu do áudio) */
+  audio?: boolean;
   /** resposta em que o veículo foi criado ou alterado: vira o cartão de sucesso */
   veiculo?: VeiculoCriadoAssistente | null;
   /** "criado" ou "atualizado" (o cartão muda o título) */

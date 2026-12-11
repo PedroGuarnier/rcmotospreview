@@ -51,6 +51,9 @@ class Config(BaseSettings):
     groq_api_key: str = ""
     anthropic_api_key: str = ""
     ia_modelo: str = ""  # vazio = o padrão do provedor (app/ia/provedores.py)
+    # Áudio no assistente: transcrição pelo Whisper do Groq, com a GROQ_API_KEY acima (mesmo
+    # com IA_PROVEDOR=anthropic). Vazio = whisper-large-v3 (app/ia/voz.py).
+    voz_modelo: str = ""
 
     # Asaas (cobrança das vendas parceladas na loja). Conta no nome da loja. Sem a chave, as
     # vendas parceladas são gravadas e o carnê fica "erro: Asaas não configurado" até ligar.

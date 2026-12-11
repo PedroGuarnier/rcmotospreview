@@ -103,6 +103,38 @@ CG = {"tipo": "moto", "marca": "Honda"}
             {**CG, "modelo": "Biz"},
             {"comprador": "João", "valor": "9000.00"},
         ),
+        # Falado (áudio do assistente): imperativo e números por extenso.
+        (
+            "vende a biz pro joão em doze vezes de 1.250, entrada de três mil",
+            {**CG, "modelo": "Biz"},
+            {
+                "comprador": "João",
+                "forma": "parcelado_loja",
+                "numero_parcelas": 12,
+                "valor_parcela": "1250.00",
+                "entrada": "3000.00",
+            },
+        ),
+        (
+            "faz a venda da xre 300 para a maria souza por 22 mil à vista",
+            {**CG, "modelo": "XRE 300"},
+            {"comprador": "Maria Souza", "forma": "a_vista", "valor": "22000.00"},
+        ),
+        (
+            "Por favor, vende a CG 160 placa ABC1D23 pro Pedro Lima por 14 mil e 900 reais, no pix",
+            {**CG, "modelo": "CG 160", "placa": "ABC1D23"},
+            {"comprador": "Pedro Lima", "forma": "a_vista", "valor": "14900.00"},
+        ),
+        (
+            "vendi a biz pro joão parcelado em dez vezes de mil e duzentos",
+            {**CG, "modelo": "Biz"},
+            {
+                "comprador": "João",
+                "forma": "parcelado_loja",
+                "numero_parcelas": 10,
+                "valor_parcela": "1200.00",
+            },
+        ),
     ],
 )
 def test_venda(frase, referencia, dados):
@@ -138,6 +170,8 @@ def test_venda_com_dois_valores_sem_pista_pergunta():
         "qual foi o total vendido no mês",
         "vendo por 14.900",  # preço de anúncio, não venda feita
         "biz 125 2021 comprei por 9 mil vou vender por 12 mil",
+        "venda por 12 mil a biz",  # sem "pro/para": preço, não venda feita
+        "vende a biz",
     ],
 )
 def test_nao_e_venda(frase):
@@ -393,6 +427,7 @@ def test_marca_fora_do_catalogo(frase, marca, modelo):
         "kkkk 2020",
         "lifan",  # sem modelo nem outro dado de veículo
         "teste 123",
+        "pelo áudio colocando qual for o valor, qual é a moto, quantas prestações",
     ],
 )
 def test_palavra_comum_nao_vira_marca(frase):

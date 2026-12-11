@@ -183,6 +183,8 @@ interface ItemMenu {
   visivel?: (eu: Eu) => boolean;
   /** aparece na barra inferior do celular */
   principal?: boolean;
+  /** rótulo na barra inferior do celular, quando o completo não cabe */
+  rotuloCurto?: string;
   /** número ao lado do rótulo (avisos) */
   contador?: "minhaArea";
 }
@@ -225,7 +227,8 @@ const MENU: ItemMenu[] = [
   // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
   {
     href: "/assistente",
-    rotulo: "Assistente",
+    rotulo: "Assistente de IA",
+    rotuloCurto: "Assistente IA",
     icone: "assistente",
     visivel: (eu) => eu.ia_ligada || temAlguma(eu, PERMISSOES_DO_ASSISTENTE),
     principal: true,
@@ -700,7 +703,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                 >
                   <Icone nome={item.icone} />
                 </span>
-                <span className="max-w-full truncate">{item.rotulo}</span>
+                <span className="max-w-full truncate">{item.rotuloCurto ?? item.rotulo}</span>
               </Link>
             ))}
         </nav>

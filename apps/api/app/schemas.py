@@ -109,6 +109,7 @@ class EuOut(UsuarioOut):
     permissoes: list[str]
     dados_demo: bool
     ia_ligada: bool  # o assistente responde perguntas sobre vendas, estoque e financeiro
+    voz_ligada: bool = False  # dá para falar com o assistente (transcrição no Groq)
     # --- Segurança: duas etapas ---
     dois_fatores_exigido: bool = False  # o dono exige para o perfil desta pessoa
     # exigido e esta sessão não passou pelas duas etapas: só "Minha conta" funciona
@@ -1189,6 +1190,10 @@ class AssistenteOpcao(BaseModel):
 
     rotulo: str
     mensagem: str
+
+
+class AssistenteAudio(BaseModel):
+    texto: str  # o que a pessoa falou; a tela manda como mensagem
 
 
 class AssistenteVendaRegistrada(BaseModel):

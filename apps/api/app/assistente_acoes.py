@@ -29,6 +29,7 @@ from app.assistente import (
     _OBRIGADO,
     _SAUDACAO,
     _UNIDADES_KM,
+    _VENDA_IMPERATIVO,
     _VENDA_PEDIDO,
     CENTAVO,
     Interpretacao,
@@ -152,6 +153,14 @@ _PARCELADO = re.compile(
     r"\b(?:parcelad[oa]|parcelamento|parcelei|parcelou|carnes?|crediario|promissorias?|"
     r"\d{1,3} ?x(?!\d)|\d{1,3} vezes|\d{1,3} parcelas|\d{1,3} prestacoes)\b"
 )
+# "em doze vezes", "dez parcelas": também é parcelado, mas o número fica para as parcelas
+# (não entra no laço que apaga as palavras da forma)
+_PARCELADO_EXTENSO = re.compile(
+    r"\b(?:duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|"
+    r"quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta)"
+    r"(?: e (?:um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove))? "
+    r"(?:vezes|parcelas|prestacoes)\b"
+)
 _BANCO = re.compile(
     r"\b(?:financiad[oa]|financiamento|financiou|financiei|financiaram)\b"
     r"(?:\s+(?:pel[oa]|n[oa]|com(?: [oa])?|via|junto (?:ao|a)))+\s+"
@@ -198,6 +207,8 @@ def ler_venda(leitor: _Leitor, limpo: str, *, sim: bool, nao: bool) -> Interpret
     if _apagar_tudo(leitor, _ANUNCIADO):
         dados["valor_anunciado"] = True
     _apagar_tudo(leitor, _VENDA_PEDIDO)
+    if m := _VENDA_IMPERATIVO.match(leitor.texto()):
+        leitor.apagar(m.start("verbo"), m.end("verbo"))
 
     if aguardando == "vendedor" and re.fullmatch(
         r"(?:(?:fui|sou|foi)\s+)?eu(?:\s+mesm[oa])?(?:\s+que\s+vendi)?", limpo
@@ -383,7 +394,7 @@ def _ler_contatos(leitor: _Leitor, dados: dict[str, Any]) -> None:
 def _ler_forma(leitor: _Leitor, dados: dict[str, Any]) -> None:
     texto = leitor.texto()
     financiado = _FINANCIADO.search(texto)
-    parcelado = _PARCELADO.search(texto)
+    parcelado = _PARCELADO.search(texto) or _PARCELADO_EXTENSO.search(texto)
     if financiado:
         dados["forma"] = FormaPagamento.financiado_banco
         banco = _BANCO.search(texto)

@@ -22,6 +22,7 @@ from app.audit import registrar_evento
 from app.config import obter_config
 from app.db import obter_db
 from app.ia.provedores import ia_ligada
+from app.ia.voz import voz_ligada
 from app.models import SessaoLogin, Usuario
 from app.permissoes import permissoes_de, usuario_e_sessao
 from app.security import (
@@ -44,6 +45,7 @@ def _eu(db: Session, usuario: Usuario, sessao: SessaoLogin) -> schemas.EuOut:
         permissoes=sorted(permissoes_de(usuario)),
         dados_demo=obter_config().dados_demo,
         ia_ligada=ia_ligada(),
+        voz_ligada=voz_ligada(),
         dois_fatores_exigido=exigido,
         dois_fatores_pendente=exigido and not sessoes.passou_duas_etapas(usuario, sessao),
         codigos_recuperacao_restantes=(

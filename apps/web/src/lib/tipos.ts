@@ -92,6 +92,8 @@ export interface Eu extends Usuario {
   dados_demo: boolean;
   /** o assistente responde perguntas sobre vendas, estoque e financeiro */
   ia_ligada: boolean;
+  /** dá para falar com o assistente (transcrição do áudio) */
+  voz_ligada: boolean;
   // --- Segurança: duas etapas ---
   /** o dono exige a verificação em duas etapas para o perfil desta pessoa */
   dois_fatores_exigido: boolean;
@@ -658,6 +660,11 @@ export interface ItemFicha {
 export interface OpcaoAssistente {
   rotulo: string;
   mensagem: string;
+}
+
+/** POST /assistente/audio: o que a pessoa falou, em texto (o áudio não fica guardado). */
+export interface AssistenteAudio {
+  texto: string;
 }
 
 export interface VendaRegistradaAssistente {

@@ -460,6 +460,7 @@ _CENTENAS = {
 # "onze e quinhentos", "onze e meio": jeito falado de dizer 11.500
 _DEPOIS_DO_E = {**_CENTENAS, "meio": 500}
 _NUMEROS_POR_EXTENSO = {*_UNIDADES, *_DEZENAS, *_CENTENAS, "mil", "meio"}
+_VEZES = {"x", "vezes", "parcelas", "parcela", "prestacoes", "prestacao"}
 
 # Para saber o que o "não" nega: "não é um gol" (pula artigo e verbo); "não, pop 110i"
 # (com pontuação depois do "não", o que vem é a correção).
@@ -653,6 +654,13 @@ _VENDA_PEDIDO = re.compile(
     r"baixa (?:de|da|na) venda|registr\w* (?:a |uma )?venda|lanc\w* (?:a |uma )?venda|"
     r"nova venda)\b"
 )
+# Pedido falado, no imperativo, com o comprador: "vende a CG pro João", "faz a venda da biz
+# para a Maria". Sem o "pro/para", "venda por 12 mil" é preço de anúncio, não venda.
+_VENDA_IMPERATIVO = re.compile(
+    r"^(?:(?:por favor|pf|pfv|oi|opa|ei|entao|assistente|ai)\s+)*"
+    r"(?P<verbo>vende|vender|venda|(?:faz|fazer|faca)\s+(?:a\s+|uma\s+)?venda)\b"
+    r"(?=.*\b(?:pro|pra|para|ao)\b)"
+)
 _QUANTIDADE = re.compile(r"\b(?:quant[oa]s?|quais|qual|total|relatorio|resumo|lista|ranking)\b")
 # Alteração de um veículo do estoque: verbo no começo ou marca de "valor novo" na frase.
 _EDICAO_VERBO = re.compile(
@@ -681,7 +689,8 @@ _CADASTRO_EVIDENCIA = re.compile(
 
 
 def _pedido_de_venda(limpo: str) -> bool:
-    return _VENDA_PEDIDO.search(limpo) is not None and not _QUANTIDADE.search(limpo)
+    pedido = _VENDA_PEDIDO.search(limpo) or _VENDA_IMPERATIVO.match(limpo)
+    return pedido is not None and not _QUANTIDADE.search(limpo)
 
 
 def _pedido_de_edicao(limpo: str) -> bool:
@@ -1004,6 +1013,9 @@ def _quantidades(toks: list[_Tok]) -> list[_Qtd]:
                 valor, j = Decimal(extenso[0]) * 1000, extenso[1] + 1
                 extra, j = resto_do_mil(j, inicio)
                 valor, dinheiro = valor + extra, True
+            elif extenso and 0 < extenso[0] <= 120 and t(extenso[1]) in _VEZES:
+                # "doze vezes de 1.150", "dez parcelas": o número de parcelas falado
+                valor, j, simples = Decimal(extenso[0]), extenso[1], True
             elif extenso and 0 < extenso[0] < 100 and t(extenso[1]) == "e":
                 if t(extenso[1] + 1) in _DEPOIS_DO_E:  # "onze e quinhentos"
                     valor = Decimal(extenso[0]) * 1000 + _DEPOIS_DO_E[t(extenso[1] + 1)]
@@ -1658,7 +1670,13 @@ class _Leitor:
             j = depois_do_tipo
             while self.t(j) in ("da", "marca", ":", ","):
                 j += 1
-            if j < n and toks[j].palavra and not toks[j].usado and toks[j].t not in _PARADAS:
+            if (
+                j < n
+                and toks[j].palavra
+                and not toks[j].usado
+                and toks[j].t not in _PARADAS
+                and toks[j].t not in _NAO_SAO_MARCA  # "qual é a moto, quantas prestações"
+            ):
                 livre, fim_livre = self._modelo_livre(j + 1)
                 if livre and len(toks[j].t) >= 2:
                     marca, modelo = _bonito(self.trecho(j, j + 1)), livre

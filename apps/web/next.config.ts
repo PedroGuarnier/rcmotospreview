@@ -26,10 +26,11 @@ const ROTAS_DO_SISTEMA = ["/login", ...rotasDoSistema(path.join(__dirname, "src/
 const CABECALHOS_DE_SEGURANCA = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // O sistema não usa câmera ao vivo (fotos vêm do seletor de arquivos), microfone nem localização.
+  // Sem câmera ao vivo (fotos vêm do seletor de arquivos) nem localização. Microfone só no
+  // próprio endereço: o assistente de IA ouve áudio (iframe de fora continua sem).
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()",
+    value: "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), browsing-topics=()",
   },
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "X-Frame-Options", value: "DENY" }, // navegadores antigos que não leem frame-ancestors
