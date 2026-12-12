@@ -20,6 +20,7 @@ from pydantic import (
 from app import validacao
 from app.models import (
     AcaoEtapa,
+    DecisaoEstoqueBndv,
     FormaDespesa,
     FormaDevolucao,
     FormaPagamento,
@@ -408,6 +409,10 @@ class ClienteAtualizar(_EnderecoCliente):
     telefone: Telefone = None
     email: EmailStr | None = None
     endereco: TextoOpcional = Field(None, max_length=255)
+    rg: TextoOpcional = Field(None, max_length=20)
+    data_nascimento: date | None = None
+    telefone2: Telefone = None
+    como_conheceu: TextoOpcional = Field(None, max_length=60)
 
 
 class ClienteOut(Modelo):
@@ -427,6 +432,11 @@ class ClienteOut(Modelo):
     uf: str | None = None
     endereco_completo: str | None = None
     cobranca_optout: bool  # pediu para não receber cobrança automática
+    # do cadastro do BNDV (ou digitados na tela)
+    rg: str | None = None
+    data_nascimento: date | None = None
+    telefone2: str | None = None
+    como_conheceu: str | None = None
 
 
 # ---------- Vendas / comissões ----------
@@ -2457,10 +2467,76 @@ class InteressadoDoCliente(BaseModel):
     resumo: str
 
 
+class CompraAnteriorOut(BaseModel):
+    """Veículo comprado antes do sistema (BNDV). Sem valores: não é venda do sistema."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    origem: str
+    placa: str | None  # "Sem placa" no BNDV
+    veiculo: str
+    data_entrada: date | None
+    data_venda: date
+
+
 class ClienteFicha(BaseModel):
     cliente: ClienteOut
     compras: list[CompraDoCliente]  # só as que o perfil vê (vendedor: as dele)
     interessados: list[InteressadoDoCliente]  # só com interessados.ver (e os que ele vê)
+    compras_anteriores: list[CompraAnteriorOut] = []  # histórico do BNDV, sem valores
+
+
+# ---------- BNDV (sistema anterior): app/importacao_bndv.py
+
+
+class BndvResumo(BaseModel):
+    """O que a importação faz (prévia) ou fez (`gravado`). Só contagens: nada pessoal."""
+
+    abas: list[str]  # abas reconhecidas, com o número de linhas
+    clientes_novos: int
+    clientes_completados: int  # já estavam no sistema (mesmo CPF/CNPJ) e ganham dados vazios
+    clientes_iguais: int  # já estavam no sistema, nada a completar
+    clientes_sem_documento: int  # CPF/CNPJ inválido no BNDV: entram sem o documento
+    compras_novas: int
+    compras_ja_importadas: int
+    compras_sem_cliente: int  # comprador sem cadastro (ou com nome repetido): fica só o nome
+    estoque_para_conferir: int
+    estoque_ja_no_sistema: int  # a placa já está num veículo do sistema
+    estoque_ja_importado: int
+    avisos: list[str]
+    gravado: bool
+
+
+class CandidatoBndv(BaseModel):
+    id: int
+    descricao: str
+    situacao: Situacao
+
+
+class ItemEstoqueBndv(BaseModel):
+    id: int
+    placa: str
+    veiculo: str  # descrição do BNDV
+    em_compra: bool
+    data_entrada: date | None
+    decisao: DecisaoEstoqueBndv
+    veiculo_id: int | None
+    veiculo_descricao: str | None
+    sugestao_id: int | None  # veículo do sistema que parece ser o mesmo
+    # como entra se for cadastrado como novo
+    tipo: TipoVeiculo
+    marca: str
+    modelo: str
+
+
+class EstoqueBndvOut(BaseModel):
+    itens: list[ItemEstoqueBndv]
+    candidatos: list[CandidatoBndv]  # veículos do estoque do sistema sem placa
+
+
+class LigarBndv(BaseModel):
+    veiculo_id: int
 
 
 class ItemFipe(BaseModel):

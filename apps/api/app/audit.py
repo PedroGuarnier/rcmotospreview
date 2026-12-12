@@ -26,6 +26,7 @@ from app.models import (
     Cliente,
     Cobranca,
     Comissao,
+    CompraAnterior,
     Configuracao,
     ConfiguracaoLinha,
     ConfiguracaoSeguranca,
@@ -37,6 +38,7 @@ from app.models import (
     DevolucaoVenda,
     Documento,
     DocumentoEmitido,
+    EstoqueBndv,
     EtapaRegua,
     EtapaTransferencia,
     FotoVeiculo,
@@ -107,6 +109,9 @@ ENTIDADES: dict[type, str] = {
     # Com que modelo cada documento da venda saiu (o texto do modelo fica na própria linha e
     # no histórico do modelo; aqui entra só qual modelo foi usado)
     DocumentoEmitido: "documento_emitido",
+    # BNDV (sistema anterior): o histórico de compras importado e a conferência do estoque
+    CompraAnterior: "compra_anterior",
+    EstoqueBndv: "estoque_bndv",
 }
 
 # Minha área (área pessoal de cada usuário): o histórico vai para `pessoal_historico`, que só a

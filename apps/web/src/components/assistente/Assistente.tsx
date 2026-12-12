@@ -9,7 +9,7 @@ import { useEu, usePode } from "../Sessao";
 import { Barras, Botao, Titulo, classeBotao } from "../ui";
 import { Ficha } from "./Ficha";
 import { FotosPeloChat } from "./FotosPeloChat";
-import { IconeMicrofone, LIMITE_MICROFONE, microfoneDisponivel, tempo, useMicrofone } from "./Microfone";
+import { ARRASTE_CANCELA, BotaoSegurar, IconeMicrofone, microfoneDisponivel, tempo, useMicrofone } from "./Microfone";
 import { type Mensagem, useConversa } from "./conversa";
 import "./assistente.css";
 
@@ -46,7 +46,7 @@ function boasVindas(cadastra: boolean, vende: boolean, ia: boolean, audio: boole
   return (
     `Olá! Por mensagem eu ${lista}.\n` +
     (audio
-      ? "Escreva ou mande um áudio (toque no microfone), do jeito que você fala, em qualquer ordem, e eu monto a ficha. "
+      ? "Escreva ou mande um áudio (segure o microfone), do jeito que você fala, em qualquer ordem, e eu monto a ficha. "
       : "Escreva do jeito que você fala, em qualquer ordem, e eu monto a ficha. ") +
     "Antes de gravar eu mostro tudo e peço a sua confirmação."
   );
@@ -392,6 +392,7 @@ export function Assistente() {
   const gravaAudio = useSyncExternalStore(semAssinatura, microfoneDisponivel, () => false);
   const comMicrofone = eu.voz_ligada && gravaAudio;
   const falando = microfone.fase === "gravando" || microfone.fase === "transcrevendo";
+  const [arrasto, setArrasto] = useState(0); // quanto o dedo andou para cancelar o áudio
 
   function aoTeclar(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -585,84 +586,79 @@ export function Assistente() {
               enviar(texto);
             }}
           >
-            {falando ? (
-              <div
-                className="flex min-h-14 items-center gap-2 rounded-[1.75rem] border-[1.5px] border-vermelho/50 bg-white p-1.5 pl-4"
-                role="status"
-                aria-live="polite"
-              >
-                {microfone.fase === "gravando" ? (
-                  <>
-                    <span className="assistente__gravando" aria-hidden />
-                    <span className="flex-1 text-base">
-                      Ouvindo… <b className="num font-semibold">{tempo(microfone.segundos)}</b>
-                      <span className="hidden text-sm text-suave sm:inline"> · até {tempo(LIMITE_MICROFONE)}</span>
+            {microfone.dica && (
+              <p role="status" className="entrar mb-2 text-center text-sm font-medium text-tinta">
+                {microfone.dica}
+              </p>
+            )}
+            <div
+              className={`assistente__caixa flex items-end gap-2 rounded-[1.75rem] border-[1.5px] bg-white p-1.5 pl-2 ${
+                falando ? "border-vermelho/50" : "border-tinta/45"
+              }`}
+            >
+              {falando ? (
+                <div className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 overflow-hidden px-3" role="status" aria-live="polite">
+                  {microfone.fase === "gravando" ? (
+                    <>
+                      <span className="assistente__gravando" aria-hidden />
+                      <b className="num shrink-0 text-base font-semibold">{tempo(microfone.segundos)}</b>
+                      <span
+                        className={`ml-auto truncate text-sm transition-colors ${
+                          arrasto > ARRASTE_CANCELA * 0.6 ? "text-vermelho" : "text-suave"
+                        }`}
+                        style={{ transform: `translateX(-${arrasto}px)` }}
+                      >
+                        ‹ Arraste para cancelar
+                      </span>
+                    </>
+                  ) : (
+                    <span className="flex items-center gap-3 text-base text-suave">
+                      <span className="assistente__pontos" aria-hidden>
+                        <i />
+                        <i />
+                        <i />
+                      </span>
+                      Entendendo o áudio…
                     </span>
-                    <Botao tom="fantasma" onClick={microfone.cancelar} className="shrink-0">
-                      Cancelar
-                    </Botao>
-                    <Botao onClick={microfone.terminar} className="shrink-0">
-                      Enviar
-                    </Botao>
-                  </>
-                ) : (
-                  <span className="flex flex-1 items-center gap-3 py-2.5 text-base text-suave">
-                    <span className="assistente__pontos" aria-hidden>
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                    Entendendo o áudio…
-                  </span>
-                )}
-              </div>
-            ) : (
-            <div className="assistente__caixa flex items-end gap-2 rounded-[1.75rem] border-[1.5px] border-tinta/45 bg-white p-1.5 pl-2">
-              <textarea
-                ref={campo}
-                rows={1}
-                value={texto}
-                maxLength={LIMITE}
-                readOnly={enviando}
-                onChange={(e) => setTexto(e.target.value)}
-                onKeyDown={aoTeclar}
-                enterKeyHint="send"
-                autoComplete="off"
-                aria-label="Mensagem para o assistente"
-                placeholder={
-                  (estado?.aguardando && DICA[estado.aguardando]) ||
-                  (cadastra
-                    ? eu.ia_ligada
-                      ? "Dados do veículo ou uma pergunta…"
-                      : "Dados do veículo…"
-                    : vende
+                  )}
+                </div>
+              ) : (
+                <textarea
+                  ref={campo}
+                  rows={1}
+                  value={texto}
+                  maxLength={LIMITE}
+                  readOnly={enviando}
+                  onChange={(e) => setTexto(e.target.value)}
+                  onKeyDown={aoTeclar}
+                  enterKeyHint="send"
+                  autoComplete="off"
+                  aria-label="Mensagem para o assistente"
+                  placeholder={
+                    (estado?.aguardando && DICA[estado.aguardando]) ||
+                    (cadastra
                       ? eu.ia_ligada
-                        ? "Dados da venda ou uma pergunta…"
-                        : "Dados da venda…"
-                      : "Sua pergunta…")
-                }
-                className="max-h-[10.5rem] min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-relaxed placeholder:text-suave/70"
-              />
-              {comMicrofone && !texto.trim() ? (
-                <button
-                  type="button"
-                  onClick={microfone.comecar}
-                  disabled={enviando || microfone.fase !== "parado"}
-                  aria-label="Falar com o assistente (gravar áudio)"
-                  title="Falar"
-                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-amarelo text-tinta transition-colors hover:bg-amarelo-escuro disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <IconeMicrofone className="size-6" />
-                </button>
+                        ? "Dados do veículo ou uma pergunta…"
+                        : "Dados do veículo…"
+                      : vende
+                        ? eu.ia_ligada
+                          ? "Dados da venda ou uma pergunta…"
+                          : "Dados da venda…"
+                        : "Sua pergunta…")
+                  }
+                  className="max-h-[10.5rem] min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-base leading-relaxed placeholder:text-suave/70"
+                />
+              )}
+              {comMicrofone && (falando || !texto.trim()) ? (
+                <BotaoSegurar microfone={microfone} desligado={enviando} aoArrastar={setArrasto} />
               ) : (
                 <Botao type="submit" disabled={enviando || !texto.trim()} className="shrink-0">
                   Enviar
                 </Botao>
               )}
             </div>
-            )}
             <p className="mt-1.5 hidden text-center text-xs text-suave lg:block">
-              Enter envia · Shift+Enter quebra a linha{comMicrofone && " · ou toque no microfone e fale"}
+              Enter envia · Shift+Enter quebra a linha{comMicrofone && " · segure o microfone para falar"}
             </p>
           </form>
         </section>

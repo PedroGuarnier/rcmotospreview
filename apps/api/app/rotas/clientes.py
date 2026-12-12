@@ -4,8 +4,9 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import audit, schemas
 from app.db import obter_db
+from app.importacao_bndv import busca_por_placa
 from app.interessados import filtro_visiveis, resumo_interesse
-from app.models import Cliente, Interessado, Usuario, Venda
+from app.models import Cliente, CompraAnterior, Interessado, Usuario, Venda
 from app.permissoes import P, acompanha_proprias, exigir, filtro_importadas, pode
 from app.validacao import so_digitos
 
@@ -47,7 +48,15 @@ def listar(
             filtros += [
                 Cliente.cpf_cnpj.like(f"%{digitos}%"),
                 Cliente.telefone.like(f"%{digitos}%"),
+                Cliente.telefone2.like(f"%{digitos}%"),
             ]
+        placa = busca_por_placa(termo)
+        if placa:  # quem comprou esta placa no sistema anterior (BNDV)
+            filtros.append(
+                exists().where(
+                    CompraAnterior.cliente_id == Cliente.id, CompraAnterior.placa == placa
+                )
+            )
         consulta = consulta.where(or_(*filtros))
     return db.scalars(consulta.order_by(Cliente.nome).limit(30)).all()
 
@@ -138,8 +147,17 @@ def ficha(
                 .order_by(Interessado.id.desc())
             )
         ]
+    # histórico do sistema anterior: sem valores, visível a quem vê a ficha (decisão da loja)
+    anteriores = db.scalars(
+        select(CompraAnterior)
+        .where(CompraAnterior.cliente_id == cliente.id)
+        .order_by(CompraAnterior.data_venda.desc(), CompraAnterior.id.desc())
+    ).all()
     ficha = schemas.ClienteFicha(
-        cliente=schemas.ClienteOut.model_validate(cliente), compras=compras, interessados=ligados
+        cliente=schemas.ClienteOut.model_validate(cliente),
+        compras=compras,
+        interessados=ligados,
+        compras_anteriores=[schemas.CompraAnteriorOut.model_validate(c) for c in anteriores],
     )
     audit.registrar_consulta(
         db, usuario, "abriu", f"Abriu a ficha do cliente {cliente.nome}", entidade_id=cliente.id

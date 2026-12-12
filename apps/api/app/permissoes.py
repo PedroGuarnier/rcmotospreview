@@ -25,6 +25,8 @@ class P(enum.StrEnum):
     vendas_ver_todas = "vendas.ver_todas"
     vendas_cancelar = "vendas.cancelar"
     clientes_ver = "clientes.ver"
+    # Trazer clientes, histórico e estoque das planilhas do BNDV (sistema anterior): só o dono
+    bndv_importar = "bndv.importar"
     comissoes_ver_todas = "comissoes.ver_todas"
     comissoes_pagar = "comissoes.pagar"
     # Vendedor e comissão da venda: definir a % (ou valor) na venda, trocar o vendedor de uma

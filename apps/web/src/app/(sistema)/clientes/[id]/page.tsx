@@ -8,7 +8,7 @@ import { BotaoWhats } from "@/components/interessados/Retornos";
 import { Exigir, usePode } from "@/components/Sessao";
 import { Aviso, Carregando, Cartao, Etiqueta, Titulo, classeBotao } from "@/components/ui";
 import { ErroApi, buscar, mensagemDe } from "@/lib/api";
-import { cpfCnpj, data, moeda, telefone } from "@/lib/formato";
+import { cpfCnpj, data, moeda, placa, telefone } from "@/lib/formato";
 import { COR_SITUACAO_INTERESSADO, SITUACAO_INTERESSADO, linkConversa } from "@/lib/relacionamento";
 import type { ClienteFicha } from "@/lib/tipos";
 
@@ -47,7 +47,11 @@ function Ficha() {
             <Dado rotulo="WhatsApp">{c.telefone ? telefone(c.telefone) : "—"}</Dado>
             <Dado rotulo="CPF/CNPJ">{cpfCnpj(c.cpf_cnpj)}</Dado>
             <Dado rotulo="E-mail">{c.email ?? "—"}</Dado>
-            <Dado rotulo="Endereço">{c.endereco ?? "—"}</Dado>
+            <Dado rotulo="Endereço">{c.endereco_completo ?? c.endereco ?? "—"}</Dado>
+            {c.telefone2 && <Dado rotulo="Outro telefone">{telefone(c.telefone2)}</Dado>}
+            {c.rg && <Dado rotulo="RG">{c.rg}</Dado>}
+            {c.data_nascimento && <Dado rotulo="Nascimento">{data(c.data_nascimento)}</Dado>}
+            {c.como_conheceu && <Dado rotulo="Como conheceu a loja">{c.como_conheceu}</Dado>}
           </dl>
           {c.cobranca_optout && (
             <p className="divisor mt-5 pt-4 text-sm text-suave">Pediu para não receber cobrança automática.</p>
@@ -84,6 +88,26 @@ function Ficha() {
             </ul>
           )}
         </Cartao>
+
+        {f.compras_anteriores.length > 0 && (
+          <Cartao className="pad-cartao">
+            <h2 className="titulo-display mb-1 text-[26px] sm:text-[28px]">Compras anteriores</h2>
+            <p className="mb-3 text-sm text-suave">Do sistema antigo (BNDV), antes deste sistema. Sem valores.</p>
+            <ul className="lista-pontilhada">
+              {f.compras_anteriores.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3.5">
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{a.veiculo}</span>
+                    <span className="text-sm text-suave">
+                      {a.placa ? `Placa ${placa(a.placa)}` : "Sem placa"} · comprou em {data(a.data_venda)}
+                    </span>
+                  </span>
+                  <Etiqueta cor="cinza">BNDV</Etiqueta>
+                </li>
+              ))}
+            </ul>
+          </Cartao>
+        )}
 
         {pode("documentos.cliente_ver") && (
           <Documentos dono="clientes" id={c.id} podeEditar={pode("documentos.cliente_editar")} />

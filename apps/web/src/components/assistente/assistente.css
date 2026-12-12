@@ -101,3 +101,12 @@
     animation: none;
   }
 }
+
+/* Botão de segurar para gravar: o dedo arrasta sem rolar a página, sem selecionar texto e sem
+   abrir o menu de toque longo do celular. */
+.assistente__segurar {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

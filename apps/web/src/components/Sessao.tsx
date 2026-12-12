@@ -327,6 +327,13 @@ const MENU: ItemMenu[] = [
     icone: "cobranca",
     permissao: "asaas.historico",
   },
+  // BNDV (sistema anterior): o dono importa as planilhas; dono e gerente conferem o estoque de lá
+  {
+    href: "/bndv",
+    rotulo: "Dados do BNDV",
+    icone: "estoque",
+    permissao: ["bndv.importar", "estoque.editar"],
+  },
   // Modelos de documentos: os textos do advogado (contrato, recibo, termos, notificação),
   // dono e gerente. "Documentos" no menu para caber numa linha.
   {

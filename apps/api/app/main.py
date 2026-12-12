@@ -104,6 +104,10 @@ app.include_router(avisos.router)
 from app.rotas import historico_asaas  # noqa: E402
 
 app.include_router(historico_asaas.router)
+# BNDV (sistema anterior): importação das planilhas e conferência do estoque de lá
+from app.rotas import bndv  # noqa: E402
+
+app.include_router(bndv.router)
 
 cfg.uploads_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/arquivos", StaticFiles(directory=cfg.uploads_dir), name="arquivos")

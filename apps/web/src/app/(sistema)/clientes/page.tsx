@@ -30,7 +30,7 @@ function Clientes() {
         type="search"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
-        placeholder="Buscar por nome, CPF/CNPJ ou telefone…"
+        placeholder="Buscar por nome, CPF/CNPJ, telefone ou placa…"
         aria-label="Buscar clientes"
         className={`${CLASSE_CAMPO} mb-6 sm:max-w-xl`}
       />

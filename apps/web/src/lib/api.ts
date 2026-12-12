@@ -17,13 +17,21 @@ async function ler(resposta: Response) {
 export async function api<T = unknown>(
   caminho: string,
   /** arquivo: envio multipart (campo "arquivo"), com `campos` de texto junto (ex.: tipo) */
-  opcoes: { metodo?: string; corpo?: unknown; arquivo?: File; campos?: Record<string, string> } = {},
+  /** arquivos: vários de uma vez (campo "arquivos"), ex.: as planilhas do BNDV */
+  opcoes: {
+    metodo?: string;
+    corpo?: unknown;
+    arquivo?: File;
+    arquivos?: File[];
+    campos?: Record<string, string>;
+  } = {},
 ): Promise<T> {
   const init: RequestInit = { method: opcoes.metodo ?? (opcoes.corpo ? "POST" : "GET") };
-  if (opcoes.arquivo) {
+  if (opcoes.arquivo || opcoes.arquivos) {
     const form = new FormData();
     for (const [nome, valor] of Object.entries(opcoes.campos ?? {})) form.append(nome, valor);
-    form.append("arquivo", opcoes.arquivo);
+    if (opcoes.arquivo) form.append("arquivo", opcoes.arquivo);
+    for (const arquivo of opcoes.arquivos ?? []) form.append("arquivos", arquivo);
     init.method = "POST";
     init.body = form;
   } else if (opcoes.corpo !== undefined) {

@@ -318,6 +318,11 @@ class Cliente(Base):
     bairro: Mapped[str | None] = mapped_column(String(80))
     cidade: Mapped[str | None] = mapped_column(String(80))
     uf: Mapped[str | None] = mapped_column(String(2))
+    # ---------- Vindos do cadastro do BNDV (app/importacao_bndv.py); a tela também edita
+    rg: Mapped[str | None] = mapped_column(String(20))
+    data_nascimento: Mapped[date | None] = mapped_column(Date)
+    telefone2: Mapped[str | None] = mapped_column(String(20))  # só dígitos, com DDD
+    como_conheceu: Mapped[str | None] = mapped_column(String(60))  # "Visita loja", "Indicação"
     # Cadastro do mesmo cliente no Asaas (reaproveitado nas próximas vendas parceladas).
     asaas_id: Mapped[str | None] = mapped_column(String(40))
     # Pediu para não receber cobrança automática (WhatsApp/ligação). A dívida continua;
@@ -1987,3 +1992,63 @@ class AsaasCobrancaEspelho(Base):
     atualizado_em: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# ---------- BNDV (sistema que a loja usava antes): app/importacao_bndv.py
+
+
+class CompraAnterior(Base):
+    """Veículo que o cliente comprou antes do sistema (histórico do BNDV). Não é venda: o BNDV
+    não traz valores, então nada disto entra em faturamento, lucro, comissão nem painel. Aparece
+    na ficha do cliente e na busca por placa."""
+
+    __tablename__ = "compras_anteriores"
+    __table_args__ = (
+        UniqueConstraint("origem", "placa", "data_venda", name="uq_compras_anteriores"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    origem: Mapped[str] = mapped_column(String(20), default="bndv")
+    cliente_id: Mapped[int | None] = mapped_column(
+        ForeignKey("clientes.id", ondelete="SET NULL"), index=True
+    )
+    comprador: Mapped[str] = mapped_column(String(160))  # como estava no BNDV
+    placa: Mapped[str | None] = mapped_column(String(7), index=True)  # "Sem placa" no BNDV
+    veiculo: Mapped[str] = mapped_column(String(160))  # descrição do BNDV
+    data_entrada: Mapped[date | None] = mapped_column(Date)  # cadastro do veículo no BNDV
+    data_venda: Mapped[date] = mapped_column(Date)
+    importado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    importado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+
+
+class DecisaoEstoqueBndv(enum.StrEnum):
+    pendente = "pendente"  # ninguém conferiu ainda
+    ligado = "ligado"  # é um veículo que já está no sistema (a placa foi preenchida nele)
+    cadastrado = "cadastrado"  # entrou como veículo novo
+    ignorado = "ignorado"  # não está mais na loja
+
+
+class EstoqueBndv(Base):
+    """Veículo que o BNDV dava como em estoque ou em compra. Nada entra no estoque sozinho:
+    alguém confere e decide (ligar a um veículo do sistema, cadastrar como novo ou ignorar)."""
+
+    __tablename__ = "bndv_estoque"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    placa: Mapped[str] = mapped_column(String(7), unique=True)
+    veiculo: Mapped[str] = mapped_column(String(160))
+    em_compra: Mapped[bool] = mapped_column(Boolean, default=False)  # "Em compra" no BNDV
+    data_entrada: Mapped[date | None] = mapped_column(Date)
+    decisao: Mapped[DecisaoEstoqueBndv] = mapped_column(
+        _enum(DecisaoEstoqueBndv), default=DecisaoEstoqueBndv.pendente
+    )
+    veiculo_id: Mapped[int | None] = mapped_column(ForeignKey("veiculos.id", ondelete="SET NULL"))
+    decidido_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    decidido_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    importado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    veiculo_ref: Mapped["Veiculo | None"] = relationship()

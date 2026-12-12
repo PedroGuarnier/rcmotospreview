@@ -36,6 +36,7 @@ export type Permissao =
   | "asaas.importadas"
   | "vendas.cancelar"
   | "clientes.ver"
+  | "bndv.importar"
   | "comissoes.ver_todas"
   | "comissoes.pagar"
   | "comissoes.definir"
@@ -211,6 +212,12 @@ export interface Cliente {
   endereco_completo?: string | null;
   /** pediu para não receber cobrança automática */
   cobranca_optout: boolean;
+  // Vindos do BNDV (sistema anterior); a tela também edita
+  rg?: string | null;
+  /** AAAA-MM-DD */
+  data_nascimento?: string | null;
+  telefone2?: string | null;
+  como_conheceu?: string | null;
 }
 
 export interface ComissaoResumo {
@@ -1837,6 +1844,67 @@ export interface ClienteFicha {
   cliente: Cliente;
   compras: CompraDoCliente[];
   interessados: { id: number; nome: string; situacao: SituacaoInteressado; resumo: string }[];
+  /** histórico do BNDV: veículos comprados antes do sistema, sem valores */
+  compras_anteriores: CompraAnterior[];
+}
+
+/** Veículo comprado antes do sistema (BNDV). Não é venda do sistema: sem valores. */
+export interface CompraAnterior {
+  id: number;
+  origem: string;
+  /** null = "Sem placa" no BNDV */
+  placa: string | null;
+  veiculo: string;
+  data_entrada: string | null;
+  data_venda: string;
+}
+
+// ---------- BNDV (sistema anterior): importação e conferência do estoque
+
+/** O que a importação faz (prévia) ou fez (gravado). Só contagens. */
+export interface BndvResumo {
+  abas: string[];
+  clientes_novos: number;
+  clientes_completados: number;
+  clientes_iguais: number;
+  clientes_sem_documento: number;
+  compras_novas: number;
+  compras_ja_importadas: number;
+  compras_sem_cliente: number;
+  estoque_para_conferir: number;
+  estoque_ja_no_sistema: number;
+  estoque_ja_importado: number;
+  avisos: string[];
+  gravado: boolean;
+}
+
+export type DecisaoEstoqueBndv = "pendente" | "ligado" | "cadastrado" | "ignorado";
+
+export interface CandidatoBndv {
+  id: number;
+  descricao: string;
+  situacao: Situacao;
+}
+
+export interface ItemEstoqueBndv {
+  id: number;
+  placa: string;
+  veiculo: string;
+  em_compra: boolean;
+  data_entrada: string | null;
+  decisao: DecisaoEstoqueBndv;
+  veiculo_id: number | null;
+  veiculo_descricao: string | null;
+  /** veículo do sistema que mais parece este (só sugestão) */
+  sugestao_id: number | null;
+  tipo: TipoVeiculo;
+  marca: string;
+  modelo: string;
+}
+
+export interface EstoqueBndvOut {
+  itens: ItemEstoqueBndv[];
+  candidatos: CandidatoBndv[];
 }
 
 export interface ItemFipe {
