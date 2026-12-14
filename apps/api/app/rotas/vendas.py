@@ -1,7 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session, selectinload
 
@@ -10,6 +10,7 @@ from app import documentos_venda as docs
 from app.db import obter_db
 from app.models import (
     Cobranca,
+    CompraAnterior,
     FormaPagamento,
     SituacaoParcela,
     StatusComissao,
@@ -201,6 +202,94 @@ def listar(
     consulta = consulta.where(Venda.importada.is_(False))
     consulta = consulta.order_by(Venda.data_venda.desc(), Venda.id.desc()).limit(500)
     return [serializar(v, usuario) for v in db.scalars(consulta)]
+
+
+@router.get("/anteriores", response_model=list[schemas.VendaAnterior])
+def anteriores(
+    mes: str | None = Query(None, description="AAAA-MM; sem ele, todas"),
+    usuario: Usuario = Depends(exigir(P.vendas_ver_todas)),
+    db: Session = Depends(obter_db),
+):
+    """Vendas de antes do sistema, para a lista de Vendas: as compras do histórico do BNDV
+    (sem valores) e os carnês trazidos do Asaas (só para quem vê as importadas). A compra do
+    BNDV ligada ao carnê (`app/cruzamento.py`) sai uma vez só, com o carnê. Nada disto entra
+    nos totais da lista, no faturamento, no lucro nem nas comissões."""
+    inicio = fim = None
+    if mes:
+        inicio, fim = intervalo_do_mes(mes)
+    ve_importadas = pode(usuario, P.asaas_importadas)
+
+    compras_q = select(CompraAnterior).order_by(
+        CompraAnterior.data_venda.desc(), CompraAnterior.id.desc()
+    )
+    if inicio is not None:
+        compras_q = compras_q.where(
+            CompraAnterior.data_venda >= inicio, CompraAnterior.data_venda < fim
+        )
+    compras = db.scalars(compras_q.limit(2000)).all()
+
+    importadas: dict[int, Venda] = {}
+    if ve_importadas:
+        ligadas = {c.venda_id for c in compras if c.venda_id}
+        vq = select(Venda).where(Venda.importada.is_(True)).options(*_CARGA)
+        if inicio is not None:
+            # as do mês e as ligadas a uma compra do BNDV do mês (a data é a do BNDV)
+            vq = vq.where(
+                or_(
+                    and_(Venda.data_venda >= inicio, Venda.data_venda < fim),
+                    Venda.id.in_(ligadas),
+                )
+            )
+        importadas = {v.id: v for v in db.scalars(vq)}
+
+    def carne(venda: Venda | None) -> dict:
+        if venda is None:
+            return {}
+        return {"venda_id": venda.id, "carne": resumo_cobranca(venda), "carne_valor": venda.valor}
+
+    itens: list[schemas.VendaAnterior] = []
+    usadas: set[int] = set()
+    for c in compras:
+        venda = importadas.get(c.venda_id) if c.venda_id else None
+        if venda is not None:
+            usadas.add(venda.id)
+        itens.append(
+            schemas.VendaAnterior(
+                chave=f"bndv-{c.id}",
+                origem="bndv",
+                data_venda=c.data_venda,
+                veiculo=c.veiculo,
+                placa=c.placa,
+                comprador=c.comprador,
+                cliente_id=c.cliente_id,
+                **carne(venda),
+            )
+        )
+    ligadas_a_outro_mes = set(
+        db.scalars(
+            select(CompraAnterior.venda_id).where(
+                CompraAnterior.venda_id.in_([i for i in importadas if i not in usadas])
+            )
+        )
+    )
+    for v in importadas.values():
+        if v.id in usadas or v.id in ligadas_a_outro_mes:
+            continue  # sai junto com a compra do BNDV (que pode ser de outro mês)
+        itens.append(
+            schemas.VendaAnterior(
+                chave=f"asaas-{v.id}",
+                origem="asaas",
+                data_venda=v.data_venda,
+                data_aproximada=True,
+                veiculo=v.veiculo.descricao,
+                placa=v.veiculo.placa,
+                comprador=v.cliente.nome,
+                cliente_id=v.cliente_id,
+                **carne(v),
+            )
+        )
+    itens.sort(key=lambda i: (i.data_venda, i.chave), reverse=True)
+    return itens
 
 
 @router.post("", response_model=schemas.VendaOut, status_code=status.HTTP_201_CREATED)

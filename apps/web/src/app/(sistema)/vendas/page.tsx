@@ -21,6 +21,7 @@ import {
   Campo,
   Carregando,
   Cartao,
+  Chip,
   Etiqueta,
   Modal,
   RODAPE_MODAL,
@@ -41,11 +42,13 @@ import {
   mesLongo,
   mesVizinho,
   moeda,
+  numero,
   percentual,
+  placa,
   regraDescrita,
   telefone,
 } from "@/lib/formato";
-import type { Venda } from "@/lib/tipos";
+import type { Venda, VendaAnterior } from "@/lib/tipos";
 
 function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
@@ -269,13 +272,72 @@ export default function Vendas() {
   );
 }
 
+type Item =
+  | { tipo: "sistema"; chave: string; data: string; venda: Venda }
+  | { tipo: "anterior"; chave: string; data: string; anterior: VendaAnterior };
+
+/** "2026-12-03" → "2026-12" */
+const mesDe = (dia: string) => dia.slice(0, 7);
+
+function LinhaAnterior({ a, aoAbrir }: { a: VendaAnterior; aoAbrir: (vendaId: number) => void }) {
+  const conteudo = (
+    <>
+      <span className="min-w-0">
+        <span className="block truncate font-semibold">{a.veiculo}</span>
+        <span className="mt-0.5 block truncate text-sm text-suave">
+          {a.data_aproximada ? `por volta de ${data(a.data_venda)}` : data(a.data_venda)} · {a.comprador}
+          {a.placa && ` · ${placa(a.placa)}`}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1 text-right">
+        <span className="flex flex-wrap justify-end gap-1.5">
+          {a.origem === "bndv" && <Etiqueta cor="cinza">BNDV</Etiqueta>}
+          {a.venda_id !== null && <Etiqueta cor="azul">Carnê do Asaas</Etiqueta>}
+        </span>
+        {a.carne && (
+          <span className="text-xs text-suave">
+            {a.carne.pagas}/{a.carne.parcelas} pagas
+            {a.carne.em_atraso > 0 && <span className="text-vermelho"> · {a.carne.em_atraso} em atraso</span>}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const classe =
+    "flex w-full items-center justify-between gap-4 rounded-bloco px-3 py-4 text-left transition-colors sm:px-4";
+  if (a.venda_id !== null)
+    return (
+      <button type="button" onClick={() => aoAbrir(a.venda_id!)} className={`${classe} hover:bg-gelo`}>
+        {conteudo}
+      </button>
+    );
+  if (a.cliente_id !== null)
+    return (
+      <Link href={`/clientes/${a.cliente_id}`} className={`${classe} hover:bg-gelo`}>
+        {conteudo}
+      </Link>
+    );
+  return <div className={classe}>{conteudo}</div>;
+}
+
 function ListaDeVendas() {
   const pode = usePode();
   const [mes, setMes] = useState(mesAtual());
+  const [todosOsMeses, setTodosOsMeses] = useState(false);
   const [canceladas, setCanceladas] = useState(false);
+  const [verAnteriores, setVerAnteriores] = useState(true);
   const [aberta, setAberta] = useState<Venda | null>(null);
+  const [erroAbrir, setErroAbrir] = useState("");
+  const filtroMes = todosOsMeses ? "" : `mes=${mes}`;
   const { data: vendas, error, mutate } = useSWR<Venda[]>(
-    `/vendas?mes=${mes}${canceladas ? "&incluir_canceladas=true" : ""}`,
+    `/vendas?${filtroMes}${canceladas ? "&incluir_canceladas=true" : ""}`,
+    buscar,
+    { keepPreviousData: true },
+  );
+  // de antes do sistema (BNDV e carnês do Asaas): só para quem vê todas as vendas
+  const veAnteriores = pode("vendas.ver_todas");
+  const { data: anteriores } = useSWR<VendaAnterior[]>(
+    veAnteriores ? `/vendas/anteriores?${filtroMes}` : null,
     buscar,
     { keepPreviousData: true },
   );
@@ -294,23 +356,47 @@ function ListaDeVendas() {
     if (window.location.search.includes("venda=")) window.history.replaceState(null, "", "/vendas");
   }
 
+  function abrirCarne(vendaId: number) {
+    setErroAbrir("");
+    api<Venda>(`/vendas/${vendaId}`)
+      .then(setAberta)
+      .catch((e) => setErroAbrir(mensagemDe(e)));
+  }
+
   const ativas = vendas?.filter((v) => v.status === "ativa") ?? [];
   const total = ativas.reduce((soma, v) => soma + Number(v.valor), 0);
   const verLucro = pode("custos.ver");
   const lucro = ativas.reduce((soma, v) => soma + Number(v.lucro ?? 0), 0);
   const imposto = ativas.reduce((soma, v) => soma + Number(v.imposto ?? 0), 0);
+  const listaAnteriores = verAnteriores ? (anteriores ?? []) : [];
+  const nAnteriores = anteriores?.length ?? 0;
+
+  const itens: Item[] = [
+    ...(vendas ?? []).map((v): Item => ({ tipo: "sistema", chave: `s-${v.id}`, data: v.data_venda, venda: v })),
+    ...listaAnteriores.map((a): Item => ({ tipo: "anterior", chave: a.chave, data: a.data_venda, anterior: a })),
+  ].sort((x, y) => (x.data === y.data ? y.chave.localeCompare(x.chave) : y.data.localeCompare(x.data)));
+  // em "todos os meses", a lista vem separada por mês
+  const grupos: { mes: string; itens: Item[] }[] = [];
+  for (const item of itens) {
+    const m = mesDe(item.data);
+    if (grupos.at(-1)?.mes !== m) grupos.push({ mes: m, itens: [] });
+    grupos.at(-1)!.itens.push(item);
+  }
+  const periodo = todosOsMeses ? "todos os meses" : mesLongo(mes);
 
   return (
     <>
       <Titulo
         sobre={pode("vendas.ver_todas") ? "Todas as vendas" : "Suas vendas"}
         acoes={
-          <SeletorMes
-            rotulo={mesLongo(mes)}
-            aoAnterior={() => setMes(mesVizinho(mes, -1))}
-            aoProximo={() => setMes(mesVizinho(mes, 1))}
-            podeAvancar={mes < mesAtual()}
-          />
+          todosOsMeses ? undefined : (
+            <SeletorMes
+              rotulo={mesLongo(mes)}
+              aoAnterior={() => setMes(mesVizinho(mes, -1))}
+              aoProximo={() => setMes(mesVizinho(mes, 1))}
+              podeAvancar={mes < mesAtual()}
+            />
+          )
         }
       >
         Vendas
@@ -320,12 +406,14 @@ function ListaDeVendas() {
       {!vendas && !error && <Carregando />}
       {vendas && (
         <>
-          <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${verLucro && imposto > 0 ? "xl:grid-cols-4" : "lg:max-w-3xl"}`}>
+          <div
+            className={`grid grid-cols-2 gap-3 sm:gap-4 ${verLucro && imposto > 0 ? "xl:grid-cols-4" : "lg:max-w-3xl"}`}
+          >
             <Numero
               destaque
-              rotulo={ativas.length === 1 ? "1 venda" : `${ativas.length} vendas`}
+              rotulo={ativas.length === 1 ? "1 venda no sistema" : `${ativas.length} vendas no sistema`}
               valor={moeda(total)}
-              className={verLucro ? "" : "col-span-2 sm:col-span-1"}
+              className={verLucro || nAnteriores > 0 ? "" : "col-span-2 sm:col-span-1"}
             />
             {verLucro && (
               <Numero rotulo="Lucro" valor={moeda(lucro)} cor={lucro < 0 ? "text-vermelho" : "text-verde"} />
@@ -340,9 +428,29 @@ function ListaDeVendas() {
                 />
               </>
             )}
+            {!verLucro && nAnteriores > 0 && (
+              <Numero rotulo="Antes do sistema" valor={numero(nAnteriores)} detalhe="BNDV e Asaas, sem valores" />
+            )}
           </div>
-          {pode("vendas.cancelar") ? (
-            <div className="mb-3 mt-4 flex justify-end">
+          {verLucro && nAnteriores > 0 && (
+            <p className="mt-3 text-sm text-suave">
+              + {numero(nAnteriores)} {nAnteriores === 1 ? "venda" : "vendas"} de antes do sistema (BNDV e carnês do
+              Asaas) em {periodo}: aparecem na lista, mas não entram nos totais.
+            </p>
+          )}
+
+          <div className="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Chip ativo={todosOsMeses} onClick={() => setTodosOsMeses((t) => !t)}>
+                Todos os meses
+              </Chip>
+              {veAnteriores && (
+                <Chip ativo={verAnteriores} onClick={() => setVerAnteriores((v) => !v)}>
+                  Antes do sistema
+                </Chip>
+              )}
+            </div>
+            {pode("vendas.cancelar") && (
               <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full px-2 text-sm text-suave">
                 <input
                   type="checkbox"
@@ -352,14 +460,17 @@ function ListaDeVendas() {
                 />
                 Mostrar canceladas
               </label>
+            )}
+          </div>
+          {erroAbrir && (
+            <div className="mb-3">
+              <Aviso>{erroAbrir}</Aviso>
             </div>
-          ) : (
-            <div className="h-8" />
           )}
 
-          {vendas.length === 0 ? (
+          {itens.length === 0 ? (
             <Vazio>
-              Nenhuma venda em {mesLongo(mes)}.{" "}
+              Nenhuma venda em {periodo}.{" "}
               {pode("vendas.registrar") && (
                 <>
                   Para dar baixa, abra o{" "}
@@ -371,34 +482,54 @@ function ListaDeVendas() {
               )}
             </Vazio>
           ) : (
-            <Cartao className="lista-pontilhada px-2 py-2 sm:px-4 sm:py-3 lg:px-6">
-              {vendas.map((v) => (
-                <div key={v.id} className="py-1">
-                  <button
-                    type="button"
-                    onClick={() => setAberta(v)}
-                    className="flex w-full items-center justify-between gap-4 rounded-bloco px-3 py-4 text-left transition-colors hover:bg-gelo sm:px-4"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate font-semibold">{v.veiculo.descricao}</span>
-                      <span className="mt-0.5 block truncate text-sm text-suave">
-                        {data(v.data_venda)} · {v.cliente.nome} · {v.vendedor.nome}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className={`num block font-semibold ${v.status === "cancelada" ? "text-suave line-through" : ""}`}>
-                        {moeda(v.valor)}
-                      </span>
-                      {v.status === "cancelada" ? (
-                        <Etiqueta cor="vermelho">Cancelada</Etiqueta>
+            <div className="space-y-5">
+              {grupos.map((g) => (
+                <section key={g.mes}>
+                  {todosOsMeses && (
+                    <h2 className="mb-2 px-1 text-sm font-semibold first-letter:uppercase">
+                      {mesLongo(g.mes)}{" "}
+                      <span className="font-normal text-suave">· {numero(g.itens.length)}</span>
+                    </h2>
+                  )}
+                  <Cartao className="lista-pontilhada px-2 py-2 sm:px-4 sm:py-3 lg:px-6">
+                    {g.itens.map((item) =>
+                      item.tipo === "anterior" ? (
+                        <div key={item.chave} className="py-1">
+                          <LinhaAnterior a={item.anterior} aoAbrir={abrirCarne} />
+                        </div>
                       ) : (
-                        <span className="text-xs text-suave">{FORMA[v.forma]}</span>
-                      )}
-                    </span>
-                  </button>
-                </div>
+                        <div key={item.chave} className="py-1">
+                          <button
+                            type="button"
+                            onClick={() => setAberta(item.venda)}
+                            className="flex w-full items-center justify-between gap-4 rounded-bloco px-3 py-4 text-left transition-colors hover:bg-gelo sm:px-4"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">{item.venda.veiculo.descricao}</span>
+                              <span className="mt-0.5 block truncate text-sm text-suave">
+                                {data(item.venda.data_venda)} · {item.venda.cliente.nome} · {item.venda.vendedor.nome}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right">
+                              <span
+                                className={`num block font-semibold ${item.venda.status === "cancelada" ? "text-suave line-through" : ""}`}
+                              >
+                                {moeda(item.venda.valor)}
+                              </span>
+                              {item.venda.status === "cancelada" ? (
+                                <Etiqueta cor="vermelho">Cancelada</Etiqueta>
+                              ) : (
+                                <span className="text-xs text-suave">{FORMA[item.venda.forma]}</span>
+                              )}
+                            </span>
+                          </button>
+                        </div>
+                      ),
+                    )}
+                  </Cartao>
+                </section>
               ))}
-            </Cartao>
+            </div>
           )}
         </>
       )}

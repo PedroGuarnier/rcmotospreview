@@ -749,6 +749,24 @@ export type StatusCobranca = "aguardando" | "pendente_dados" | "erro" | "criada"
 export type SituacaoParcela = "aberta" | "vencida" | "paga" | "estornada" | "cancelada";
 export type AcaoEtapa = "mensagem" | "ligacao" | "alerta_interno";
 
+/** Venda de antes do sistema na lista de Vendas (GET /vendas/anteriores). Fora dos totais. */
+export interface VendaAnterior {
+  /** "bndv-<id>" ou "asaas-<id da venda>" */
+  chave: string;
+  origem: "bndv" | "asaas";
+  data_venda: string;
+  /** carnê do Asaas sem a compra do BNDV: data aproximada (do carnê) */
+  data_aproximada: boolean;
+  veiculo: string;
+  placa: string | null;
+  comprador: string;
+  cliente_id: number | null;
+  /** o carnê do Asaas (venda importada): só para quem vê as importadas */
+  venda_id: number | null;
+  carne: CobrancaResumo | null;
+  carne_valor: string | null;
+}
+
 export interface CobrancaResumo {
   status: StatusCobranca;
   ilustrativa: boolean;

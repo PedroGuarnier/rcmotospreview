@@ -102,6 +102,26 @@ def test_carne_do_asaas_ganha_a_compra_do_bndv(ti, asaas_falso, db):  # noqa: F8
     # importar de novo não liga duas vezes
     assert cruzamento.cruzar(db) == 0
 
+    # na lista de Vendas: as compras do BNDV, cada uma com o seu carnê (uma vez só)
+    r = ti.get("/vendas/anteriores")
+    assert r.status_code == 200, r.text
+    itens = {i["placa"]: i for i in r.json()}
+    assert set(itens) == {"ABC1D23", "DEF2G34", "QRS1A23"}
+    assert all(i["origem"] == "bndv" for i in itens.values())
+    assert itens["ABC1D23"]["venda_id"] == v1.id and itens["ABC1D23"]["carne"]["parcelas"] == 4
+    assert itens["DEF2G34"]["venda_id"] is None and itens["DEF2G34"]["carne"] is None
+    # o mês da compra do BNDV traz o carnê junto (a data é a do BNDV)
+    r = ti.get(f"/vendas/anteriores?mes={dia1:%Y-%m}")
+    assert [(i["placa"], i["venda_id"]) for i in r.json()] == [("ABC1D23", v1.id)]
+    # quem não vê as importadas vê o histórico do BNDV, sem o carnê
+    r = gerente.get("/vendas/anteriores")
+    assert r.status_code == 200, r.text
+    assert len(r.json()) == 3 and all(i["venda_id"] is None for i in r.json())
+    vendedor = cliente_logado(criar_usuario(Perfil.vendedor))
+    assert vendedor.get("/vendas/anteriores").status_code == 403
+    # a lista do sistema continua sem as de antes do sistema
+    assert ti.get("/vendas").json() == []
+
 
 def test_cliente_sem_documento_e_achado_pelo_nome(ti, asaas_falso, db):  # noqa: F811
     db.add(Cliente(nome="Fulano Ilustrativo", telefone="86911112222"))
@@ -115,6 +135,13 @@ def test_cliente_sem_documento_e_achado_pelo_nome(ti, asaas_falso, db):  # noqa:
     assert clientes[0].cpf_cnpj == asaas_falso.clientes[cid]["cpfCnpj"]  # ganha o documento
     assert clientes[0].telefone == "86911112222"  # não sobrescreve
     assert clientes[0].asaas_id == cid
+
+    # sem compra do BNDV, o carnê aparece sozinho na lista de Vendas (data aproximada)
+    (venda,) = importadas(db)
+    itens = ti.get("/vendas/anteriores").json()
+    assert [(i["origem"], i["venda_id"], i["data_aproximada"]) for i in itens] == [
+        ("asaas", venda.id, True)
+    ]
 
 
 def test_bndv_com_documento_acha_o_cliente_sem_documento(dono, db):

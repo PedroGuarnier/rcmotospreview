@@ -1303,6 +1303,24 @@ class CobrancaResumo(BaseModel):
     regua_pausada: bool
 
 
+class VendaAnterior(BaseModel):
+    """Venda de antes do sistema na lista de Vendas (`GET /vendas/anteriores`): compra do
+    histórico do BNDV (sem valores) e/ou carnê trazido do Asaas. Fora dos totais."""
+
+    chave: str  # "bndv-<id>" ou "asaas-<id da venda>"
+    origem: Literal["bndv", "asaas"]
+    data_venda: date
+    data_aproximada: bool = False  # carnê do Asaas sem a compra do BNDV: data do carnê
+    veiculo: str
+    placa: str | None
+    comprador: str
+    cliente_id: int | None
+    # o carnê do Asaas (venda importada): só para quem vê as importadas
+    venda_id: int | None = None
+    carne: CobrancaResumo | None = None
+    carne_valor: Decimal | None = None
+
+
 class ParcelaOut(BaseModel):
     id: int
     numero: int
