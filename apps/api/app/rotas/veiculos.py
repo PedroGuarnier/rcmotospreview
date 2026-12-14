@@ -72,6 +72,7 @@ def _resumo(veiculo: Veiculo, com_custos: bool) -> dict:
         "dias_na_situacao": max(dias, 0),
         "foto_capa": fotos.url(veiculo.fotos[0].miniatura) if veiculo.fotos else None,
         "ilustracao_url": fotos.url(veiculo.ilustracao) if veiculo.ilustracao else None,
+        "ilustracao_escolha": veiculo.ilustracao_escolha,
         "laudo_valido": procedencia.laudo_valido(veiculo) is not None,
         "mostrar_preco": veiculo.mostrar_preco,
         "falta_valor_compra": veiculo.valor_compra is None and not veiculo.importado,
@@ -233,6 +234,14 @@ def listar(
     return [_resumo(v, com_custos) for v in db.scalars(consulta)]
 
 
+def _conferir_ilustracao(tipo: TipoVeiculo, escolha: str) -> None:
+    """A silhueta escolhida tem de ser do tipo do veículo (moto não sai com desenho de carro)."""
+    if escolha in ("automatica", "nenhuma"):
+        return
+    if not escolha.startswith(f"{tipo.value}-"):
+        raise HTTPException(422, "Essa ilustração não é do tipo do veículo. Escolha outra.")
+
+
 def criar_veiculo(
     db: Session, dados: schemas.VeiculoCriar, usuario: Usuario, *, commit: bool = True
 ) -> Veiculo:
@@ -241,6 +250,7 @@ def criar_veiculo(
     procedência). `commit=False`: fica na transação de quem chamou (a troca, na venda)."""
     db.info["usuario"] = usuario  # quem aparece no audit log
     _conferir_duplicados(db, dados.placa, dados.chassi)
+    _conferir_ilustracao(dados.tipo, dados.ilustracao_escolha)
     veiculo = Veiculo(**dados.model_dump(exclude={"situacao"}), situacao=Situacao.compra)
     _conferir_situacao(veiculo, dados.situacao)
     veiculo.situacao = dados.situacao
@@ -310,6 +320,15 @@ def atualizar_veiculo(
     por aqui, com as mesmas regras e o mesmo audit log. `veiculo` vem travado (`_obter`)."""
     db.info["usuario"] = usuario  # quem aparece no audit log
     campos = dados.model_dump(exclude_unset=True)
+    if campos.get("ilustracao_escolha", "") is None:
+        campos.pop("ilustracao_escolha")  # nulo = não mexe
+    tipo = campos.get("tipo") or veiculo.tipo
+    escolha = campos.get("ilustracao_escolha", veiculo.ilustracao_escolha)
+    if "tipo" in campos and "ilustracao_escolha" not in campos and tipo != veiculo.tipo:
+        # trocou o tipo: a silhueta escolhida do outro tipo volta para a automática
+        if escolha not in ("automatica", "nenhuma"):
+            campos["ilustracao_escolha"] = escolha = "automatica"
+    _conferir_ilustracao(tipo, escolha)
     conferir_atualizacao(db, veiculo, campos)
     nova_situacao = campos.pop("situacao", None)
     for campo, valor in campos.items():

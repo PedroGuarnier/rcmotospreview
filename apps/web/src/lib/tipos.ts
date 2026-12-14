@@ -109,6 +109,21 @@ export interface PessoaRef {
   nome: string;
 }
 
+/** Sem foto, o que aparece (a mesma lista de `schemas.IlustracaoEscolha`) */
+export type IlustracaoEscolha =
+  | "automatica"
+  | "nenhuma"
+  | "moto-street"
+  | "moto-cub"
+  | "moto-scooter"
+  | "moto-trail"
+  | "moto-esportiva"
+  | "moto-custom"
+  | "carro-hatch"
+  | "carro-sedan"
+  | "carro-suv"
+  | "carro-picape";
+
 export interface Veiculo {
   id: number;
   tipo: TipoVeiculo;
@@ -127,6 +142,8 @@ export interface Veiculo {
   foto_capa: string | null;
   /** desenho do veículo (fundo transparente): aparece enquanto não há foto */
   ilustracao_url: string | null;
+  /** sem foto: "automatica", uma silhueta ou "nenhuma" */
+  ilustracao_escolha: IlustracaoEscolha;
   /** tem laudo de procedência que vale (a mesma regra do site) */
   laudo_valido: boolean;
   /** o site mostra o preço deste veículo (padrão: não) */
@@ -498,8 +515,10 @@ export interface VeiculoPublico {
   preco: string | null;
   placa_mascarada: string | null;
   fotos: Foto[];
-  /** desenho do veículo, para quando ainda não há foto (a foto passa na frente) */
+  /** desenho do veículo, para quando ainda não há foto (a foto passa na frente); só com a escolha "automatica" */
   ilustracao_url: string | null;
+  /** sem foto: "automatica", uma silhueta ou "nenhuma" */
+  ilustracao_escolha: IlustracaoEscolha;
   dias_na_loja: number;
   semaforo: Semaforo | null;
   /** última mudança no anúncio (sitemap e versão da imagem de compartilhamento) */
@@ -1030,6 +1049,7 @@ export interface CartaoQuadro {
   foto_capa: string | null;
   /** desenho do veículo: aparece na miniatura enquanto não há foto */
   ilustracao_url: string | null;
+  ilustracao_escolha: IlustracaoEscolha;
   preco_venda: string | null;
   situacao: Situacao;
   situacao_desde: string;
@@ -2381,4 +2401,22 @@ export interface ImportacaoResultado {
   acrescentadas: number;
   parcelas: number;
   erros: string[];
+}
+
+/** Painel: vendas de antes do sistema (BNDV) ao lado das do sistema, só quantidades */
+export interface MesVendasHistorico {
+  /** AAAA-MM */
+  mes: string;
+  bndv: number;
+  sistema: number;
+}
+
+export interface PainelHistorico {
+  bndv_total: number;
+  bndv_primeira: string | null;
+  bndv_ultima: string | null;
+  bndv_12_meses: number;
+  clientes: number;
+  /** os 12 meses até o atual */
+  meses: MesVendasHistorico[];
 }

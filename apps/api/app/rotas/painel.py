@@ -10,6 +10,8 @@ from app.config import obter_config
 from app.db import obter_db
 from app.models import (
     SITUACOES_EM_ESTOQUE,
+    Cliente,
+    CompraAnterior,
     CustoVeiculo,
     Situacao,
     StatusVenda,
@@ -149,4 +151,60 @@ def painel(
         ],
         dias_parado_alerta=cfg.dias_parado_alerta,
         comissoes_mes=relatorio(db, dia.strftime("%Y-%m"), None).por_vendedor,
+    )
+
+
+@router.get("/historico", response_model=schemas.PainelHistorico)
+def historico(
+    _: Usuario = Depends(exigir(P.painel_ver)),
+    db: Session = Depends(obter_db),
+):
+    """Vendas de antes do sistema (BNDV) ao lado das do sistema, mês a mês: só quantidades. O
+    BNDV não trouxe valores, então nada daqui entra em faturamento, lucro, imposto ou comissão.
+    O que entrou pelo Asaas fica no histórico do Asaas (`/asaas-historico/meses`), com a
+    permissão dele."""
+    dia = hoje()
+    lista_meses = _meses_ate(dia, 12)
+    chave = func.to_char(CompraAnterior.data_venda, "YYYY-MM")
+    bndv = dict(
+        db.execute(
+            select(chave, func.count(CompraAnterior.id))
+            .where(CompraAnterior.data_venda >= lista_meses[0], CompraAnterior.data_venda <= dia)
+            .group_by(chave)
+        ).all()
+    )
+    chave_venda = func.to_char(Venda.data_venda, "YYYY-MM")
+    sistema = dict(
+        db.execute(
+            select(chave_venda, func.count(Venda.id))
+            .where(
+                Venda.status == StatusVenda.ativa,
+                Venda.importada.is_(False),
+                Venda.data_venda >= lista_meses[0],
+            )
+            .group_by(chave_venda)
+        ).all()
+    )
+    total, primeira, ultima = db.execute(
+        select(
+            func.count(CompraAnterior.id),
+            func.min(CompraAnterior.data_venda),
+            func.max(CompraAnterior.data_venda),
+        )
+    ).one()
+    meses = [
+        schemas.MesVendasHistorico(
+            mes=m.strftime("%Y-%m"),
+            bndv=bndv.get(m.strftime("%Y-%m"), 0),
+            sistema=sistema.get(m.strftime("%Y-%m"), 0),
+        )
+        for m in lista_meses
+    ]
+    return schemas.PainelHistorico(
+        bndv_total=total,
+        bndv_primeira=primeira,
+        bndv_ultima=ultima,
+        bndv_12_meses=sum(m.bndv for m in meses),
+        clientes=db.scalar(select(func.count(Cliente.id))) or 0,
+        meses=meses,
     )

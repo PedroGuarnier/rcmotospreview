@@ -233,6 +233,23 @@ SITUACOES_MANUAIS_ESTOQUE = {
 }
 
 
+# Sem foto, o que aparece: as silhuetas são as mesmas da web (`components/site/ilustracao/arte.ts`).
+IlustracaoEscolha = Literal[
+    "automatica",
+    "nenhuma",
+    "moto-street",
+    "moto-cub",
+    "moto-scooter",
+    "moto-trail",
+    "moto-esportiva",
+    "moto-custom",
+    "carro-hatch",
+    "carro-sedan",
+    "carro-suv",
+    "carro-picape",
+]
+
+
 class VeiculoCriar(BaseModel):
     tipo: TipoVeiculo
     marca: Texto
@@ -249,6 +266,7 @@ class VeiculoCriar(BaseModel):
     data_compra: date | None = None
     preco_venda: ValorPositivo | None = None
     mostrar_preco: bool = False
+    ilustracao_escolha: IlustracaoEscolha = "automatica"
     situacao: Situacao = Situacao.compra
     observacoes: TextoOpcional = None
     # ---- Avaliação FIPE (opcional; ver FipeDoVeiculo)
@@ -274,6 +292,7 @@ class VeiculoAtualizar(BaseModel):
     data_compra: date | None = None
     preco_venda: ValorPositivo | None = None
     mostrar_preco: bool | None = None
+    ilustracao_escolha: IlustracaoEscolha | None = None
     situacao: Situacao | None = None
     observacoes: TextoOpcional = None
     # ---- Avaliação FIPE (todos nulos = tira a avaliação)
@@ -340,6 +359,7 @@ class VeiculoOut(BaseModel):
     foto_capa: str | None
     # desenho do veículo (aparece enquanto não há foto)
     ilustracao_url: str | None = None
+    ilustracao_escolha: str = "automatica"
     # Tem laudo de procedência que vale (a mesma regra do site). Sem ele, o veículo à venda
     # aparece no site sem laudo: a tela avisa, mas não impede.
     laudo_valido: bool
@@ -888,6 +908,24 @@ class PainelOut(BaseModel):
     comissoes_mes: list[ComissaoPorVendedor]
 
 
+class MesVendasHistorico(BaseModel):
+    mes: str  # AAAA-MM
+    bndv: int  # vendidos no BNDV (sistema anterior), pela data da venda
+    sistema: int  # vendas ativas registradas no sistema (sem as importadas do Asaas)
+
+
+class PainelHistorico(BaseModel):
+    """Antes do sistema, no painel: só quantidades (o BNDV não trouxe valores). Fica separado do
+    faturamento e do lucro, que continuam só com as vendas do sistema."""
+
+    bndv_total: int
+    bndv_primeira: date | None
+    bndv_ultima: date | None
+    bndv_12_meses: int
+    clientes: int  # cadastrados no sistema (inclusive os que vieram do BNDV)
+    meses: list[MesVendasHistorico]  # os 12 meses até o atual
+
+
 # ---------- Configurações da loja ----------
 
 
@@ -959,8 +997,11 @@ class VeiculoPublico(BaseModel):
     # A placa completa não é publicada (evita clonagem): só o início e o final.
     placa_mascarada: str | None
     fotos: list[FotoOut]
-    # desenho do veículo, para quando ainda não há foto (a foto passa na frente)
+    # desenho do veículo, para quando ainda não há foto (a foto passa na frente); só vem com a
+    # escolha "automatica"
     ilustracao_url: str | None = None
+    # "automatica" (desenho enviado ou silhueta pelo modelo), uma silhueta, ou "nenhuma"
+    ilustracao_escolha: str = "automatica"
     dias_na_loja: int
     semaforo: Semaforo | None
     # Última mudança no anúncio (sitemap e versão da imagem de compartilhamento)
@@ -1777,6 +1818,7 @@ class CartaoQuadro(BaseModel):
     foto_capa: str | None
     # desenho do veículo: aparece na miniatura enquanto não há foto
     ilustracao_url: str | None = None
+    ilustracao_escolha: str = "automatica"
     preco_venda: Decimal | None
     situacao: Situacao
     situacao_desde: datetime

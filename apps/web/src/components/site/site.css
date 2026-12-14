@@ -488,6 +488,22 @@
   object-fit: contain;
   object-position: center bottom;
 }
+/* "sem ilustração" (escolha da loja): o aviso grande no meio da figurinha */
+.site .figurinha__vazia {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--margem);
+  text-align: center;
+  font-size: clamp(1.4rem, 11cqw, 3.4rem);
+  line-height: 0.95;
+  text-transform: uppercase;
+  color: var(--tinta);
+}
+.site .figurinha[data-escuro] .figurinha__vazia {
+  color: #fff;
+}
 .site .figurinha__aviso {
   position: absolute;
   left: 0.6rem;

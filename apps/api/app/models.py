@@ -199,6 +199,12 @@ class Veiculo(Base):
     # Ilustração (desenho com fundo transparente, PNG relativo a UPLOADS_DIR): aparece no site e
     # nas telas enquanto o veículo não tem foto. Não é foto: a primeira foto passa na frente.
     ilustracao: Mapped[str | None] = mapped_column(String(255))
+    # O que mostrar sem foto (escolha no cadastro): "automatica" (o desenho enviado ou, sem ele,
+    # a silhueta pelo modelo), uma silhueta da lista (`ILUSTRACOES`) ou "nenhuma" (só "Fotos em
+    # breve"). A primeira foto sempre passa na frente.
+    ilustracao_escolha: Mapped[str] = mapped_column(
+        String(20), default="automatica", server_default="automatica"
+    )
     # Veículo montado a partir da descrição de um carnê importado do Asaas (venda de antes do
     # sistema): fora do estoque, do quadro e da linha do veículo; só existe para a venda.
     importado: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
@@ -1999,8 +2005,9 @@ class AsaasCobrancaEspelho(Base):
 
 class CompraAnterior(Base):
     """Veículo que o cliente comprou antes do sistema (histórico do BNDV). Não é venda: o BNDV
-    não traz valores, então nada disto entra em faturamento, lucro, comissão nem painel. Aparece
-    na ficha do cliente e na busca por placa."""
+    não traz valores, então nada disto entra em faturamento, lucro, comissão nem metas. Aparece
+    na ficha do cliente, na busca por placa e, só como quantidade, no painel ("Antes do
+    sistema", `GET /painel/historico`)."""
 
     __tablename__ = "compras_anteriores"
     __table_args__ = (

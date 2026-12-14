@@ -14,6 +14,7 @@ import { Semaforo } from "@/components/placa/Laudo";
 import { FormVeiculo } from "@/components/FormVeiculo";
 import { Exigir, usePode } from "@/components/Sessao";
 import { DocumentosDaVenda } from "@/components/venda/Documentos";
+import { EscolhaIlustracao } from "@/components/veiculo/EscolhaIlustracao";
 import {
   Aviso,
   Botao,
@@ -86,21 +87,30 @@ function Secao({ titulo, acoes, children }: { titulo: string; acoes?: React.Reac
 }
 
 /**
- * Desenho do veículo (fundo transparente): aparece no site e nas listas enquanto não há foto. Não é
- * foto: a primeira foto passa na frente sozinha, sem precisar tirar o desenho.
+ * Sem foto, o que aparece no site e nas telas: a escolha do cadastro (automática, uma silhueta ou
+ * nenhuma; salva ao tocar) e o desenho próprio enviado (fundo transparente), que é o que a
+ * automática mostra. Não é foto: a primeira foto passa na frente sozinha.
  */
 function Ilustracao({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDetalhe) => void }) {
   const pode = usePode();
   const editar = pode("estoque.editar");
   const entrada = useRef<HTMLInputElement>(null);
   const { ocupado, erro, executar } = useAcao();
-  if (!v.ilustracao_url && !editar) return null;
+  if (!editar) return null;
 
   function enviar(arquivos: FileList | null) {
     const arquivo = arquivos?.[0];
     if (!arquivo) return;
     executar(async () => {
-      aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "PUT", arquivo }));
+      // desenho novo: volta para a automática, que é quem mostra o desenho enviado
+      let novo = await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "PUT", arquivo });
+      if (novo.ilustracao_escolha !== "automatica") {
+        novo = await api<VeiculoDetalhe>(`/veiculos/${v.id}`, {
+          metodo: "PATCH",
+          corpo: { ilustracao_escolha: "automatica" },
+        });
+      }
+      aoMudar(novo);
     }).finally(() => {
       if (entrada.current) entrada.current.value = "";
     });
@@ -108,57 +118,63 @@ function Ilustracao({ v, aoMudar }: { v: VeiculoDetalhe; aoMudar: (v: VeiculoDet
 
   return (
     <Secao
-      titulo="Ilustração (desenho)"
+      titulo="Imagem enquanto não tem foto"
       acoes={
-        editar && (
-          <>
-            <input
-              ref={entrada}
-              type="file"
-              accept="image/png,image/webp,image/jpeg"
-              hidden
-              onChange={(e) => enviar(e.target.files)}
-            />
-            <Botao tom="neutro" pequeno ocupado={ocupado} onClick={() => entrada.current?.click()}>
-              {v.ilustracao_url ? "Trocar desenho" : "+ Adicionar desenho"}
-            </Botao>
-          </>
-        )
+        <>
+          <input
+            ref={entrada}
+            type="file"
+            accept="image/png,image/webp,image/jpeg"
+            hidden
+            onChange={(e) => enviar(e.target.files)}
+          />
+          <Botao tom="neutro" pequeno ocupado={ocupado} onClick={() => entrada.current?.click()}>
+            {v.ilustracao_url ? "Trocar desenho" : "Enviar desenho próprio"}
+          </Botao>
+        </>
       }
     >
       <div className="mb-4 empty:hidden">
         <Aviso>{erro}</Aviso>
       </div>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-        {v.ilustracao_url && (
-          <div className="grid aspect-[4/3] w-full max-w-56 shrink-0 place-items-center rounded-bloco bg-gelo p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- desenho já preparado pela API */}
-            <img src={v.ilustracao_url} alt={`Desenho: ${v.descricao}`} className="max-h-full w-full object-contain" />
-          </div>
-        )}
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-suave">
-            {v.fotos.length > 0
-              ? "O site mostra as fotos; o desenho só aparece se as fotos forem excluídas."
-              : "Enquanto não há foto, o site mostra este desenho com o aviso “Ilustração · fotos em breve”."}
-            {editar && !v.ilustracao_url && " Use PNG ou WebP com fundo transparente."}
-          </p>
-          {editar && v.ilustracao_url && (
-            <Botao
-              tom="perigo"
-              pequeno
-              ocupado={ocupado}
-              onClick={() =>
-                executar(async () => {
-                  aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "DELETE" }));
-                })
-              }
-            >
-              Tirar desenho
-            </Botao>
-          )}
+      <p className="mb-4 text-sm text-suave">
+        {v.fotos.length > 0
+          ? "O site mostra as fotos; isto só aparece se as fotos forem excluídas."
+          : "Aparece no site (com o aviso “Ilustração · fotos em breve”) e nas telas até chegar a foto real."}
+        {!v.ilustracao_url && " Desenho próprio: PNG ou WebP com fundo transparente."}
+      </p>
+      <EscolhaIlustracao
+        tipo={v.tipo}
+        marca={v.marca}
+        modelo={v.modelo}
+        cor={v.cor}
+        valor={v.ilustracao_escolha}
+        desenhoUrl={v.ilustracao_url}
+        desativado={ocupado}
+        aoMudar={(escolha) =>
+          executar(async () => {
+            aoMudar(
+              await api<VeiculoDetalhe>(`/veiculos/${v.id}`, { metodo: "PATCH", corpo: { ilustracao_escolha: escolha } }),
+            );
+          })
+        }
+      />
+      {v.ilustracao_url && (
+        <div className="mt-4">
+          <Botao
+            tom="perigo"
+            pequeno
+            ocupado={ocupado}
+            onClick={() =>
+              executar(async () => {
+                aoMudar(await api<VeiculoDetalhe>(`/veiculos/${v.id}/ilustracao`, { metodo: "DELETE" }));
+              })
+            }
+          >
+            Tirar desenho próprio
+          </Botao>
         </div>
-      </div>
+      )}
     </Secao>
   );
 }

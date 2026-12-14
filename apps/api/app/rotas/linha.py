@@ -626,6 +626,7 @@ def quadro(
                 cor=v.cor,
                 foto_capa=fotos.url(v.fotos[0].miniatura) if v.fotos else None,
                 ilustracao_url=fotos.url(v.ilustracao) if v.ilustracao else None,
+                ilustracao_escolha=v.ilustracao_escolha,
                 preco_venda=v.preco_venda,
                 situacao=v.situacao,
                 situacao_desde=v.situacao_desde,

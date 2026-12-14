@@ -7,6 +7,7 @@ import { PendentesDoDono } from "@/components/cobranca/Acordos";
 import { AvisosDoDia } from "@/components/cobranca/AvisosDoDia";
 import { Retornos } from "@/components/interessados/Retornos";
 import { PendenciasLinha } from "@/components/linha/Pendencias";
+import { AntesDoSistema } from "@/components/gestao/AntesDoSistema";
 import { MetasDoPainel } from "@/components/gestao/Metas";
 import { ResultadoDoMes } from "@/components/gestao/ResultadoDoMes";
 import { Exigir, usePode } from "@/components/Sessao";
@@ -105,6 +106,11 @@ function Conteudo() {
           valor={moeda(mes.carro.ticket_medio)}
           detalhe={`${mes.carro.vendas} ${mes.carro.vendas === 1 ? "carro vendido" : "carros vendidos"}`}
         />
+      </div>
+
+      {/* ---------- Antes do sistema: BNDV (quantidades) e Asaas (para quem vê o histórico) */}
+      <div className="mt-4 empty:hidden lg:mt-6">
+        <AntesDoSistema />
       </div>
 
       {/* ---------- Resultado do mês (lucro real) e metas dos vendedores */}

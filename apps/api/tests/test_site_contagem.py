@@ -250,6 +250,7 @@ def test_nada_novo_vaza_no_site(anonimo, dono):
         "placa_mascarada",
         "fotos",
         "ilustracao_url",
+        "ilustracao_escolha",  # o desenho escolhido no cadastro (nada interno)
         "dias_na_loja",
         "semaforo",
         "atualizado_em",

@@ -2,7 +2,7 @@
 import { Semaforo } from "@/components/placa/Laudo";
 import type { Semaforo as Cor, VeiculoPublico } from "@/lib/tipos";
 import { ROTULO_LAUDO, fundoDaFigurinha, nomeVeiculo, precoVeiculo } from "./anuncio";
-import { IlustracaoVeiculo } from "./ilustracao";
+import { IlustracaoVeiculo, silhuetaEscolhida } from "./ilustracao";
 
 /** As três barras de velocidade do "R" da logo, no tamanho do texto. */
 export function Barras() {
@@ -213,6 +213,7 @@ export function Figurinha({
   urgente?: boolean;
 }) {
   const fundo = fundoDaFigurinha(veiculo.id, veiculo.cor);
+  const silhueta = silhuetaEscolhida(veiculo);
   return (
     <span className="figurinha" style={{ "--fundo": fundo } as React.CSSProperties} data-escuro={fundo === "#1610C4" || undefined}>
       {veiculo.ilustracao_url ? (
@@ -224,17 +225,23 @@ export function Figurinha({
           loading={urgente ? "eager" : "lazy"}
           decoding="async"
         />
-      ) : (
+      ) : silhueta ? (
         <IlustracaoVeiculo
           tipo={veiculo.tipo}
           marca={veiculo.marca}
           modelo={veiculo.modelo}
           cor={veiculo.cor}
+          silhueta={silhueta}
           className="figurinha__arte"
           titulo={titulo}
         />
+      ) : (
+        // a loja escolheu "sem ilustração": só o aviso, grande
+        <span className="figurinha__vazia display" role={titulo ? "img" : undefined} aria-label={titulo}>
+          Fotos em breve
+        </span>
       )}
-      <span className="figurinha__aviso">Ilustração · fotos em breve</span>
+      {(veiculo.ilustracao_url || silhueta) && <span className="figurinha__aviso">Ilustração · fotos em breve</span>}
     </span>
   );
 }

@@ -5,7 +5,8 @@ import { ConsultaFipe, type AvaliacaoFipe } from "@/components/fipe/ConsultaFipe
 import { usePode } from "@/components/Sessao";
 import { api } from "@/lib/api";
 import { SITUACAO, SITUACOES_ESTOQUE, valorParaApi, valorParaCampo } from "@/lib/formato";
-import type { Situacao, TipoVeiculo, VeiculoDetalhe } from "@/lib/tipos";
+import type { IlustracaoEscolha, Situacao, TipoVeiculo, VeiculoDetalhe } from "@/lib/tipos";
+import { EscolhaIlustracao } from "./veiculo/EscolhaIlustracao";
 import { AreaTexto, Aviso, Botao, Campo, CampoValor, Selecao, useAcao } from "./ui";
 
 const numeroOuNulo = (texto: string) => (texto.trim() ? Number(texto) : null);
@@ -20,7 +21,15 @@ export function FormVeiculo({
   aoSalvar: (veiculo: VeiculoDetalhe) => void;
   aoCancelar: () => void;
 }) {
-  const [tipo, setTipo] = useState<TipoVeiculo>(veiculo?.tipo ?? "moto");
+  const [tipo, setTipoBruto] = useState<TipoVeiculo>(veiculo?.tipo ?? "moto");
+  const [ilustracao, setIlustracao] = useState<IlustracaoEscolha>(veiculo?.ilustracao_escolha ?? "automatica");
+  // trocou moto ↔ carro: a silhueta escolhida do outro tipo volta para a automática
+  function setTipo(novo: TipoVeiculo) {
+    setTipoBruto(novo);
+    if (ilustracao !== "automatica" && ilustracao !== "nenhuma" && !ilustracao.startsWith(`${novo}-`)) {
+      setIlustracao("automatica");
+    }
+  }
   const [situacao, setSituacao] = useState<Situacao>("compra");
   const [f, setF] = useState({
     marca: veiculo?.marca ?? "",
@@ -79,6 +88,7 @@ export function FormVeiculo({
         valor_compra: valorParaApi(valorCompra),
         preco_venda: valorParaApi(precoVenda),
         mostrar_preco: mostrarPreco,
+        ilustracao_escolha: ilustracao,
         fipe_codigo: fipe?.codigo || null,
         fipe_valor: fipe?.valor ?? null,
         fipe_referencia: fipe?.referencia ?? null,
@@ -148,6 +158,22 @@ export function FormVeiculo({
           </span>
         </span>
       </label>
+      <fieldset className="min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
+        <legend className="sobre float-left mb-1 w-full text-suave">Imagem enquanto não tem foto</legend>
+        <p className="mb-3 text-sm text-suave">
+          Aparece no site e nas telas até chegar a foto real{veiculo ? "" : " (as fotos entram na página do veículo, depois de cadastrar)"}.
+          A primeira foto sempre passa na frente.
+        </p>
+        <EscolhaIlustracao
+          tipo={tipo}
+          marca={f.marca}
+          modelo={f.modelo}
+          cor={f.cor || null}
+          valor={ilustracao}
+          aoMudar={setIlustracao}
+          desenhoUrl={veiculo?.ilustracao_url}
+        />
+      </fieldset>
       {/* Bloco interno (gelo, sem borda); a legenda flutua para ficar dentro do bloco, como sobretítulo */}
       <fieldset className="min-w-0 rounded-bloco bg-gelo p-4 sm:p-5 [&>legend+*]:clear-both">
         <legend className="sobre float-left mb-3 w-full text-suave">Avaliação FIPE (opcional)</legend>

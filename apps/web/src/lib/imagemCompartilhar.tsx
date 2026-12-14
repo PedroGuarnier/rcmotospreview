@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { anoVeiculo, fundoDaFigurinha, precoVeiculo } from "@/components/site/anuncio";
-import { svgDaIlustracao } from "@/components/site/ilustracao";
+import { silhuetaEscolhida, svgDaIlustracao } from "@/components/site/ilustracao";
 import { numero } from "@/lib/formato";
 import type { VeiculoPublico } from "@/lib/tipos";
 import { API_URL } from "@/lib/vitrine";
@@ -327,7 +327,10 @@ export async function imagemVeiculo(
   const fundo = [0, 1, 2]
     .map((passo) => fundoDaFigurinha(veiculo.id + passo, veiculo.cor))
     .find((cor) => cor !== AMARELO) ?? CREME;
-  const arte = svgDaIlustracao(veiculo);
+  // sem foto: o desenho enviado, a silhueta escolhida (ou pelo modelo) ou, com "sem ilustração",
+  // só o aviso grande
+  const silhueta = silhuetaEscolhida(veiculo);
+  const arte = silhueta ? svgDaIlustracao({ ...veiculo, silhueta }) : null;
   // quadro da figurinha (dentro do cartão branco): 560×420
   const quadro = { largura: 556, altura: 418 };
   return desenhar(
@@ -364,17 +367,31 @@ export async function imagemVeiculo(
           {foto ? (
             // eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página
             <img src={foto} width={quadro.largura} height={quadro.altura} alt="" style={{ objectFit: "cover" }} />
-          ) : (
+          ) : desenhoProprio || arte ? (
             // eslint-disable-next-line @next/next/no-img-element -- desenho do ImageResponse, não é página
             <img
-              src={desenhoProprio ?? dataSvg(arte)}
+              src={desenhoProprio ?? dataSvg(arte!)}
               width={500}
               height={desenhoProprio ? 360 : 325}
               alt=""
               style={desenhoProprio ? { objectFit: "contain" } : undefined}
             />
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                alignSelf: "center",
+                fontFamily: "Anton",
+                fontSize: 72,
+                lineHeight: 1,
+                textTransform: "uppercase",
+                color: fundo === "#1610C4" ? "#fff" : TINTA,
+              }}
+            >
+              Fotos em breve
+            </div>
           )}
-          {!foto && (
+          {!foto && (desenhoProprio || arte) && (
             <div style={{ position: "absolute", left: 16, bottom: 14, display: "flex" }}>
               <Pilula tamanho={17}>Ilustração · fotos em breve</Pilula>
             </div>

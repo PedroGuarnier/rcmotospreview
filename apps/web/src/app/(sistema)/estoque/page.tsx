@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { Exigir, usePode } from "@/components/Sessao";
 import { MinhaMeta } from "@/components/gestao/Metas";
-import { IlustracaoVeiculo } from "@/components/site/ilustracao";
+import { ArteSemFoto, IconeCamera } from "@/components/veiculo/Miniatura";
 import { Retornos } from "@/components/interessados/Retornos";
 import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, Vazio, classeBotao, Chip } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
@@ -33,29 +33,30 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
             // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
             <img src={v.foto_capa} alt="" loading="lazy" className="size-full object-cover" />
           ) : (
-            // sem foto: o desenho enviado ou, sem ele, a silhueta do tipo (scooter, trail, sedã…)
-            // na cor do cadastro, sobre o "chão" pontilhado; o aviso fica discreto no canto
+            // sem foto: o desenho escolhido no cadastro (enviado, silhueta pelo modelo ou uma da
+            // lista) na cor do cadastro, sobre o "chão" pontilhado; "sem ilustração" = câmera
             <>
-              <span aria-hidden className="absolute inset-x-6 bottom-[14%] border-t-[1.5px] border-dotted border-divisor" />
-              {v.ilustracao_url ? (
-                // eslint-disable-next-line @next/next/no-img-element -- desenho já preparado pela API
-                <img
-                  src={v.ilustracao_url}
-                  alt=""
-                  loading="lazy"
-                  className="relative size-full object-contain px-6 pb-[9%] pt-14 sm:pt-16"
-                />
-              ) : (
-                <div className="relative flex size-full items-end justify-center px-8 pb-[11%] pt-14 sm:pt-16">
-                  <IlustracaoVeiculo
-                    tipo={v.tipo}
-                    marca={v.marca}
-                    modelo={v.modelo}
-                    cor={v.cor}
-                    className="max-h-full transition-transform duration-300 group-hover:-translate-y-1"
-                  />
-                </div>
-              )}
+              {(() => {
+                const arte = ArteSemFoto({
+                  v,
+                  className: "max-h-full w-full transition-transform duration-300 group-hover:-translate-y-1",
+                });
+                return arte ? (
+                  <>
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-6 bottom-[14%] border-t-[1.5px] border-dotted border-divisor"
+                    />
+                    <div className="relative flex size-full items-end justify-center px-8 pb-[11%] pt-14 sm:pt-16">
+                      {arte}
+                    </div>
+                  </>
+                ) : (
+                  <div className="grid size-full place-items-center pt-6 text-suave/60">
+                    <IconeCamera className="size-14" />
+                  </div>
+                );
+              })()}
               <span className="absolute bottom-3 right-4 rounded-full bg-white/80 px-2.5 py-0.5 text-xs text-suave sm:right-5">
                 Sem foto
               </span>

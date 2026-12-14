@@ -84,6 +84,54 @@ def test_ilustracao_permissao_e_arquivo_invalido(dono, gerente, vendedor):
     assert _enviar(gerente, v["id"], _desenho()).status_code == 200
 
 
+# ---------- Escolha do que aparece sem foto ----------
+
+
+def test_escolha_da_ilustracao(dono, anonimo, vendedor):
+    v = novo_veiculo(dono, ilustracao_escolha="moto-scooter")
+    assert v["ilustracao_escolha"] == "moto-scooter"
+    assert anonimo.get(f"/publico/veiculos/{v['id']}").json()["ilustracao_escolha"] == (
+        "moto-scooter"
+    )
+
+    # silhueta de carro em moto: recusa (no cadastro e na edição)
+    r = dono.post("/veiculos", json={**_sem_placa(), "ilustracao_escolha": "carro-suv"})
+    assert r.status_code == 422
+    r = dono.patch(f"/veiculos/{v['id']}", json={"ilustracao_escolha": "carro-suv"})
+    assert r.status_code == 422
+    # valor fora da lista: recusa; nulo: não mexe
+    assert (
+        dono.patch(f"/veiculos/{v['id']}", json={"ilustracao_escolha": "foguete"}).status_code
+        == 422
+    )
+    r = dono.patch(f"/veiculos/{v['id']}", json={"ilustracao_escolha": None, "km": 100})
+    assert r.status_code == 200 and r.json()["ilustracao_escolha"] == "moto-scooter"
+
+    # trocou para carro: a silhueta de moto volta para a automática
+    r = dono.patch(f"/veiculos/{v['id']}", json={"tipo": "carro"})
+    assert r.status_code == 200 and r.json()["ilustracao_escolha"] == "automatica"
+
+    # "nenhuma": o site não recebe o desenho enviado; a área da equipe continua vendo
+    url = _enviar(dono, v["id"], _desenho()).json()["ilustracao_url"]
+    assert anonimo.get(f"/publico/veiculos/{v['id']}").json()["ilustracao_url"] == url
+    r = dono.patch(f"/veiculos/{v['id']}", json={"ilustracao_escolha": "nenhuma"})
+    assert r.status_code == 200 and r.json()["ilustracao_url"] == url
+    publico = anonimo.get(f"/publico/veiculos/{v['id']}").json()
+    assert publico["ilustracao_escolha"] == "nenhuma" and publico["ilustracao_url"] is None
+
+    # só quem edita o estoque escolhe
+    r = vendedor.patch(f"/veiculos/{v['id']}", json={"ilustracao_escolha": "automatica"})
+    assert r.status_code == 403
+    eventos = dono.get(f"/veiculos/{v['id']}/historico").json()
+    assert any("ilustracao_escolha" in str(e) for e in eventos)
+
+
+def _sem_placa() -> dict:
+    from tests.conftest import VEICULO
+
+    return {**VEICULO, "placa": None}
+
+
 # ---------- Carga do estoque por planilha ----------
 
 CABECALHO = (

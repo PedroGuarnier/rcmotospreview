@@ -7,15 +7,64 @@
  * Sem hook nem estado: serve em server e client component.
  */
 import { createElement, type ReactElement, type ReactNode } from "react";
-import { ALTURA, LARGURA, arteDaSilhueta, corDaPintura, silhuetaDoVeiculo, svgTexto, type Elemento } from "./arte";
+import {
+  ALTURA,
+  LARGURA,
+  SILHUETAS,
+  arteDaSilhueta,
+  corDaPintura,
+  silhuetaDoVeiculo,
+  svgTexto,
+  type Elemento,
+  type Silhueta,
+} from "./arte";
 
 export type { Pintura, Silhueta } from "./arte";
-export { corDaPintura, silhuetaDoVeiculo } from "./arte";
+export { SILHUETAS, corDaPintura, silhuetaDoVeiculo } from "./arte";
+
+/** nome de cada silhueta, para o seletor do cadastro */
+export const NOME_SILHUETA: Record<Silhueta, string> = {
+  "moto-street": "Street",
+  "moto-cub": "Cub (Biz, Pop)",
+  "moto-scooter": "Scooter",
+  "moto-trail": "Trail",
+  "moto-esportiva": "Esportiva",
+  "moto-custom": "Custom",
+  "carro-hatch": "Hatch",
+  "carro-sedan": "Sedã",
+  "carro-suv": "SUV",
+  "carro-picape": "Picape",
+};
+
+/**
+ * Silhueta a desenhar sem foto, pela escolha do cadastro (`ilustracao_escolha`): "automatica" (ou
+ * sem escolha) = pelo modelo; uma silhueta da lista = ela; "nenhuma" = null (sem desenho).
+ */
+export function silhuetaEscolhida(v: {
+  tipo: "moto" | "carro";
+  marca: string;
+  modelo: string;
+  ilustracao_escolha?: string | null;
+}): Silhueta | null {
+  const escolha = v.ilustracao_escolha ?? "automatica";
+  if (escolha === "nenhuma") return null;
+  if ((SILHUETAS as readonly string[]).includes(escolha) && escolha.startsWith(`${v.tipo}-`)) {
+    return escolha as Silhueta;
+  }
+  return silhuetaDoVeiculo(v);
+}
 
 /** tamanho natural (viewBox) de todas as ilustrações: motos e carros alinham na mesma grade */
 export const TAMANHO_ILUSTRACAO = { largura: LARGURA, altura: ALTURA } as const;
 
-type Veiculo = { tipo: "moto" | "carro"; marca: string; modelo: string; cor?: string | null };
+type Veiculo = {
+  tipo: "moto" | "carro";
+  marca: string;
+  modelo: string;
+  cor?: string | null;
+  /** silhueta escolhida no cadastro; sem ela, pelo modelo */
+  silhueta?: Silhueta | null;
+};
 
 /** "stroke-width" → "strokeWidth" (o React quer camelCase nos atributos de apresentação) */
 const camel = (nome: string) => nome.replace(/-([a-z])/g, (_, letra: string) => letra.toUpperCase());
@@ -31,6 +80,7 @@ export function IlustracaoVeiculo({
   marca,
   modelo,
   cor,
+  silhueta: escolhida,
   className,
   titulo,
 }: Veiculo & {
@@ -38,7 +88,7 @@ export function IlustracaoVeiculo({
   /** texto alternativo; sem ele a ilustração é decorativa (aria-hidden) */
   titulo?: string;
 }): ReactElement {
-  const silhueta = silhuetaDoVeiculo({ tipo, marca, modelo });
+  const silhueta = escolhida ?? silhuetaDoVeiculo({ tipo, marca, modelo });
   const arte = arteDaSilhueta(silhueta, corDaPintura(cor));
   const acessivel = titulo
     ? { role: "img", "aria-label": titulo }
@@ -59,6 +109,6 @@ export function IlustracaoVeiculo({
 }
 
 /** mesma arte como string SVG (para o next/og montar a imagem de compartilhamento) */
-export function svgDaIlustracao({ tipo, marca, modelo, cor }: Veiculo): string {
-  return svgTexto(silhuetaDoVeiculo({ tipo, marca, modelo }), corDaPintura(cor));
+export function svgDaIlustracao({ tipo, marca, modelo, cor, silhueta }: Veiculo): string {
+  return svgTexto(silhueta ?? silhuetaDoVeiculo({ tipo, marca, modelo }), corDaPintura(cor));
 }

@@ -87,7 +87,10 @@ def _publico(veiculo: Veiculo) -> schemas.VeiculoPublico:
             schemas.FotoOut(id=f.id, url=fotos.url(f.arquivo), miniatura_url=fotos.url(f.miniatura))
             for f in veiculo.fotos
         ],
-        ilustracao_url=fotos.url(veiculo.ilustracao) if veiculo.ilustracao else None,
+        ilustracao_url=fotos.url(veiculo.ilustracao)
+        if veiculo.ilustracao and veiculo.ilustracao_escolha == "automatica"
+        else None,
+        ilustracao_escolha=veiculo.ilustracao_escolha,
         dias_na_loja=max((datetime.now(UTC) - veiculo.situacao_desde).days, 0),
         semaforo=laudo.semaforo if laudo else None,
         atualizado_em=_atualizado_em(veiculo, laudo),

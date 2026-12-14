@@ -276,3 +276,43 @@ def test_separar_descricao():
     assert separar_descricao("Honda CB 300R CB 300R/ 300R FLEX")[2] == "CB 300R"
     assert separar_descricao("Volkswagen Golf 2.0 (Aut)")[0] == TipoVeiculo.carro
     assert separar_descricao("Honda Civic LXS 1.8")[0] == TipoVeiculo.carro
+
+
+def test_painel_mostra_vendas_do_bndv_so_como_quantidade(dono, gerente, vendedor, db):
+    from app.tempo import hoje
+
+    dia = hoje()
+    mes_passado = (
+        date(dia.year - 1, 12, 10) if dia.month == 1 else date(dia.year, dia.month - 1, 10)
+    )
+    for i, quando in enumerate([dia, mes_passado, mes_passado, date(2015, 1, 5)]):
+        db.add(
+            CompraAnterior(
+                comprador=f"Comprador {i}",
+                placa=f"ABC1D{i:02d}",
+                veiculo="Honda CG",
+                data_venda=quando,
+            )
+        )
+    db.commit()
+    v = novo_veiculo(dono)
+    venda = {
+        "veiculo_id": v["id"],
+        "cliente_novo": {"nome": "Rita"},
+        "valor": "14000.00",
+        "forma": "a_vista",
+    }
+    assert dono.post("/vendas", json=venda).status_code == 201
+
+    r = gerente.get("/painel/historico")
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["bndv_total"] == 4 and h["bndv_12_meses"] == 3
+    assert h["bndv_primeira"] == "2015-01-05"
+    assert len(h["meses"]) == 12
+    atual, anterior = h["meses"][-1], h["meses"][-2]
+    assert atual["mes"] == dia.strftime("%Y-%m") and atual == {**atual, "bndv": 1, "sistema": 1}
+    assert anterior["bndv"] == 2 and anterior["sistema"] == 0
+    # o faturamento do painel continua só com a venda do sistema
+    assert dono.get("/painel").json()["mes_atual"]["total"]["vendas"] == 1
+    assert vendedor.get("/painel/historico").status_code == 403
