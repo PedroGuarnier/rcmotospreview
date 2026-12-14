@@ -311,7 +311,13 @@ def test_importa_os_carnes_de_antes_do_sistema(ti, dono, financeiro, asaas_falso
     antes = len(asaas_falso.chamadas)
     r = ti.post("/asaas-historico/importacao", json={})
     assert r.status_code == 200, r.text
-    assert r.json() == {"vendas": 2, "acrescentadas": 0, "parcelas": 5, "erros": []}
+    assert r.json() == {
+        "vendas": 2,
+        "acrescentadas": 0,
+        "parcelas": 5,
+        "ligadas_bndv": 0,
+        "erros": [],
+    }
     assert asaas_falso.chamadas[antes:] == []  # nada muda no Asaas (nem é lido)
     nova = ti.get("/asaas-historico/importacao").json()
     assert nova["carnes"] == 0 and nova["ja_importadas"] == 2

@@ -2523,6 +2523,8 @@ class CompraAnteriorOut(BaseModel):
     veiculo: str
     data_entrada: date | None
     data_venda: date
+    # o carnê do Asaas desta compra (venda importada); só para quem vê essa venda
+    venda_id: int | None = None
 
 
 class ClienteFicha(BaseModel):
@@ -2549,6 +2551,8 @@ class BndvResumo(BaseModel):
     estoque_para_conferir: int
     estoque_ja_no_sistema: int  # a placa já está num veículo do sistema
     estoque_ja_importado: int
+    # compras ligadas a carnês do Asaas (app/cruzamento.py); só para quem vê as importadas
+    compras_ligadas_asaas: int = 0
     avisos: list[str]
     gravado: bool
 
@@ -3284,4 +3288,5 @@ class ImportacaoResultado(BaseModel):
     vendas: int
     acrescentadas: int
     parcelas: int
+    ligadas_bndv: int = 0  # compras do BNDV ligadas aos carnês (app/cruzamento.py)
     erros: list[str]

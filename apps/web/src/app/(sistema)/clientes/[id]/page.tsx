@@ -102,7 +102,14 @@ function Ficha() {
                       {a.placa ? `Placa ${placa(a.placa)}` : "Sem placa"} · comprou em {data(a.data_venda)}
                     </span>
                   </span>
-                  <Etiqueta cor="cinza">BNDV</Etiqueta>
+                  <span className="flex items-center gap-2">
+                    {a.venda_id !== null && (
+                      <Link href={`/vendas/${a.venda_id}`} className="text-sm font-semibold text-azul hover:underline">
+                        Carnê no Asaas
+                      </Link>
+                    )}
+                    <Etiqueta cor="cinza">BNDV</Etiqueta>
+                  </span>
                 </li>
               ))}
             </ul>

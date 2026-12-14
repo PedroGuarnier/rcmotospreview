@@ -24,6 +24,7 @@ function Resumo({ r }: { r: BndvResumo }) {
     ["Veículos do estoque com a placa já no sistema (ligados sozinhos)", r.estoque_ja_no_sistema],
     ["Veículos do estoque já importados antes", r.estoque_ja_importado],
   ];
+  if (r.compras_ligadas_asaas > 0) linhas.push(["Compras ligadas a carnês do Asaas", r.compras_ligadas_asaas]);
   return (
     <div className="space-y-4">
       <p className="text-sm text-suave">Abas lidas: {r.abas.join(" · ")}</p>

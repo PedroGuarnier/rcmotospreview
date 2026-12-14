@@ -1880,6 +1880,8 @@ export interface CompraAnterior {
   veiculo: string;
   data_entrada: string | null;
   data_venda: string;
+  /** o carnê do Asaas desta compra (venda importada); só para quem vê essa venda */
+  venda_id: number | null;
 }
 
 // ---------- BNDV (sistema anterior): importação e conferência do estoque
@@ -1897,6 +1899,8 @@ export interface BndvResumo {
   estoque_para_conferir: number;
   estoque_ja_no_sistema: number;
   estoque_ja_importado: number;
+  /** compras ligadas a carnês do Asaas (só para quem vê as vendas importadas) */
+  compras_ligadas_asaas: number;
   avisos: string[];
   gravado: boolean;
 }
@@ -2400,6 +2404,8 @@ export interface ImportacaoResultado {
   vendas: number;
   acrescentadas: number;
   parcelas: number;
+  /** compras do BNDV ligadas aos carnês (o veículo ganha placa e modelo do BNDV) */
+  ligadas_bndv: number;
   erros: string[];
 }
 

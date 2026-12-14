@@ -28,6 +28,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import cobranca as C
+from app import cruzamento
+from app.importacao_bndv import chave_nome
 from app.models import (
     AsaasCliente,
     AsaasCobrancaEspelho,
@@ -310,7 +312,19 @@ def cliente_do_sistema(
             return achado
     documento = re.sub(r"\D", "", (cad.cpf_cnpj or "") if cad else "")
     if documento:
-        return db.scalar(select(Cliente).where(Cliente.cpf_cnpj == documento).order_by(Cliente.id))
+        achado = db.scalar(
+            select(Cliente).where(Cliente.cpf_cnpj == documento).order_by(Cliente.id)
+        )
+        if achado is not None or cad is None or not cad.nome:
+            return achado
+        # Entrou sem documento por outro caminho (BNDV, venda): o mesmo nome, se for um só.
+        nome = chave_nome(cad.nome)
+        mesmos = [
+            c
+            for c in db.scalars(select(Cliente).where(Cliente.cpf_cnpj.is_(None)))
+            if chave_nome(c.nome) == nome
+        ]
+        return mesmos[0] if len(mesmos) == 1 else None
     return None
 
 
@@ -326,11 +340,18 @@ def _telefone(cad: AsaasCliente) -> str | None:
 def _cliente(db: Session, grupo: Grupo) -> Cliente:
     cad = db.get(AsaasCliente, grupo.cliente_id) if grupo.cliente_id else None
     cliente = cliente_do_sistema(db, cad, grupo.cliente_id)
+    documento = re.sub(r"\D", "", (cad.cpf_cnpj or "") if cad else "")
     if cliente is not None:
         if grupo.cliente_id and not cliente.asaas_id:
             cliente.asaas_id = grupo.cliente_id
+        if not cliente.cpf_cnpj and len(documento) in (11, 14):
+            cliente.cpf_cnpj = documento  # achado pelo nome: ganha o documento do Asaas
+        if cad is not None:
+            if not cliente.telefone:
+                cliente.telefone = _telefone(cad)
+            if not cliente.email and cad.email:
+                cliente.email = cad.email[:255]
         return cliente
-    documento = re.sub(r"\D", "", (cad.cpf_cnpj or "") if cad else "")
     cliente = Cliente(
         nome=((cad.nome if cad else None) or "Cliente do Asaas sem nome")[:160],
         cpf_cnpj=documento if len(documento) in (11, 14) else None,
@@ -478,6 +499,7 @@ class Resultado:
     vendas: int = 0
     acrescentadas: int = 0
     parcelas: int = 0
+    ligadas_bndv: int = 0  # compras do BNDV ligadas aos carnês (app/cruzamento.py)
     erros: list[str] = field(default_factory=list)
 
 
@@ -518,6 +540,12 @@ def importar(
         else:
             resultado.acrescentadas += 1
         resultado.parcelas += len(grupo.cobrancas)
+    try:
+        resultado.ligadas_bndv = cruzamento.cruzar(db)
+        db.commit()
+    except Exception as exc:  # noqa: BLE001 - o cruzamento não desfaz a importação
+        db.rollback()
+        resultado.erros.append(f"cruzamento com o BNDV: {type(exc).__name__}: {str(exc)[:200]}")
     return resultado
 
 

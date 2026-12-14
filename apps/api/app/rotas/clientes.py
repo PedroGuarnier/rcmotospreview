@@ -25,12 +25,14 @@ def _cpf_livre(db: Session, cpf_cnpj: str | None, ignorar_id: int | None = None)
 
 def _cliente_visivel(usuario: Usuario):
     """Cliente que só existe por vendas importadas do Asaas fica escondido de quem não as vê
-    (antes da liberação para a equipe)."""
+    (antes da liberação para a equipe). Quem também veio do BNDV (compra anterior) aparece:
+    o histórico do BNDV é da equipe."""
     if pode(usuario, P.asaas_importadas):
         return Cliente.id.is_not(None)
     so_importadas = exists().where(Venda.cliente_id == Cliente.id, Venda.importada.is_(True))
     outras = exists().where(Venda.cliente_id == Cliente.id, Venda.importada.is_(False))
-    return ~so_importadas | outras
+    do_bndv = exists().where(CompraAnterior.cliente_id == Cliente.id)
+    return ~so_importadas | outras | do_bndv
 
 
 @router.get("", response_model=list[schemas.ClienteOut])
@@ -152,6 +154,7 @@ def ficha(
                 .order_by(Interessado.id.desc())
             )
         ]
+    visiveis = {c.venda_id for c in compras}
     # histórico do sistema anterior: sem valores, visível a quem vê a ficha (decisão da loja)
     anteriores = db.scalars(
         select(CompraAnterior)
@@ -162,7 +165,13 @@ def ficha(
         cliente=schemas.ClienteOut.model_validate(cliente),
         compras=compras,
         interessados=ligados,
-        compras_anteriores=[schemas.CompraAnteriorOut.model_validate(c) for c in anteriores],
+        compras_anteriores=[
+            schemas.CompraAnteriorOut.model_validate(c).model_copy(
+                # o carnê do Asaas só aparece para quem vê essa venda na lista de compras
+                update={"venda_id": c.venda_id if c.venda_id in visiveis else None}
+            )
+            for c in anteriores
+        ],
     )
     audit.registrar_consulta(
         db, usuario, "abriu", f"Abriu a ficha do cliente {cliente.nome}", entidade_id=cliente.id

@@ -2007,7 +2007,8 @@ class CompraAnterior(Base):
     """Veículo que o cliente comprou antes do sistema (histórico do BNDV). Não é venda: o BNDV
     não traz valores, então nada disto entra em faturamento, lucro, comissão nem metas. Aparece
     na ficha do cliente, na busca por placa e, só como quantidade, no painel ("Antes do
-    sistema", `GET /painel/historico`)."""
+    sistema", `GET /painel/historico`). Quando o cliente pagou em carnê do Asaas, a compra fica
+    ligada à venda importada (`venda_id`), e o veículo dela ganha a placa e o modelo do BNDV."""
 
     __tablename__ = "compras_anteriores"
     __table_args__ = (
@@ -2028,6 +2029,10 @@ class CompraAnterior(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     importado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    # O carnê do Asaas desta compra (venda importada do mesmo cliente, `app/cruzamento.py`).
+    venda_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vendas.id", ondelete="SET NULL"), unique=True
+    )
 
 
 class DecisaoEstoqueBndv(enum.StrEnum):

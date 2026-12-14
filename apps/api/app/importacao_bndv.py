@@ -43,6 +43,7 @@ from app.models import (
     Usuario,
     Veiculo,
 )
+from app.permissoes import P, pode
 from app.validacao import (
     normalizar_cep,
     normalizar_cpf_cnpj,
@@ -333,6 +334,15 @@ def _clientes_por_nome(db: Session) -> dict[str, list[Cliente]]:
     return por_nome
 
 
+def _completar(cliente: Cliente, linha: LinhaCliente, gravar: bool) -> bool:
+    """Preenche só o que está vazio no cliente. Devolve se havia algo a preencher."""
+    faltando = {k: v for k, v in linha.campos.items() if getattr(cliente, k) in (None, "")}
+    if gravar:
+        for campo, valor in faltando.items():
+            setattr(cliente, campo, valor)
+    return bool(faltando)
+
+
 def importar(
     db: Session, planilhas: Planilhas, usuario: Usuario, *, gravar: bool
 ) -> schemas.BndvResumo:
@@ -361,6 +371,17 @@ def importar(
                 continue  # repetido na planilha
             vistos.add(linha.documento)
             existente = por_documento.get(linha.documento)
+            if existente is None:
+                # entrou sem documento por outro caminho (Asaas, venda): o mesmo nome, um só
+                mesmos = [c for c in por_nome.get(chave_nome(linha.nome), []) if not c.cpf_cnpj]
+                if len(mesmos) == 1:
+                    existente = mesmos[0]
+                    resumo["clientes_completados"] += 1
+                    if gravar:
+                        existente.cpf_cnpj = linha.documento
+                    por_documento[linha.documento] = existente
+                    _completar(existente, linha, gravar)
+                    continue
         else:
             resumo["clientes_sem_documento"] += 1
             # sem documento: só o mesmo nome, entre os que também não têm documento
@@ -376,12 +397,8 @@ def importar(
             if linha.documento:
                 por_documento[linha.documento] = novo
             continue
-        faltando = {k: v for k, v in linha.campos.items() if getattr(existente, k) in (None, "")}
-        if faltando:
+        if _completar(existente, linha, gravar):
             resumo["clientes_completados"] += 1
-            if gravar:
-                for campo, valor in faltando.items():
-                    setattr(existente, campo, valor)
         else:
             resumo["clientes_iguais"] += 1
     if gravar:
@@ -472,9 +489,19 @@ def importar(
                 )
             )
 
+    ligadas = 0
     if gravar:
+        db.flush()
+        from app import cruzamento  # aqui: o cruzamento usa este módulo
+
+        ligadas = cruzamento.cruzar(db)
         db.commit()
-    return schemas.BndvResumo(abas=planilhas.abas, avisos=avisos, gravado=gravar, **resumo)
+    # quantas compras ganharam o carnê do Asaas: só para quem vê as vendas importadas
+    if not pode(usuario, P.asaas_importadas):
+        ligadas = 0
+    return schemas.BndvResumo(
+        abas=planilhas.abas, avisos=avisos, gravado=gravar, compras_ligadas_asaas=ligadas, **resumo
+    )
 
 
 def candidatos(db: Session) -> list[Veiculo]:

@@ -205,6 +205,13 @@ export function TrazerParaOSistema() {
         Cobrança
       </Link>
       .
+      {resultado.ligadas_bndv > 0 && (
+        <>
+          {" "}
+          {quantas(resultado.ligadas_bndv, "carnê foi ligado", "carnês foram ligados")} à compra do BNDV (o veículo
+          ganhou placa e modelo).
+        </>
+      )}
       {resultado.erros.length > 0 && (
         <>
           {" "}

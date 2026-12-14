@@ -620,5 +620,9 @@ def importar(
         db, usuario, set(dados.chaves) if dados.chaves is not None else None
     )
     return schemas.ImportacaoResultado(
-        vendas=r.vendas, acrescentadas=r.acrescentadas, parcelas=r.parcelas, erros=r.erros
+        vendas=r.vendas,
+        acrescentadas=r.acrescentadas,
+        parcelas=r.parcelas,
+        ligadas_bndv=r.ligadas_bndv,
+        erros=r.erros,
     )
