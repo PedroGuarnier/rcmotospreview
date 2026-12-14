@@ -922,6 +922,7 @@ class PainelHistorico(BaseModel):
     bndv_primeira: date | None
     bndv_ultima: date | None
     bndv_12_meses: int
+    sistema_total: int = 0  # vendas registradas no sistema (ativas)
     clientes: int  # cadastrados no sistema (inclusive os que vieram do BNDV)
     meses: list[MesVendasHistorico]  # os 12 meses até o atual
 

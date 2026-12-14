@@ -23,11 +23,10 @@ function GraficoVendas({ meses }: { meses: MesVendasHistorico[] }) {
     <figure>
       <figcaption className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-suave">
         <span className="inline-flex items-center gap-1.5">
-          <i className="inline-block size-2.5 rounded-full" style={{ background: COR_BNDV }} /> No BNDV (sistema
-          antigo)
+          <i className="inline-block size-2.5 rounded-full" style={{ background: COR_BNDV }} /> Vendas
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="inline-block size-2.5 rounded-full" style={{ background: COR_SISTEMA }} /> No sistema novo
+          <i className="inline-block size-2.5 rounded-full" style={{ background: COR_SISTEMA }} /> Registradas no sistema
         </span>
       </figcaption>
       <div className="flex gap-2">
@@ -56,7 +55,7 @@ function GraficoVendas({ meses }: { meses: MesVendasHistorico[] }) {
                 onMouseLeave={() => setFoco(null)}
                 onFocus={() => setFoco(i)}
                 onBlur={() => setFoco(null)}
-                aria-label={`${mesLongo(m.mes)}: ${m.bndv} no BNDV, ${m.sistema} no sistema`}
+                aria-label={`${mesLongo(m.mes)}: ${m.bndv + m.sistema} vendas, ${m.sistema} no sistema`}
                 className={`relative min-w-0 flex-1 rounded-bloco ${foco === i ? "bg-azul/5" : ""}`}
               >
                 <span className="absolute bottom-0 left-1/2 flex w-[60%] max-w-6 -translate-x-1/2 flex-col-reverse overflow-hidden rounded-t">
@@ -78,7 +77,7 @@ function GraficoVendas({ meses }: { meses: MesVendasHistorico[] }) {
       <p className="num mt-3 min-h-5 text-sm">
         {marcado ? (
           <>
-            <b>{mesLongo(marcado.mes)}</b>: {marcado.bndv} no BNDV · {marcado.sistema} no sistema
+            <b>{mesLongo(marcado.mes)}</b>: {marcado.bndv + marcado.sistema} vendas · {marcado.sistema} no sistema
           </>
         ) : (
           <span className="text-suave">Toque numa coluna para ver o mês.</span>
@@ -89,9 +88,9 @@ function GraficoVendas({ meses }: { meses: MesVendasHistorico[] }) {
 }
 
 /**
- * "Antes do sistema" no painel: o que veio do BNDV (vendas, só quantidade: o BNDV não trouxe
- * valores) e, para quem vê o histórico do Asaas, o que entrou e o que vai entrar pelo Asaas.
- * Fica separado do faturamento e do lucro do mês, que contam só as vendas registradas no sistema.
+ * "Vendas e recebimentos" no painel: todas as vendas da loja mês a mês (as do BNDV entram como
+ * quantidade: o BNDV não trouxe valores) e, para quem vê o histórico do Asaas, o que entrou e o
+ * que vai entrar pelo Asaas.
  */
 export function AntesDoSistema() {
   const pode = usePode();
@@ -109,20 +108,14 @@ export function AntesDoSistema() {
   return (
     <Cartao className="pad-cartao">
       <div className="mb-5">
-        <h2 className={TITULO_SECAO}>Antes do sistema</h2>
-        <p className="mt-1 text-sm text-suave">
-          {[h.bndv_total > 0 && "Vendas do BNDV (sistema antigo)", temAsaas && "o que passou pelo Asaas"]
-            .filter(Boolean)
-            .join(" e ")}
-          . Fica à parte do faturamento e do lucro acima, que contam só as vendas registradas aqui
-          {h.bndv_total > 0 && ": o BNDV não trouxe valores"}.
-        </p>
+        <h2 className={TITULO_SECAO}>Vendas e recebimentos</h2>
+        <p className="mt-1 text-sm text-suave">Todas as vendas da loja, mês a mês{temAsaas && ", e o que entrou e vai entrar pelo Asaas"}.</p>
       </div>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {h.bndv_total > 0 && (
           <Numero
-            rotulo="Vendidos no BNDV"
-            valor={numero(h.bndv_total)}
+            rotulo="Vendas"
+            valor={numero(h.bndv_total + h.sistema_total)}
             detalhe={desde ? `desde ${desde}` : undefined}
             className="bg-gelo"
           />
@@ -131,7 +124,7 @@ export function AntesDoSistema() {
           <Numero
             rotulo="Vendas · 12 meses"
             valor={numero(h.bndv_12_meses + sistema12)}
-            detalhe={`${h.bndv_12_meses} no BNDV · ${sistema12} no sistema`}
+            detalhe={`${sistema12} registradas no sistema`}
             className="bg-gelo"
           />
         )}

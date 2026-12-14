@@ -108,7 +108,7 @@ function Conteudo() {
         />
       </div>
 
-      {/* ---------- Antes do sistema: BNDV (quantidades) e Asaas (para quem vê o histórico) */}
+      {/* ---------- Vendas e recebimentos: todas as vendas mês a mês (BNDV + sistema) e o Asaas */}
       <div className="mt-4 empty:hidden lg:mt-6">
         <AntesDoSistema />
       </div>

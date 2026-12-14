@@ -192,6 +192,11 @@ def historico(
             func.max(CompraAnterior.data_venda),
         )
     ).one()
+    sistema_total = db.scalar(
+        select(func.count(Venda.id)).where(
+            Venda.status == StatusVenda.ativa, Venda.importada.is_(False)
+        )
+    )
     meses = [
         schemas.MesVendasHistorico(
             mes=m.strftime("%Y-%m"),
@@ -205,6 +210,7 @@ def historico(
         bndv_primeira=primeira,
         bndv_ultima=ultima,
         bndv_12_meses=sum(m.bndv for m in meses),
+        sistema_total=sistema_total or 0,
         clientes=db.scalar(select(func.count(Cliente.id))) or 0,
         meses=meses,
     )

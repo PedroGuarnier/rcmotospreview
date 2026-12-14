@@ -97,11 +97,10 @@ function DetalheVenda({
     <Modal titulo={`Venda nº ${venda.id}`} aoFechar={aoFechar}>
       {venda.importada && (
         <div className="mb-4 space-y-2">
-          <Etiqueta cor="azul">Importada do Asaas</Etiqueta>
+          <Etiqueta cor="cinza">Do Asaas</Etiqueta>
           <p className="text-sm text-suave">
-            Carnê de antes do sistema, trazido do Asaas: só a cobrança é acompanhada aqui (parcelas, régua, acordos).
-            Não entra no faturamento, no lucro nem nas comissões, e não tem documentos, entrega ou cancelamento por
-            aqui. Mudanças no carnê, direto no Asaas.
+            Venda trazida do Asaas: o valor é o do carnê, e a cobrança é acompanhada aqui (parcelas, régua, acordos).
+            Documentos, entrega e cancelamento não saem por aqui; mudanças no carnê, direto no Asaas.
           </p>
         </div>
       )}
@@ -283,22 +282,27 @@ function LinhaAnterior({ a, aoAbrir }: { a: VendaAnterior; aoAbrir: (vendaId: nu
   const conteudo = (
     <>
       <span className="min-w-0">
-        <span className="block truncate font-semibold">{a.veiculo}</span>
+        <span className="block truncate font-semibold">
+          {a.veiculo}
+          {a.placa && !a.veiculo.includes(a.placa) && ` (${placa(a.placa)})`}
+        </span>
         <span className="mt-0.5 block truncate text-sm text-suave">
-          {a.data_aproximada ? `por volta de ${data(a.data_venda)}` : data(a.data_venda)} · {a.comprador}
-          {a.placa && ` · ${placa(a.placa)}`}
+          {data(a.data_venda)} · {a.comprador}
         </span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1 text-right">
-        <span className="flex flex-wrap justify-end gap-1.5">
-          {a.origem === "bndv" && <Etiqueta cor="cinza">BNDV</Etiqueta>}
-          {a.venda_id !== null && <Etiqueta cor="azul">Carnê do Asaas</Etiqueta>}
-        </span>
-        {a.carne && (
-          <span className="text-xs text-suave">
-            {a.carne.pagas}/{a.carne.parcelas} pagas
-            {a.carne.em_atraso > 0 && <span className="text-vermelho"> · {a.carne.em_atraso} em atraso</span>}
-          </span>
+      <span className="shrink-0 text-right">
+        {a.carne_valor !== null ? (
+          <>
+            <span className="num block font-semibold">{moeda(a.carne_valor)}</span>
+            {a.carne && (
+              <span className="text-xs text-suave">
+                Carnê · {a.carne.pagas}/{a.carne.parcelas} pagas
+                {a.carne.em_atraso > 0 && <span className="text-vermelho"> · {a.carne.em_atraso} em atraso</span>}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-sm text-suave">Sem valor</span>
         )}
       </span>
     </>
@@ -325,7 +329,6 @@ function ListaDeVendas() {
   const [mes, setMes] = useState(mesAtual());
   const [todosOsMeses, setTodosOsMeses] = useState(false);
   const [canceladas, setCanceladas] = useState(false);
-  const [verAnteriores, setVerAnteriores] = useState(true);
   const [aberta, setAberta] = useState<Venda | null>(null);
   const [erroAbrir, setErroAbrir] = useState("");
   const filtroMes = todosOsMeses ? "" : `mes=${mes}`;
@@ -334,7 +337,7 @@ function ListaDeVendas() {
     buscar,
     { keepPreviousData: true },
   );
-  // de antes do sistema (BNDV e carnês do Asaas): só para quem vê todas as vendas
+  // as vendas que não foram registradas aqui (BNDV e carnês do Asaas): para quem vê todas
   const veAnteriores = pode("vendas.ver_todas");
   const { data: anteriores } = useSWR<VendaAnterior[]>(
     veAnteriores ? `/vendas/anteriores?${filtroMes}` : null,
@@ -368,8 +371,10 @@ function ListaDeVendas() {
   const verLucro = pode("custos.ver");
   const lucro = ativas.reduce((soma, v) => soma + Number(v.lucro ?? 0), 0);
   const imposto = ativas.reduce((soma, v) => soma + Number(v.imposto ?? 0), 0);
-  const listaAnteriores = verAnteriores ? (anteriores ?? []) : [];
-  const nAnteriores = anteriores?.length ?? 0;
+  const listaAnteriores = anteriores ?? [];
+  const nVendas = ativas.length + listaAnteriores.length;
+  const totalGeral = total + listaAnteriores.reduce((soma, a) => soma + Number(a.carne_valor ?? 0), 0);
+  const semValor = listaAnteriores.filter((a) => a.carne_valor === null).length;
 
   const itens: Item[] = [
     ...(vendas ?? []).map((v): Item => ({ tipo: "sistema", chave: `s-${v.id}`, data: v.data_venda, venda: v })),
@@ -411,12 +416,18 @@ function ListaDeVendas() {
           >
             <Numero
               destaque
-              rotulo={ativas.length === 1 ? "1 venda no sistema" : `${ativas.length} vendas no sistema`}
-              valor={moeda(total)}
-              className={verLucro || nAnteriores > 0 ? "" : "col-span-2 sm:col-span-1"}
+              rotulo={nVendas === 1 ? "1 venda" : `${numero(nVendas)} vendas`}
+              valor={moeda(totalGeral)}
+              detalhe={semValor > 0 ? `${numero(semValor)} sem valor registrado` : undefined}
+              className={verLucro ? "" : "col-span-2 sm:col-span-1"}
             />
             {verLucro && (
-              <Numero rotulo="Lucro" valor={moeda(lucro)} cor={lucro < 0 ? "text-vermelho" : "text-verde"} />
+              <Numero
+                rotulo="Lucro"
+                valor={moeda(lucro)}
+                cor={lucro < 0 ? "text-vermelho" : "text-verde"}
+                detalhe={listaAnteriores.length > 0 ? "das vendas com custo registrado" : undefined}
+              />
             )}
             {verLucro && imposto > 0 && (
               <>
@@ -428,28 +439,12 @@ function ListaDeVendas() {
                 />
               </>
             )}
-            {!verLucro && nAnteriores > 0 && (
-              <Numero rotulo="Antes do sistema" valor={numero(nAnteriores)} detalhe="BNDV e Asaas, sem valores" />
-            )}
           </div>
-          {verLucro && nAnteriores > 0 && (
-            <p className="mt-3 text-sm text-suave">
-              + {numero(nAnteriores)} {nAnteriores === 1 ? "venda" : "vendas"} de antes do sistema (BNDV e carnês do
-              Asaas) em {periodo}: aparecem na lista, mas não entram nos totais.
-            </p>
-          )}
 
           <div className="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2">
-              <Chip ativo={todosOsMeses} onClick={() => setTodosOsMeses((t) => !t)}>
-                Todos os meses
-              </Chip>
-              {veAnteriores && (
-                <Chip ativo={verAnteriores} onClick={() => setVerAnteriores((v) => !v)}>
-                  Antes do sistema
-                </Chip>
-              )}
-            </div>
+            <Chip ativo={todosOsMeses} onClick={() => setTodosOsMeses((t) => !t)}>
+              Todos os meses
+            </Chip>
             {pode("vendas.cancelar") && (
               <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full px-2 text-sm text-suave">
                 <input
@@ -505,7 +500,10 @@ function ListaDeVendas() {
                             className="flex w-full items-center justify-between gap-4 rounded-bloco px-3 py-4 text-left transition-colors hover:bg-gelo sm:px-4"
                           >
                             <span className="min-w-0">
-                              <span className="block truncate font-semibold">{item.venda.veiculo.descricao}</span>
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span className="truncate font-semibold">{item.venda.veiculo.descricao}</span>
+                                <Etiqueta cor="azul">Sistema</Etiqueta>
+                              </span>
                               <span className="mt-0.5 block truncate text-sm text-suave">
                                 {data(item.venda.data_venda)} · {item.venda.cliente.nome} · {item.venda.vendedor.nome}
                               </span>

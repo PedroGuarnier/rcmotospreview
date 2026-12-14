@@ -210,10 +210,11 @@ def anteriores(
     usuario: Usuario = Depends(exigir(P.vendas_ver_todas)),
     db: Session = Depends(obter_db),
 ):
-    """Vendas de antes do sistema, para a lista de Vendas: as compras do histórico do BNDV
-    (sem valores) e os carnês trazidos do Asaas (só para quem vê as importadas). A compra do
-    BNDV ligada ao carnê (`app/cruzamento.py`) sai uma vez só, com o carnê. Nada disto entra
-    nos totais da lista, no faturamento, no lucro nem nas comissões."""
+    """As vendas que não foram registradas no sistema, para a lista de Vendas: as do BNDV (o
+    BNDV não trouxe valores) e os carnês trazidos do Asaas (o valor é o do carnê; só para quem
+    vê as importadas). A do BNDV ligada ao carnê (`app/cruzamento.py`) sai uma vez só, com o
+    carnê. A tela soma tudo na lista; lucro, imposto, comissões e relatório do contador
+    continuam só com as registradas no sistema (sem custo de compra não há lucro)."""
     inicio = fim = None
     if mes:
         inicio, fim = intervalo_do_mes(mes)

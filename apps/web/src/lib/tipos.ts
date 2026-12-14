@@ -2440,6 +2440,7 @@ export interface PainelHistorico {
   bndv_primeira: string | null;
   bndv_ultima: string | null;
   bndv_12_meses: number;
+  sistema_total: number;
   clientes: number;
   /** os 12 meses até o atual */
   meses: MesVendasHistorico[];
