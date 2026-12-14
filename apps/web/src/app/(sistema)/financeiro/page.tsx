@@ -118,7 +118,7 @@ function Conteudo() {
   if (!f) return <Carregando />;
   return (
     <>
-      <Titulo sobre="Parcelado na loja">Financeiro</Titulo>
+      <Titulo sobre="Parcelado na loja">A receber</Titulo>
       {f.ilustrativo && (
         <p className="mb-4 rounded-bloco bg-amarelo/30 px-5 py-3.5 text-sm lg:mb-6">
           Inclui carnês ilustrativos (dados de demonstração), que não existem no Asaas.

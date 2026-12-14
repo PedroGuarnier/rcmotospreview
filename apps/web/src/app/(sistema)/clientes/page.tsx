@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
-import { Exigir } from "@/components/Sessao";
-import { Aviso, CLASSE_CAMPO, Carregando, Titulo, Vazio } from "@/components/ui";
+import { Exigir, usePode } from "@/components/Sessao";
+import { Aviso, CLASSE_CAMPO, Carregando, Titulo, Vazio, classeBotao } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { cpfCnpj, telefone } from "@/lib/formato";
 import type { Cliente } from "@/lib/tipos";
 
 /** Clientes (compradores): busca por nome, CPF/CNPJ ou telefone; a ficha tem compras e documentos. */
 function Clientes() {
+  const pode = usePode();
   const [texto, setTexto] = useState("");
   const [busca, setBusca] = useState("");
   useEffect(() => {
@@ -25,7 +26,18 @@ function Clientes() {
 
   return (
     <>
-      <Titulo sobre="Quem comprou na loja">Clientes</Titulo>
+      <Titulo
+        sobre="Quem comprou na loja"
+        acoes={
+          pode("bndv.importar") && (
+            <Link href="/clientes/importar" className={classeBotao("neutro")}>
+              Importar do BNDV
+            </Link>
+          )
+        }
+      >
+        Clientes
+      </Titulo>
       <input
         type="search"
         value={texto}

@@ -225,6 +225,7 @@ def test_conferencia_do_estoque(dono, gerente, vendedor, db):
     dono.post("/bndv/importar", files=_arquivos())
 
     assert vendedor.get("/bndv/estoque").status_code == 403
+    assert gerente.get("/bndv/estoque/pendentes").json() == {"pendentes": 2}
     lista = gerente.get("/bndv/estoque").json()
     pop, ybr = lista["itens"]
     assert pop["placa"] == "XYZ3C45" and pop["decisao"] == "pendente"
@@ -239,6 +240,7 @@ def test_conferencia_do_estoque(dono, gerente, vendedor, db):
     r = gerente.post(f"/bndv/estoque/{pop['id']}/ignorar")
     assert r.status_code == 409
 
+    assert gerente.get("/bndv/estoque/pendentes").json() == {"pendentes": 1}
     r = gerente.post(f"/bndv/estoque/{ybr['id']}/ignorar")
     assert r.json()["decisao"] == "ignorado"
     r = gerente.post(f"/bndv/estoque/{ybr['id']}/reabrir")

@@ -30,6 +30,7 @@ import {
   Vazio,
   useAcao,
 } from "@/components/ui";
+import { Numero } from "@/components/gestao/visual";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   FORMA,
@@ -52,26 +53,6 @@ function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode
       <dt className="text-suave">{rotulo}</dt>
       <dd className="num text-right font-medium">{children}</dd>
     </div>
-  );
-}
-
-/** Número do mês (vendido, lucro…): o primeiro em destaque navy, os outros em cartão branco. */
-function Numero({
-  rotulo,
-  destaque,
-  cor = "",
-  children,
-}: {
-  rotulo: string;
-  destaque?: boolean;
-  cor?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <Cartao destaque={destaque} className="px-6 py-5 sm:px-7 sm:py-6">
-      <dt className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</dt>
-      <dd className={`titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px] ${cor}`}>{children}</dd>
-    </Cartao>
   );
 }
 
@@ -339,28 +320,27 @@ function ListaDeVendas() {
       {!vendas && !error && <Carregando />}
       {vendas && (
         <>
-          <dl
-            className={`grid grid-cols-1 gap-3 ${
-              !verLucro ? "sm:max-w-sm" : imposto > 0 ? "min-[480px]:grid-cols-2 xl:grid-cols-4" : "min-[480px]:grid-cols-2 lg:max-w-3xl"
-            }`}
-          >
-            <Numero rotulo={ativas.length === 1 ? "1 venda" : `${ativas.length} vendas`} destaque>
-              {moeda(total)}
-            </Numero>
+          <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${verLucro && imposto > 0 ? "xl:grid-cols-4" : "lg:max-w-3xl"}`}>
+            <Numero
+              destaque
+              rotulo={ativas.length === 1 ? "1 venda" : `${ativas.length} vendas`}
+              valor={moeda(total)}
+              className={verLucro ? "" : "col-span-2 sm:col-span-1"}
+            />
             {verLucro && (
-              <Numero rotulo="Lucro" cor={lucro < 0 ? "text-vermelho" : "text-verde"}>
-                {moeda(lucro)}
-              </Numero>
+              <Numero rotulo="Lucro" valor={moeda(lucro)} cor={lucro < 0 ? "text-vermelho" : "text-verde"} />
             )}
             {verLucro && imposto > 0 && (
               <>
-                <Numero rotulo="Imposto estimado">{moeda(imposto)}</Numero>
-                <Numero rotulo="Líquido" cor={lucro - imposto < 0 ? "text-vermelho" : "text-verde"}>
-                  {moeda(lucro - imposto)}
-                </Numero>
+                <Numero rotulo="Imposto estimado" valor={moeda(imposto)} />
+                <Numero
+                  rotulo="Líquido"
+                  valor={moeda(lucro - imposto)}
+                  cor={lucro - imposto < 0 ? "text-vermelho" : "text-verde"}
+                />
               </>
             )}
-          </dl>
+          </div>
           {pode("vendas.cancelar") ? (
             <div className="mb-3 mt-4 flex justify-end">
               <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full px-2 text-sm text-suave">

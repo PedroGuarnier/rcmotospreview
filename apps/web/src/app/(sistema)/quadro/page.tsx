@@ -468,7 +468,7 @@ function Conteudo() {
 
   return (
     <>
-      <Titulo sobre="Linha do veículo">Quadro</Titulo>
+      <Titulo sobre="Quadro por etapa">Linha do veículo</Titulo>
 
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-3">
         <input

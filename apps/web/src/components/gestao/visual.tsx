@@ -54,11 +54,14 @@ export function Numero({
   detalhe,
   destaque,
   largo,
+  cor = "",
   className = "",
 }: {
   rotulo: string;
   valor: string;
   detalhe?: string;
+  /** cor do valor (ex.: text-verde no lucro, text-vermelho no prejuízo) */
+  cor?: string;
   /** navy com texto branco (o número principal da tela) */
   destaque?: boolean;
   /** ocupa a linha inteira no celular (grade de 2 colunas) */
@@ -72,7 +75,7 @@ export function Numero({
       } ${largo ? "col-span-2 lg:col-span-1" : ""} ${className}`}
     >
       <p className={`sobre ${destaque ? "text-amarelo" : "text-suave"}`}>{rotulo}</p>
-      <p className={`mt-3 ${valorEncaixado(valor, largo ? "30 no celular" : "34")}`}>{valor}</p>
+      <p className={`mt-3 ${valorEncaixado(valor, largo ? "30 no celular" : "34")} ${cor}`}>{valor}</p>
       {detalhe && <p className={`mt-2 text-xs ${destaque ? "text-nevoa" : "text-suave"}`}>{detalhe}</p>}
     </div>
   );

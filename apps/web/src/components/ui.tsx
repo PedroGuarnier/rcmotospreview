@@ -97,14 +97,14 @@ export function Titulo({
   acoes?: React.ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 lg:mb-10">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-8 lg:mb-10">
       <div className="min-w-0">
         {sobre && (
           <p className="sobre mb-2 flex items-center gap-2 text-azul">
             <Barras className="bg-azul" /> {sobre}
           </p>
         )}
-        <h1 className="titulo-display text-[32px] sm:text-[40px] lg:text-5xl">{children}</h1>
+        <h1 className="titulo-display text-[30px] leading-[1.05] sm:text-[40px] lg:text-5xl">{children}</h1>
       </div>
       {acoes && <div className="flex flex-wrap gap-2">{acoes}</div>}
     </div>

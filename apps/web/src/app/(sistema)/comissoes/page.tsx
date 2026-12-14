@@ -23,6 +23,7 @@ import {
   Vazio,
   useAcao,
 } from "@/components/ui";
+import { Numero } from "@/components/gestao/visual";
 import { api, buscar, mensagemDe } from "@/lib/api";
 import {
   STATUS_COMISSAO,
@@ -159,22 +160,10 @@ function PaginaComissoes() {
       )}
       {rel && rel.itens.length > 0 && (
         <div className="space-y-4">
-          <dl className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 lg:max-w-3xl">
-            <Cartao destaque className="px-6 py-5 sm:px-7 sm:py-6">
-              <dt className="sobre text-amarelo">Total do mês</dt>
-              <dd className="titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px]">
-                {moeda(rel.total)}
-              </dd>
-            </Cartao>
-            <Cartao className="px-6 py-5 sm:px-7 sm:py-6">
-              <dt className="sobre text-suave">
-                {todas ? "A pagar" : "A receber"}
-              </dt>
-              <dd className="titulo-display num mt-1.5 whitespace-nowrap text-[28px] sm:text-[32px]">
-                {moeda(rel.pendente)}
-              </dd>
-            </Cartao>
-          </dl>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:max-w-3xl">
+            <Numero destaque rotulo="Total do mês" valor={moeda(rel.total)} />
+            <Numero rotulo={todas ? "A pagar" : "A receber"} valor={moeda(rel.pendente)} />
+          </div>
 
           {todas && (
             <Cartao className="pad-cartao">

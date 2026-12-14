@@ -2508,6 +2508,10 @@ class BndvResumo(BaseModel):
     gravado: bool
 
 
+class BndvPendentes(BaseModel):
+    pendentes: int  # veículos do BNDV esperando conferência
+
+
 class CandidatoBndv(BaseModel):
     id: int
     descricao: str

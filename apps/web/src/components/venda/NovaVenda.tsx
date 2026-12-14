@@ -11,13 +11,14 @@
  */
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import useSWR from "swr";
 import { CamposComissao, type EstadoComissao, comissaoParaApi, erroComissao, estadoDe } from "@/components/comissoes/Comissao";
 import { useEu, usePode } from "@/components/Sessao";
 import {
   Aviso,
   Botao,
+  CLASSE_CAMPO,
   Campo,
   CampoValor,
   Carregando,
@@ -25,12 +26,13 @@ import {
   Etiqueta,
   Selecao,
   Titulo,
+  Vazio,
   classeBotao,
   useAcao,
 } from "@/components/ui";
 import { ErroApi, api, buscar, mensagemDe } from "@/lib/api";
 import { STATUS_COBRANCA, data, hojeIso, moeda, percentual, placa, somarDias, telefone } from "@/lib/formato";
-import type { Cliente, ConfigVenda, TipoPagamento, VeiculoDetalhe, Venda, VendedorOpcao } from "@/lib/tipos";
+import type { Cliente, ConfigVenda, TipoPagamento, Veiculo, VeiculoDetalhe, Venda, VendedorOpcao } from "@/lib/tipos";
 import { TIPO_PAGAMENTO, centavos, documentoValido, paraCampo } from "@/lib/venda";
 import { DadosDoCliente, EscolherComprador, erroDocumento, erroEmail } from "./Comprador";
 import { DocumentosDaVenda, PartesDaVenda } from "./Documentos";
@@ -754,18 +756,103 @@ function VendaRegistrada({ venda }: { venda: Venda }) {
   );
 }
 
+/**
+ * Sem veículo escolhido (menu "Registrar venda" do vendedor, ou link direto): lista o que está
+ * à venda, com busca. Sem valor de compra o veículo aparece, mas não abre a venda (a API recusa).
+ */
+function EscolherVeiculo() {
+  const [texto, setTexto] = useState("");
+  const [busca, setBusca] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setBusca(texto.trim()), 300);
+    return () => clearTimeout(t);
+  }, [texto]);
+  const params = new URLSearchParams({ situacao: "a_venda" });
+  if (busca) params.set("busca", busca);
+  const { data: veiculos, error } = useSWR<Veiculo[]>(`/veiculos?${params}`, buscar, { keepPreviousData: true });
+
+  return (
+    <>
+      <Titulo sobre="Venda nova">Qual veículo?</Titulo>
+      <input
+        type="search"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        placeholder="Buscar por modelo, marca, placa, cor…"
+        aria-label="Buscar veículo à venda"
+        className={`${CLASSE_CAMPO} mb-4`}
+      />
+      {error && <Aviso>{mensagemDe(error)}</Aviso>}
+      {!veiculos && !error && <Carregando />}
+      {veiculos && veiculos.length === 0 && (
+        <Vazio>{busca ? "Nenhum veículo à venda com essa busca." : "Nenhum veículo à venda agora."}</Vazio>
+      )}
+      {veiculos && veiculos.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {veiculos.map((v) => {
+            const imagem = v.foto_capa ?? v.ilustracao_url;
+            const conteudo = (
+              <>
+                {imagem ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={imagem}
+                    alt=""
+                    loading="lazy"
+                    className={`size-16 shrink-0 rounded-bloco ${v.foto_capa ? "object-cover" : "bg-gelo object-contain p-1"}`}
+                  />
+                ) : (
+                  <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">
+                    Sem foto
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold leading-snug">
+                    {v.marca} {v.modelo} {v.ano_modelo ?? ""}
+                  </p>
+                  <p className="truncate text-sm text-suave">
+                    {placa(v.placa)}
+                    {v.cor ? ` · ${v.cor}` : ""}
+                  </p>
+                  {v.falta_valor_compra ? (
+                    <p className="text-sm text-laranja">Falta valor de compra</p>
+                  ) : (
+                    <p className="num text-sm text-azul">{v.preco_venda ? moeda(v.preco_venda) : "Sem preço anunciado"}</p>
+                  )}
+                </div>
+              </>
+            );
+            return (
+              <li key={v.id}>
+                {v.falta_valor_compra ? (
+                  <div
+                    className="flex items-center gap-3 rounded-cartao border-[1.5px] border-tinta/10 bg-white p-3 opacity-70"
+                    title="Peça a quem cadastra para informar o valor de compra"
+                  >
+                    {conteudo}
+                  </div>
+                ) : (
+                  <Link
+                    href={`/vendas/nova?veiculo=${v.id}`}
+                    className="flex items-center gap-3 rounded-cartao border-[1.5px] border-tinta/10 bg-white p-3 transition hover:border-azul focus-visible:border-azul"
+                  >
+                    {conteudo}
+                    <span aria-hidden className="text-xl text-suave">
+                      ›
+                    </span>
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
 export function NovaVenda({ veiculoId }: { veiculoId: number | null }) {
-  if (!veiculoId) {
-    return (
-      <Aviso>
-        Escolha o veículo no{" "}
-        <Link href="/estoque" className="underline">
-          estoque
-        </Link>{" "}
-        e toque em “Vender”.
-      </Aviso>
-    );
-  }
+  if (!veiculoId) return <EscolherVeiculo />;
   return <Conteudo veiculoId={veiculoId} />;
 }
 

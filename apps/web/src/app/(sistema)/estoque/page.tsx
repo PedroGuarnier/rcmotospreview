@@ -10,7 +10,7 @@ import { Retornos } from "@/components/interessados/Retornos";
 import { Aviso, Botao, CLASSE_CAMPO, Carregando, Etiqueta, Titulo, Vazio, classeBotao, Chip } from "@/components/ui";
 import { buscar, mensagemDe } from "@/lib/api";
 import { COR_SITUACAO, SITUACAO, moeda, numero, placa } from "@/lib/formato";
-import type { Situacao, TipoVeiculo, Veiculo } from "@/lib/tipos";
+import type { BndvPendentes, Situacao, TipoVeiculo, Veiculo } from "@/lib/tipos";
 
 type Filtro = "estoque" | "vendidos" | Situacao;
 
@@ -101,6 +101,26 @@ function CartaoVeiculo({ v, aoVender }: { v: Veiculo; aoVender?: () => void }) {
   );
 }
 
+/** Veículos que vieram do BNDV (sistema antigo) esperando alguém conferir. */
+function AvisoBndv() {
+  const { data } = useSWR<BndvPendentes>("/bndv/estoque/pendentes", buscar);
+  if (!data?.pendentes) return null;
+  return (
+    <Link
+      href="/estoque/conferir"
+      className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-bloco border-[1.5px] border-amarelo bg-amarelo/15 px-4 py-3 transition-colors hover:bg-amarelo/30 sm:px-5"
+    >
+      <span>
+        <b className="font-semibold">
+          {data.pendentes} {data.pendentes === 1 ? "veículo veio" : "veículos vieram"} do sistema antigo (BNDV)
+        </b>
+        <span className="block text-sm text-suave">Confira se já estão aqui, cadastre ou ignore.</span>
+      </span>
+      <span className={classeBotao("primario", true)}>Conferir</span>
+    </Link>
+  );
+}
+
 function Estoque() {
   const router = useRouter();
   const pode = usePode();
@@ -148,6 +168,8 @@ function Estoque() {
       >
         Estoque
       </Titulo>
+
+      {pode("estoque.editar") && <AvisoBndv />}
 
       {/* Meta do mês em destaque para quem vende e não acompanha o painel (o vendedor) */}
       {!pode("painel.ver") && pode("vendas.acompanhar") && <MinhaMeta />}

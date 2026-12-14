@@ -1880,6 +1880,11 @@ export interface BndvResumo {
 
 export type DecisaoEstoqueBndv = "pendente" | "ligado" | "cadastrado" | "ignorado";
 
+export interface BndvPendentes {
+  /** veículos do BNDV esperando conferência */
+  pendentes: number;
+}
+
 export interface CandidatoBndv {
   id: number;
   descricao: string;

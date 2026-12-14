@@ -8,7 +8,7 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
+
   useState,
 } from "react";
 import useSWR, { useSWRConfig } from "swr";
@@ -17,7 +17,7 @@ import { PERFIL } from "@/lib/formato";
 import type { AlertasPessoais, Eu, Permissao } from "@/lib/tipos";
 import { esquecerConversas } from "./assistente/conversa";
 import { IconeSino, PainelSemana, useAbrirNoDia, useAvisos } from "./SuaSemana";
-import { Carregando } from "./ui";
+import { Carregando, classeChip } from "./ui";
 
 const Contexto = createContext<Eu | null>(null);
 
@@ -173,20 +173,28 @@ function Icone({ nome }: { nome: keyof typeof ICONES }) {
   );
 }
 
-interface ItemMenu {
+/** Uma aba dentro de um grupo do menu (uma página). */
+interface Aba {
   href: string;
   rotulo: string;
-  icone: keyof typeof ICONES;
   /** basta ter uma delas */
   permissao?: Permissao | Permissao[];
   /** regra própria de quando aparece (no lugar de `permissao`) */
   visivel?: (eu: Eu) => boolean;
-  /** aparece na barra inferior do celular */
-  principal?: boolean;
+}
+
+/** Um item do menu: reúne páginas do mesmo assunto, que viram abas no topo da página. */
+interface Grupo {
+  id: string;
+  rotulo: string;
   /** rótulo na barra inferior do celular, quando o completo não cabe */
   rotuloCurto?: string;
-  /** número ao lado do rótulo (avisos) */
-  contador?: "minhaArea";
+  icone: keyof typeof ICONES;
+  abas: Aba[];
+  /** outros endereços que acendem o grupo (sem virar aba) */
+  prefixos?: string[];
+  /** vai para a barra inferior do celular */
+  principal?: boolean;
 }
 
 /** Quem usa o assistente: quem cadastra veículo ou quem registra venda. */
@@ -201,164 +209,129 @@ function temAlguma(eu: Eu, permissao?: Permissao | Permissao[]): boolean {
   return lista.some((p) => eu.permissoes.includes(p));
 }
 
-const MENU: ItemMenu[] = [
+const VE_VENDAS: Permissao[] = ["vendas.ver_todas", "vendas.acompanhar"];
+
+/**
+ * O menu: poucos grupos, e as páginas de cada um viram abas no topo (pedido do Pedro, 14/12/2026:
+ * "isso tudo fica integrado na plataforma, e não numa aba separada"). Os endereços não mudaram:
+ * só a forma de chegar neles. O que é de importação (BNDV) e o espelho do Asaas ficam dentro das
+ * telas do assunto (Clientes, Estoque, Financeiro), não no menu.
+ */
+const GRUPOS: Grupo[] = [
   {
-    href: "/painel",
-    rotulo: "Painel",
+    id: "inicio",
+    rotulo: "Início",
     icone: "painel",
-    permissao: "painel.ver",
     principal: true,
+    abas: [{ href: "/painel", rotulo: "Painel", permissao: "painel.ver" }],
   },
   {
-    href: "/estoque",
+    id: "estoque",
     rotulo: "Estoque",
     icone: "estoque",
-    permissao: "estoque.ver",
     principal: true,
-  },
-  // linha do veículo: etapas, débitos, transferência, gravame e RENAVE
-  {
-    href: "/quadro",
-    rotulo: "Quadro",
-    icone: "quadro",
-    permissao: "quadro.ver",
-  },
-  // por mensagem: cadastrar e alterar veículo (estoque.editar), registrar venda
-  // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
-  {
-    href: "/assistente",
-    rotulo: "Assistente de IA",
-    rotuloCurto: "Assistente IA",
-    icone: "assistente",
-    visivel: (eu) => eu.ia_ligada || temAlguma(eu, PERMISSOES_DO_ASSISTENTE),
-    principal: true,
+    abas: [
+      { href: "/estoque", rotulo: "Estoque", permissao: "estoque.ver" },
+      // linha do veículo: etapas, débitos, transferência, gravame e RENAVE
+      { href: "/quadro", rotulo: "Linha do veículo", permissao: "quadro.ver" },
+      { href: "/procedencia", rotulo: "Procedência", permissao: "procedencia.consultar" },
+    ],
   },
   {
-    href: "/procedencia",
-    rotulo: "Procedência",
-    icone: "procedencia",
-    permissao: "procedencia.consultar",
-  },
-  {
-    href: "/vendas",
+    id: "vendas",
     rotulo: "Vendas",
     icone: "vendas",
-    permissao: ["vendas.ver_todas", "vendas.acompanhar"],
     principal: true,
-  },
-  // quem registra e não acompanha (o vendedor) vai direto para a venda nova
-  {
-    href: "/vendas/nova",
-    rotulo: "Registrar venda",
-    icone: "vendas",
-    visivel: (eu) =>
-      temAlguma(eu, "vendas.registrar") &&
-      !temAlguma(eu, ["vendas.ver_todas", "vendas.acompanhar"]),
-    principal: true,
-  },
-  // quem procurou a loja (retornos e "chegou o que procurava") e a ficha de quem comprou
-  {
-    href: "/interessados",
-    rotulo: "Interessados",
-    icone: "interessados",
-    permissao: "interessados.ver",
+    prefixos: ["/notificacao"],
+    abas: [
+      { href: "/vendas", rotulo: "Vendas", permissao: VE_VENDAS },
+      // quem registra e não acompanha (o vendedor) vai direto para a venda nova
+      {
+        href: "/vendas/nova",
+        rotulo: "Registrar venda",
+        visivel: (eu) => temAlguma(eu, "vendas.registrar") && !temAlguma(eu, VE_VENDAS),
+      },
+      { href: "/comissoes", rotulo: "Comissões", permissao: ["comissoes.ver_todas", "vendas.acompanhar"] },
+      { href: "/metas", rotulo: "Metas", permissao: ["metas.ver_todas", "vendas.acompanhar"] },
+    ],
   },
   {
-    href: "/clientes",
+    id: "clientes",
     rotulo: "Clientes",
     icone: "clientes",
-    permissao: "clientes.ver",
+    abas: [
+      { href: "/clientes", rotulo: "Clientes", permissao: "clientes.ver" },
+      // quem procurou a loja (retornos e "chegou o que procurava")
+      { href: "/interessados", rotulo: "Interessados", permissao: "interessados.ver" },
+    ],
   },
   {
-    href: "/cobranca",
-    rotulo: "Cobrança",
-    icone: "cobranca",
-    permissao: "cobranca.ver",
-  },
-  {
-    href: "/financeiro",
+    id: "financeiro",
     rotulo: "Financeiro",
     icone: "financeiro",
-    permissao: "cobranca.ver",
+    abas: [
+      { href: "/cobranca", rotulo: "Cobrança", permissao: "cobranca.ver" },
+      { href: "/financeiro", rotulo: "A receber", permissao: "cobranca.ver" },
+      { href: "/despesas", rotulo: "Despesas", permissao: "despesas.ver" },
+      { href: "/aportes", rotulo: "Aportes", permissao: "aportes.ver" },
+      // espelho da conta do Asaas (só a conta de TI até liberar para a equipe)
+      { href: "/historico-asaas", rotulo: "Asaas", permissao: "asaas.historico" },
+    ],
   },
+  // por mensagem ou áudio: cadastrar e alterar veículo (estoque.editar), registrar venda
+  // (vendas.registrar) e perguntas sobre o negócio (todos, com a IA ligada)
   {
-    href: "/comissoes",
-    rotulo: "Comissões",
-    icone: "comissoes",
-    permissao: ["comissoes.ver_todas", "vendas.acompanhar"],
+    id: "assistente",
+    rotulo: "Assistente de IA",
+    rotuloCurto: "Assistente",
+    icone: "assistente",
     principal: true,
-  },
-  // ---------- Despesas da loja e metas por vendedor (o vendedor não acompanha metas)
-  {
-    href: "/despesas",
-    rotulo: "Despesas",
-    icone: "despesas",
-    permissao: "despesas.ver",
-  },
-  {
-    href: "/metas",
-    rotulo: "Metas",
-    icone: "metas",
-    permissao: ["metas.ver_todas", "vendas.acompanhar"],
+    abas: [
+      {
+        href: "/assistente",
+        rotulo: "Assistente de IA",
+        visivel: (eu) => eu.ia_ligada || temAlguma(eu, PERMISSOES_DO_ASSISTENTE),
+      },
+    ],
   },
   {
-    href: "/aportes",
-    rotulo: "Aportes",
-    icone: "aportes",
-    permissao: "aportes.ver",
-  },
-  {
-    href: "/usuarios",
-    rotulo: "Equipe",
-    icone: "equipe",
-    permissao: "usuarios.gerir",
-  },
-  {
-    href: "/historico",
-    rotulo: "Histórico",
-    icone: "historico",
-    permissao: "historico.ver",
-  },
-  // Histórico do Asaas: tudo o que está na conta (inclusive de antes do sistema), só leitura.
-  // Só a conta de TI (chave em Equipe) até liberar para a equipe; depois, dono, gerente e financeiro.
-  {
-    href: "/historico-asaas",
-    rotulo: "Histórico do Asaas",
-    icone: "cobranca",
-    permissao: "asaas.historico",
-  },
-  // BNDV (sistema anterior): o dono importa as planilhas; dono e gerente conferem o estoque de lá
-  {
-    href: "/bndv",
-    rotulo: "Dados do BNDV",
-    icone: "estoque",
-    permissao: ["bndv.importar", "estoque.editar"],
-  },
-  // Modelos de documentos: os textos do advogado (contrato, recibo, termos, notificação),
-  // dono e gerente. "Documentos" no menu para caber numa linha.
-  {
-    href: "/configuracoes/modelos",
-    rotulo: "Documentos",
-    icone: "documentos",
-    permissao: "documentos.modelos",
-  },
-  {
-    href: "/configuracoes",
-    rotulo: "Configurações",
+    id: "gestao",
+    rotulo: "Gestão",
     icone: "configuracoes",
-    permissao: "configuracoes.editar",
+    abas: [
+      { href: "/usuarios", rotulo: "Equipe", permissao: "usuarios.gerir" },
+      // os textos do advogado (contrato, recibo, termos, notificação)
+      { href: "/configuracoes/modelos", rotulo: "Documentos", permissao: "documentos.modelos" },
+      { href: "/configuracoes", rotulo: "Configurações", permissao: "configuracoes.editar" },
+      { href: "/historico", rotulo: "Histórico", permissao: "historico.ver" },
+    ],
   },
-  // Minha área: a área pessoal (contas, receitas e veículos da pessoa). Só a própria pessoa vê;
-  // o dono libera em Equipe. O número = contas vencidas ou vencendo.
-  {
-    href: "/minha-area",
-    rotulo: "Minha área",
-    icone: "minhaArea",
-    permissao: "area_pessoal",
-    contador: "minhaArea",
-  },
+];
+
+/** O que é da pessoa (fora dos grupos da loja): no rodapé do menu e no "Mais" do celular. */
+const PESSOAIS: (Aba & { icone: keyof typeof ICONES; contador?: boolean })[] = [
+  // Minha área: só a própria pessoa vê; o dono libera em Equipe. O número = contas vencidas ou vencendo.
+  { href: "/minha-area", rotulo: "Minha área", icone: "minhaArea", permissao: "area_pessoal", contador: true },
   { href: "/conta", rotulo: "Minha conta", icone: "conta" },
 ];
+
+function abaVisivel(eu: Eu, aba: Aba): boolean {
+  return aba.visivel ? aba.visivel(eu) : temAlguma(eu, aba.permissao);
+}
+
+/** Grupos que a pessoa vê, só com as abas dela. */
+function gruposDe(eu: Eu): (Grupo & { href: string })[] {
+  return GRUPOS.map((g) => ({ ...g, abas: g.abas.filter((a) => abaVisivel(eu, a)) }))
+    .filter((g) => g.abas.length > 0)
+    .map((g) => ({ ...g, href: g.abas[0].href }));
+}
+
+/** O endereço mais específico que bate (/configuracoes/modelos não acende Configurações). */
+function maisEspecifico(caminho: string, hrefs: string[]): string | undefined {
+  return hrefs
+    .filter((href) => caminho === href || caminho.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+}
 
 /** Número de avisos da Minha área (só busca quem tem a área liberada). */
 function useAvisosMinhaArea(eu: Eu | undefined): AlertasPessoais | undefined {
@@ -436,31 +409,27 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   const avisosMinhaArea = useAvisosMinhaArea(eu);
   // Sino: avisos do sistema e "Sua semana" (abre sozinho na primeira entrada do dia)
   const sino = useAvisos(eu);
-  // Menu do celular (<details>): a navegação do Next não recarrega a página, então ele
-  // fecha por conta própria ao tocar num item, ao mudar de página, ao tocar fora e com Esc.
-  const menuCelular = useRef<HTMLDetailsElement>(null);
-  const fecharMenu = useCallback(() => menuCelular.current?.removeAttribute("open"), []);
+  // "Mais" do celular: folha com todos os grupos. Fecha ao mudar de página e com Esc.
+  const [maisAberto, setMaisAberto] = useState(false);
+  const fecharMenu = useCallback(() => setMaisAberto(false), []);
+  const [caminhoDoMais, setCaminhoDoMais] = useState(caminho);
+  if (caminhoDoMais !== caminho) {
+    setCaminhoDoMais(caminho);
+    setMaisAberto(false);
+  }
   useEffect(() => {
-    fecharMenu();
-  }, [caminho, fecharMenu]);
-  useEffect(() => {
-    function fora(e: PointerEvent) {
-      const menu = menuCelular.current;
-      if (menu?.open && !menu.contains(e.target as Node)) fecharMenu();
-    }
+    if (!maisAberto) return;
     function tecla(e: KeyboardEvent) {
-      if (e.key === "Escape" && menuCelular.current?.open) {
-        fecharMenu();
-        menuCelular.current?.querySelector("summary")?.focus();
-      }
+      if (e.key === "Escape") setMaisAberto(false);
     }
-    document.addEventListener("pointerdown", fora);
     document.addEventListener("keydown", tecla);
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("pointerdown", fora);
       document.removeEventListener("keydown", tecla);
+      document.body.style.overflow = anterior;
     };
-  }, [fecharMenu]);
+  }, [maisAberto]);
   const [semanaAberta, setSemanaAberta] = useState(false);
   const abrirSemana = useCallback(() => {
     fecharMenu();
@@ -508,17 +477,29 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
   }
   if (!eu) return <Carregando />;
 
-  const itens = MENU.filter((i) =>
-    i.visivel ? i.visivel(eu) : temAlguma(eu, i.permissao),
-  ).filter(
-    (i) => !soConta || i.href === "/conta", // --- Segurança: duas etapas pendentes
+  // --- Segurança: duas etapas pendentes: só "Minha conta"
+  const grupos = soConta ? [] : gruposDe(eu);
+  const pessoais = PESSOAIS.filter((p) => abaVisivel(eu, p) && (!soConta || p.href === "/conta"));
+  const hrefs = [
+    ...grupos.flatMap((g) => [...g.abas.map((a) => a.href), ...(g.prefixos ?? [])]),
+    ...pessoais.map((p) => p.href),
+  ];
+  const ativoAgora = maisEspecifico(caminho, hrefs);
+  const grupoAtivo = grupos.find(
+    (g) => g.abas.some((a) => a.href === ativoAgora) || g.prefixos?.includes(ativoAgora ?? ""),
   );
-  // o item mais específico que bate com o endereço (/configuracoes/modelos não acende Configurações)
-  const ativoAgora = itens
-    .map((i) => i.href)
-    .filter((href) => caminho === href || caminho.startsWith(`${href}/`))
-    .sort((a, b) => b.length - a.length)[0];
-  const ativo = (href: string) => href === ativoAgora;
+  // abas no topo: só nas páginas do grupo (na ficha de um veículo, de uma venda… não)
+  const abasNoTopo =
+    grupoAtivo && grupoAtivo.abas.length > 1 && grupoAtivo.abas.some((a) => a.href === caminho)
+      ? grupoAtivo
+      : undefined;
+  // barra do celular: os principais e, se sobrar lugar, o Financeiro e depois os outros (até 4),
+  // na ordem do menu, + "Mais". Quem não vê o painel (financeiro) ganha a Cobrança na barra.
+  const prioridade = (g: Grupo) => (g.principal ? 0 : g.id === "financeiro" ? 1 : 2);
+  const escolhidos = [...grupos].sort((a, b) => prioridade(a) - prioridade(b)).slice(0, 4);
+  const naBarra = grupos.filter((g) => escolhidos.includes(g));
+  const pessoalAtivo = pessoais.find((p) => p.href === ativoAgora);
+  const maisAtivo = (!!grupoAtivo && !naBarra.includes(grupoAtivo)) || !!pessoalAtivo;
 
   async function sair() {
     await api("/auth/sair", { metodo: "POST" }).catch(() => null);
@@ -527,80 +508,87 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
     router.replace("/login");
   }
 
+  // só palavras que começam por letra: "Carlos (exemplo)" vira "C", não "C("
+  const iniciais = eu.nome
+    .split(" ")
+    .filter((p) => /^\p{L}/u.test(p))
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+
   return (
     <Contexto.Provider value={eu}>
       <div className="lg:flex">
         {/* Menu lateral (computador) */}
-        <aside className="fundo-escuro sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
-          <Link
-            href={paginaInicial(eu)}
-            className="mx-3 mb-3 mt-4 flex items-center gap-3 rounded-full px-2 py-1.5"
-          >
-            <Image src="/logo.png" alt="" width={44} height={44} priority />
-            <span className="display text-[26px] leading-none">
+        <aside className="fundo-escuro sticky top-0 hidden h-dvh w-60 shrink-0 flex-col bg-tinta text-white lg:flex print:hidden">
+          <Link href={paginaInicial(eu)} className="mx-3 mb-4 mt-5 flex items-center gap-3 rounded-full px-2 py-1.5">
+            <Image src="/logo.png" alt="" width={40} height={40} priority />
+            <span className="display text-[24px] leading-none">
               RC <span className="text-amarelo">Motos</span>
             </span>
           </Link>
-          <nav
-            className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-3"
-            aria-label="Menu principal"
-          >
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-3" aria-label="Menu principal">
             {!soConta && (
               <button
                 type="button"
                 onClick={abrirSemana}
-                className="flex min-h-10 w-full items-center gap-3 rounded-full px-4 text-left text-[15px] text-nevoa transition-colors hover:bg-white/10 hover:text-white"
+                className="mb-3 flex min-h-11 w-full items-center gap-3 rounded-full border-[1.5px] border-white/20 px-4 text-left text-[15px] text-white transition-colors hover:border-amarelo"
               >
                 <IconeSino />
                 Sua semana
                 <ContadorSino novos={sino.novos} urgentes={sino.urgentes} />
               </button>
             )}
-            {itens.map((item) => (
+            {grupos.map((g) => (
               <Link
-                key={item.href}
-                href={item.href}
-                aria-current={ativo(item.href) ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-3 rounded-full px-4 text-[15px] transition-colors ${
-                  ativo(item.href)
-                    ? "bg-amarelo font-semibold text-tinta"
-                    : "text-nevoa hover:bg-white/10 hover:text-white"
+                key={g.id}
+                href={g.href}
+                aria-current={g === grupoAtivo ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-3 rounded-full px-4 text-[15px] transition-colors ${
+                  g === grupoAtivo ? "bg-amarelo font-semibold text-tinta" : "text-nevoa hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icone nome={item.icone} />
-                {item.rotulo}
-                {item.contador && !ativo(item.href) && (
-                  <Contador avisos={avisosMinhaArea} escuro />
-                )}
-                {item.contador && ativo(item.href) && (
-                  <Contador avisos={avisosMinhaArea} />
-                )}
+                <Icone nome={g.icone} />
+                {g.rotulo}
               </Link>
             ))}
           </nav>
-          <div className="mx-3 flex items-center justify-between gap-3 border-t-[1.5px] border-dotted border-white/25 px-2 pb-4 pt-3">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{eu.nome}</p>
-              <p className="text-xs text-nevoa">{PERFIL[eu.perfil]}</p>
+          <div className="mx-3 space-y-1 border-t-[1.5px] border-dotted border-white/25 pb-4 pt-3">
+            {pessoais.map((p) => (
+              <Link
+                key={p.href}
+                href={p.href}
+                aria-current={p === pessoalAtivo ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-3 rounded-full px-4 text-sm transition-colors ${
+                  p === pessoalAtivo ? "bg-amarelo font-semibold text-tinta" : "text-nevoa hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                <Icone nome={p.icone} />
+                {p.rotulo}
+                {p.contador && <Contador avisos={avisosMinhaArea} escuro={p !== pessoalAtivo} />}
+              </Link>
+            ))}
+            <div className="flex items-center justify-between gap-3 px-2 pt-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{eu.nome}</p>
+                <p className="text-xs text-nevoa">{PERFIL[eu.perfil]}</p>
+              </div>
+              <button
+                onClick={sair}
+                className="min-h-10 shrink-0 rounded-full border-[1.5px] border-white/30 px-4 text-sm text-white transition-colors hover:border-amarelo hover:text-amarelo"
+              >
+                Sair
+              </button>
             </div>
-            <button
-              onClick={sair}
-              className="min-h-10 shrink-0 rounded-full border-[1.5px] border-white/30 px-4 text-sm text-white transition-colors hover:border-amarelo hover:text-amarelo"
-            >
-              Sair
-            </button>
           </div>
         </aside>
 
         <div className="min-w-0 flex-1">
           {/* Barra superior (celular) */}
-          <header className="fundo-escuro sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2 text-white lg:hidden print:hidden">
-            <Link
-              href={paginaInicial(eu)}
-              className="-ml-1 flex min-h-11 items-center gap-2.5 rounded-full px-1"
-            >
-              <Image src="/logo.png" alt="" width={36} height={36} priority />
-              <span className="display text-[22px] leading-none">
+          <header className="fundo-escuro sticky top-0 z-30 flex items-center justify-between bg-tinta px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white lg:hidden print:hidden">
+            <Link href={paginaInicial(eu)} className="-ml-1 flex min-h-11 items-center gap-2.5 rounded-full px-1">
+              <Image src="/logo.png" alt="" width={34} height={34} priority />
+              <span className="display text-[21px] leading-none">
                 RC <span className="text-amarelo">Motos</span>
               </span>
             </Link>
@@ -617,9 +605,7 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                     <span
                       aria-hidden
                       className={`absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full border-2 border-tinta px-1 text-[11px] font-bold leading-4 ${
-                        sino.urgentes
-                          ? "bg-vermelho text-white"
-                          : "bg-amarelo text-tinta"
+                        sino.urgentes ? "bg-vermelho text-white" : "bg-amarelo text-tinta"
                       }`}
                     >
                       {sino.novos}
@@ -627,95 +613,198 @@ export function AreaLogada({ children }: { children: React.ReactNode }) {
                   )}
                 </button>
               )}
-              <details ref={menuCelular} className="relative">
-                <summary className="relative flex min-h-11 cursor-pointer list-none items-center rounded-full border-[1.5px] border-white/30 px-5 text-sm [&::-webkit-details-marker]:hidden">
-                  Menu
-                  {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
-                    <span
-                      aria-label="Há contas para hoje ou vencidas na Minha área"
-                      className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-tinta bg-vermelho"
-                    />
-                  )}
-                </summary>
-                <div className="absolute right-0 mt-2 max-h-[calc(100dvh-9.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto rounded-bloco border border-borda bg-white p-2 text-tinta">
-                  <p className="divisor-baixo mb-1 px-3 pb-3 pt-2 text-sm">
-                    <b className="block truncate font-semibold">{eu.nome}</b>
-                    <span className="text-xs text-suave">
-                      {PERFIL[eu.perfil]}
-                    </span>
-                  </p>
-                  {itens
-                    .filter((i) => !i.principal)
-                    .map((item) => (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        aria-current={ativo(item.href) ? "page" : undefined}
-                        onClick={fecharMenu}
-                        className={`flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] ${
-                          ativo(item.href)
-                            ? "bg-amarelo font-semibold"
-                            : "hover:bg-gelo"
-                        }`}
-                      >
-                        {item.rotulo}
-                        {item.contador && <Contador avisos={avisosMinhaArea} />}
-                      </Link>
-                    ))}
-                  <button
-                    onClick={sair}
-                    className="flex min-h-11 w-full items-center rounded-full px-4 text-left text-[15px] text-vermelho hover:bg-vermelho/10"
-                  >
-                    Sair
-                  </button>
-                </div>
-              </details>
+              <Link
+                href="/conta"
+                aria-label={`Minha conta (${eu.nome})`}
+                className="grid size-11 place-items-center rounded-full bg-white/10 text-sm font-semibold"
+              >
+                {iniciais || "?"}
+              </Link>
             </div>
           </header>
 
           {eu.dados_demo && (
-            <p className="bg-amarelo px-4 py-1.5 text-center text-xs font-semibold text-tinta print:hidden">
-              Ambiente de demonstração — todos os números e nomes são
-              ilustrativos.
+            <p className="bg-amarelo px-4 py-1 text-center text-xs font-semibold text-tinta print:hidden">
+              <span className="sm:hidden">Demonstração · números e nomes ilustrativos</span>
+              <span className="hidden sm:inline">Ambiente de demonstração — todos os números e nomes são ilustrativos.</span>
             </p>
           )}
 
-          <main className="mx-auto max-w-pagina px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10 print:max-w-none print:p-0">
+          <main className="mx-auto max-w-pagina px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8 print:max-w-none print:p-0">
+            {abasNoTopo && <AbasDoGrupo grupo={abasNoTopo} ativa={ativoAgora} />}
             {foraDaConta ? <Carregando /> : children}
           </main>
         </div>
 
         {semanaAberta && <PainelSemana eu={eu} aoFechar={fecharSemana} />}
 
+        {/* "Mais" (celular): todos os grupos com as páginas de cada um */}
+        {maisAberto && (
+          <div className="fixed inset-0 z-40 flex items-end bg-tinta/60 lg:hidden" onClick={fecharMenu}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu"
+              onClick={(e) => e.stopPropagation()}
+              className="entrar max-h-[85dvh] w-full overflow-y-auto rounded-t-cartao bg-white px-4 pb-[calc(5rem+env(safe-area-inset-bottom))] pt-5"
+            >
+              <div className="mb-4 flex items-center justify-between gap-3 px-1">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{eu.nome}</p>
+                  <p className="text-xs text-suave">{PERFIL[eu.perfil]}</p>
+                </div>
+                <button
+                  onClick={sair}
+                  className="min-h-11 shrink-0 rounded-full border-[1.5px] border-vermelho/50 px-4 text-sm text-vermelho"
+                >
+                  Sair
+                </button>
+              </div>
+              <div className="space-y-4">
+                {grupos.map((g) => (
+                  <section key={g.id}>
+                    <p className="sobre mb-1.5 flex items-center gap-2 px-1 text-suave">
+                      <Icone nome={g.icone} /> {g.rotulo}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {g.abas.map((a) => (
+                        <Link
+                          key={a.href}
+                          href={a.href}
+                          onClick={fecharMenu}
+                          aria-current={a.href === ativoAgora ? "page" : undefined}
+                          className={classeChip(a.href === ativoAgora)}
+                        >
+                          {a.rotulo}
+                        </Link>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {pessoais.length > 0 && (
+                  <section>
+                    <p className="sobre mb-1.5 px-1 text-suave">Só seu</p>
+                    <div className="flex flex-wrap gap-2">
+                      {pessoais.map((p) => (
+                        <Link
+                          key={p.href}
+                          href={p.href}
+                          onClick={fecharMenu}
+                          aria-current={p === pessoalAtivo ? "page" : undefined}
+                          className={`${classeChip(p === pessoalAtivo)} gap-2`}
+                        >
+                          {p.rotulo}
+                          {p.contador && <Contador avisos={avisosMinhaArea} />}
+                        </Link>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Barra inferior (celular) */}
         <nav
           aria-label="Menu principal"
-          className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-borda bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
+          className="fixed inset-x-0 bottom-0 z-[45] flex gap-1 border-t border-borda bg-white px-2 pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden"
         >
-          {itens
-            .filter((i) => i.principal)
-            .map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={ativo(item.href) ? "page" : undefined}
-                className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-xs ${
-                  ativo(item.href) ? "font-semibold text-tinta" : "text-suave"
-                }`}
-              >
-                <span
-                  className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${
-                    ativo(item.href) ? "bg-amarelo" : ""
-                  }`}
-                >
-                  <Icone nome={item.icone} />
-                </span>
-                <span className="max-w-full truncate">{item.rotuloCurto ?? item.rotulo}</span>
-              </Link>
-            ))}
+          {naBarra.map((g) => (
+            <ItemBarra
+              key={g.id}
+              href={g.href}
+              rotulo={g.rotuloCurto ?? g.rotulo}
+              icone={g.icone}
+              ativo={g === grupoAtivo && !maisAberto}
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => setMaisAberto((a) => !a)}
+            aria-expanded={maisAberto}
+            className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-xs ${
+              maisAberto || maisAtivo ? "font-semibold text-tinta" : "text-suave"
+            }`}
+          >
+            <span
+              className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${
+                maisAberto || maisAtivo ? "bg-amarelo" : ""
+              }`}
+            >
+              <IconeMais aberto={maisAberto} />
+            </span>
+            Mais
+            {(avisosMinhaArea?.urgentes ?? 0) > 0 && (
+              <span
+                aria-label="Há contas para hoje ou vencidas na Minha área"
+                className="absolute right-[calc(50%-1.4rem)] top-1.5 size-2.5 rounded-full bg-vermelho"
+              />
+            )}
+          </button>
         </nav>
       </div>
     </Contexto.Provider>
+  );
+}
+
+function ItemBarra({
+  href,
+  rotulo,
+  icone,
+  ativo,
+}: {
+  href: string;
+  rotulo: string;
+  icone: keyof typeof ICONES;
+  ativo: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={ativo ? "page" : undefined}
+      className={`flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-bloco py-1.5 text-xs ${
+        ativo ? "font-semibold text-tinta" : "text-suave"
+      }`}
+    >
+      <span className={`grid h-7 w-12 place-items-center rounded-full transition-colors ${ativo ? "bg-amarelo" : ""}`}>
+        <Icone nome={icone} />
+      </span>
+      <span className="max-w-full truncate">{rotulo}</span>
+    </Link>
+  );
+}
+
+function IconeMais({ aberto }: { aberto: boolean }) {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      {aberto ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+    </svg>
+  );
+}
+
+/** As páginas do grupo, no topo da página (rolam de lado no celular). */
+function AbasDoGrupo({ grupo, ativa }: { grupo: Grupo; ativa?: string }) {
+  return (
+    <nav
+      aria-label={grupo.rotulo}
+      className="-mx-4 mb-5 overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:mb-7 lg:px-0 print:hidden"
+    >
+      <div className="flex w-max gap-1 rounded-full border border-borda bg-white p-1">
+        {grupo.abas.map((a) => (
+          <Link
+            key={a.href}
+            href={a.href}
+            aria-current={a.href === ativa ? "page" : undefined}
+            className={`flex min-h-10 items-center whitespace-nowrap rounded-full px-4 text-sm transition-colors ${
+              a.href === ativa ? "bg-tinta font-semibold text-white" : "text-suave hover:bg-gelo hover:text-tinta"
+            }`}
+          >
+            {a.rotulo}
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }
 

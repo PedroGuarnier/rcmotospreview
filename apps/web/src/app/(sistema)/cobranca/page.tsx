@@ -169,8 +169,10 @@ function Conteudo() {
       </div>
 
       <Cartao className="pad-cartao mt-4 lg:mt-6">
-        <div className="grid gap-3 pb-5 sm:grid-cols-3 sm:gap-4">
+        {/* celular: busca numa linha, os dois filtros lado a lado embaixo */}
+        <div className="grid grid-cols-2 gap-3 pb-5 sm:grid-cols-3 sm:gap-4">
           <Campo
+            className="col-span-2 sm:col-span-1"
             rotulo="Buscar"
             placeholder="Nome, veículo ou telefone"
             value={busca}

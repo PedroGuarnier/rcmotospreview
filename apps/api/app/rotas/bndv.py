@@ -8,7 +8,7 @@ arquivos de novo.
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import importacao_bndv as bndv
@@ -85,6 +85,18 @@ def _item(item: EstoqueBndv, sugestao: int | None) -> schemas.ItemEstoqueBndv:
         marca=marca,
         modelo=modelo,
     )
+
+
+@router.get("/estoque/pendentes", response_model=schemas.BndvPendentes)
+def pendentes(
+    _: Usuario = Depends(exigir(P.estoque_editar)),
+    db: Session = Depends(obter_db),
+):
+    """Quantos veículos do BNDV esperam conferência (o aviso na tela do Estoque)."""
+    total = db.scalar(
+        select(func.count(EstoqueBndv.id)).where(EstoqueBndv.decisao == DecisaoEstoqueBndv.pendente)
+    )
+    return schemas.BndvPendentes(pendentes=total or 0)
 
 
 @router.get("/estoque", response_model=schemas.EstoqueBndvOut)
