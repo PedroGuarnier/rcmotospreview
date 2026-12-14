@@ -14,6 +14,7 @@ import {
 import useSWR, { useSWRConfig } from "swr";
 import { PONTO, PendenciasLinha } from "@/components/linha/Pendencias";
 import { Exigir, usePode } from "@/components/Sessao";
+import { MiniaturaVeiculo } from "@/components/veiculo/Miniatura";
 import {
   Aviso,
   CLASSE_CAMPO,
@@ -201,19 +202,7 @@ function Cartao({
       }`}
     >
       <Link href={`/estoque/${c.id}`} className="group flex gap-3">
-        <div className="h-14 w-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-gelo">
-          {/* Sem foto: fica só o fundo gelo (o nome do veículo está ao lado) */}
-          {c.foto_capa && (
-            // eslint-disable-next-line @next/next/no-img-element -- miniatura já otimizada pela API
-            <img
-              src={c.foto_capa}
-              alt=""
-              loading="lazy"
-              className="size-full object-cover"
-              draggable={false}
-            />
-          )}
-        </div>
+        <MiniaturaVeiculo v={c} className="h-14 w-[4.5rem] rounded-xl" />
         <div className="min-w-0">
           <h3 className="line-clamp-2 font-semibold leading-snug group-hover:text-azul">
             {c.marca} {c.modelo}

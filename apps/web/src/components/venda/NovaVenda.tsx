@@ -37,6 +37,7 @@ import { TIPO_PAGAMENTO, centavos, documentoValido, paraCampo } from "@/lib/vend
 import { DadosDoCliente, EscolherComprador, erroDocumento, erroEmail } from "./Comprador";
 import { DocumentosDaVenda, PartesDaVenda } from "./Documentos";
 import { EditorParte, Saldo } from "./Pagamento";
+import { MiniaturaVeiculo } from "@/components/veiculo/Miniatura";
 import { CLIENTE_VAZIO, type DadosCliente, type Parte, corpoDaVenda, novaParte, parcelaDe, somaPartes } from "./estado";
 
 type Etapa = "comprador" | "pagamento" | "resumo";
@@ -109,12 +110,7 @@ function Passos({ atual, aoIr }: { atual: Etapa; aoIr: (e: Etapa) => void }) {
 function CartaoVeiculo({ v }: { v: VeiculoDetalhe }) {
   return (
     <Cartao className="mb-4 flex items-center gap-4 p-4 sm:p-5">
-      {v.foto_capa ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={v.foto_capa} alt="" className="size-16 shrink-0 rounded-bloco object-cover" />
-      ) : (
-        <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">Sem foto</div>
-      )}
+      <MiniaturaVeiculo v={v} className="size-16 rounded-bloco" />
       <div className="min-w-0">
         <p className="truncate text-lg font-semibold leading-snug">
           {v.marca} {v.modelo} {v.ano_modelo ?? ""}
@@ -790,22 +786,9 @@ function EscolherVeiculo() {
       {veiculos && veiculos.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {veiculos.map((v) => {
-            const imagem = v.foto_capa ?? v.ilustracao_url;
             const conteudo = (
               <>
-                {imagem ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={imagem}
-                    alt=""
-                    loading="lazy"
-                    className={`size-16 shrink-0 rounded-bloco ${v.foto_capa ? "object-cover" : "bg-gelo object-contain p-1"}`}
-                  />
-                ) : (
-                  <div className="grid size-16 shrink-0 place-items-center rounded-bloco bg-gelo text-xs text-suave">
-                    Sem foto
-                  </div>
-                )}
+                <MiniaturaVeiculo v={v} className="size-16 rounded-bloco" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold leading-snug">
                     {v.marca} {v.modelo} {v.ano_modelo ?? ""}

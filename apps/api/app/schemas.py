@@ -1773,7 +1773,10 @@ class CartaoQuadro(BaseModel):
     modelo: str
     ano_modelo: int | None
     placa: str | None
+    cor: str | None = None
     foto_capa: str | None
+    # desenho do veículo: aparece na miniatura enquanto não há foto
+    ilustracao_url: str | None = None
     preco_venda: Decimal | None
     situacao: Situacao
     situacao_desde: datetime

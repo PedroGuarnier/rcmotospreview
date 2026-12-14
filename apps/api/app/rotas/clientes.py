@@ -36,6 +36,7 @@ def _cliente_visivel(usuario: Usuario):
 @router.get("", response_model=list[schemas.ClienteOut])
 def listar(
     busca: str | None = None,
+    todos: bool = False,
     usuario: Usuario = Depends(exigir(P.clientes_ver)),
     db: Session = Depends(obter_db),
 ):
@@ -58,7 +59,11 @@ def listar(
                 )
             )
         consulta = consulta.where(or_(*filtros))
-    return db.scalars(consulta.order_by(Cliente.nome).limit(30)).all()
+    # a lista de A a Z pede todos (`todos=true`); a busca da venda nova fica nos 30 primeiros
+    consulta = consulta.order_by(Cliente.nome)
+    if not todos:
+        consulta = consulta.limit(30)
+    return db.scalars(consulta).all()
 
 
 @router.post("", response_model=schemas.ClienteOut, status_code=status.HTTP_201_CREATED)

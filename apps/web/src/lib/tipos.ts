@@ -1026,7 +1026,10 @@ export interface CartaoQuadro {
   modelo: string;
   ano_modelo: number | null;
   placa: string | null;
+  cor: string | null;
   foto_capa: string | null;
+  /** desenho do veículo: aparece na miniatura enquanto não há foto */
+  ilustracao_url: string | null;
   preco_venda: string | null;
   situacao: Situacao;
   situacao_desde: string;
