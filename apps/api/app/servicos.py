@@ -315,7 +315,7 @@ def previa_venda(db: Session, dados: schemas.VendaCriar, usuario: Usuario) -> sc
             f"Carnê de {p.numero_parcelas}× {moeda(p.valor_parcela)} criado no Asaas, 1º "
             f"vencimento em {p.primeiro_vencimento:%d/%m/%Y}."
         )
-        vai.append("Gravame da loja a registrar na B3 (baixa na Tecnobank quando quitar).")
+        vai.append("Gravame da loja a registrar na B3 (pela linha do veículo; baixa ao quitar).")
     if plano.financiamento is not None:
         f = plano.financiamento
         contrato = f", contrato {f.contrato}" if f.contrato else ""

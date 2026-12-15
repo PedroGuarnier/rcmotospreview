@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import useSWR from "swr";
+import { GravameB3Painel } from "@/components/linha/GravameB3";
 import { PONTO } from "@/components/linha/Pendencias";
 import { usePode } from "@/components/Sessao";
 import {
@@ -769,7 +770,15 @@ function EditarGravame({
   );
 }
 
-function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => void }) {
+function Gravame({
+  p,
+  aoMudar,
+  aoMudarB3,
+}: {
+  p: PosVenda;
+  aoMudar: (l: LinhaVeiculo) => void;
+  aoMudarB3: () => void;
+}) {
   const [editando, setEditando] = useState(false);
   const { ocupado, erro, executar } = useAcao();
   if (!p.tem_gravame) {
@@ -814,14 +823,16 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
       {p.gravame_situacao === "baixa_pendente" && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-bloco bg-vermelho/10 px-5 py-4 text-sm">
           <p className="min-w-0 flex-1 basis-60 font-semibold text-vermelho">
-            Carnê quitado: fazer a baixa do gravame na Tecnobank.
+            Carnê quitado: fazer a baixa do gravame na {p.gravame_b3_apontamento != null ? "B3" : "Tecnobank"}.
             {p.gravame_baixa_avisada_em && (
               <span className="mt-0.5 block text-xs font-medium">Avisado em {dataHora(p.gravame_baixa_avisada_em)}.</span>
             )}
           </p>
-          <Botao pequeno tom="perigo" ocupado={ocupado} onClick={baixaFeita}>
-            Baixa feita hoje
-          </Botao>
+          {p.gravame_b3_apontamento == null && (
+            <Botao pequeno tom="perigo" ocupado={ocupado} onClick={baixaFeita}>
+              Baixa feita hoje
+            </Botao>
+          )}
         </div>
       )}
       {p.gravame_situacao !== "sem_gravame" && (
@@ -843,13 +854,20 @@ function Gravame({ p, aoMudar }: { p: PosVenda; aoMudar: (l: LinhaVeiculo) => vo
         </dl>
       )}
       {p.gravame_obs && <p className="mt-2 text-sm">{p.gravame_obs}</p>}
+      {p.gravame_b3_se_aplica && (
+        <div className="mt-4">
+          <GravameB3Painel vendaId={p.venda_id} aoMudar={aoMudarB3} />
+        </div>
+      )}
       <p className="mt-4 text-xs text-suave">
         {p.tem_carne
           ? p.carne_quitado
             ? "Carnê da loja quitado."
             : "Parcelado na loja: quando a última parcela do carnê for paga, o sistema avisa para fazer a baixa."
           : "Financiado pelo banco: a baixa é feita pelo banco quando o cliente quita o financiamento."}{" "}
-        O registro (B3) e a baixa (Tecnobank) continuam sendo feitos nessas plataformas; aqui só se anota.
+        {p.gravame_b3_se_aplica
+          ? "Registro, consulta e baixa podem ser feitos na B3 por aqui; o que foi feito fora, anote em “Editar”."
+          : "O registro e a baixa são feitos pelo banco; aqui só se anota."}
       </p>
       <Aviso>{erro}</Aviso>
       {editando && <EditarGravame p={p} aoMudar={aoMudar} aoFechar={() => setEditando(false)} />}
@@ -874,6 +892,11 @@ export function LinhaDoVeiculo({ v, aoMudarVeiculo }: { v: VeiculoDetalhe; aoMud
     mutate(nova, { revalidate: false });
     aoMudarVeiculo(); // custos, lucro e histórico do veículo
   };
+  // A B3 devolve só o gravame: a linha (pós-venda, pendências, avisos) recarrega.
+  const aoMudarB3 = () => {
+    mutate();
+    aoMudarVeiculo();
+  };
 
   return (
     <>
@@ -896,9 +919,19 @@ export function LinhaDoVeiculo({ v, aoMudarVeiculo }: { v: VeiculoDetalhe; aoMud
           <div className="space-y-6">
             <Transferencia key={`t-${l.pos_venda.transferido_em}`} p={l.pos_venda} aoMudar={aoMudar} />
             <div className="divisor pt-6">
-              <Gravame p={l.pos_venda} aoMudar={aoMudar} />
+              <Gravame p={l.pos_venda} aoMudar={aoMudar} aoMudarB3={aoMudarB3} />
             </div>
           </div>
+        </Secao>
+      )}
+      {l.gravame_b3_cancelada && (
+        <Secao titulo="Gravame de venda cancelada">
+          <p className="mb-4 text-sm">
+            A venda de {data(l.gravame_b3_cancelada.data_venda)} para {l.gravame_b3_cancelada.comprador} foi cancelada,
+            mas o gravame continua ativo na B3 (apontamento {l.gravame_b3_cancelada.apontamento}). Cancele na B3 (até 30
+            dias do registro) ou dê baixa.
+          </p>
+          <GravameB3Painel vendaId={l.gravame_b3_cancelada.venda_id} aoMudar={aoMudarB3} />
         </Secao>
       )}
       <Renave v={v} l={l} aoMudar={aoMudar} />

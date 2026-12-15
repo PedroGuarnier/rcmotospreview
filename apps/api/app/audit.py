@@ -155,6 +155,8 @@ SECRETOS = {"senha_hash"}
 # Por entidade: campos que não entram no histórico dela.
 IGNORAR_EM: dict[type, set[str]] = {
     DocumentoEmitido: {"texto"},
+    # a hora da última consulta à B3 (cada consulta já fica em `gravame_b3_operacoes`)
+    PosVenda: {"gravame_b3_consultado_em"},
     # na área pessoal o dono do registro é sempre a própria pessoa (já está na linha)
     **{tipo: {"usuario_id", "comprovante_arquivo"} for tipo in PESSOAIS},
 }

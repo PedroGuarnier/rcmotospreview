@@ -22,6 +22,7 @@ depender de quem montou.
 9. [Asaas: sair do sandbox](#9-asaas-sair-do-sandbox)
 10. [IA do assistente (Groq ou Anthropic)](#10-ia-do-assistente-groq-ou-anthropic)
 11. [Consultar Placa (procedência)](#11-consultar-placa-procedência)
+    - [B3: gravame pela API](#111-b3-gravame-pela-api-sng--revolução-sng)
 12. [Backup e restauração](#12-backup-e-restauração)
 13. [Atualizar a versão](#13-atualizar-a-versão)
 14. [Monitoramento básico](#14-monitoramento-básico)
@@ -296,6 +297,53 @@ Pode rodar de novo: o veículo que já está no estoque é pulado.
    `docker compose up -d api`.
 4. Teste com a placa `AAA0000` (dados fictícios, não gasta crédito; o laudo sai como ilustrativo).
 5. Acompanhe o saldo no site deles; sem crédito, a consulta mostra o erro do provedor.
+
+## 11.1 B3: gravame pela API (SNG / Revolução SNG)
+
+Na venda **parcelada na loja** (a loja é a credora), a linha do veículo registra, consulta, dá
+baixa e cancela o gravame direto na B3. Sem a configuração abaixo, nada muda: o gravame continua
+anotado à mão. Tudo no nome da loja.
+
+1. **Cadastro na B3** (fora do sistema): a loja como instituição credora/participante no SNG,
+   cadastrada no Detran-PI; **usuário institucional** pedido ao Cadastro
+   (cadastro.financiamentos@b3.com.br); o usuário master gera a **chave de integração** no CADU
+   (Integração → Cadastrar, produto "SNG-Nova Plataforma"; depois Integração → Consultar → Ver
+   chave). A B3 cobra por inclusão e baixa.
+2. **Pacote de acesso** (gestao.acesso@b3.com.br): um .zip por ambiente (homologação e produção
+   não se misturam) com o certificado, a chave, o .p12 e um TXT com client_id/client_secret.
+3. **Certificado no servidor**, fora do git, como o usuário do sistema:
+
+   ```bash
+   mkdir -p ~/rcmotos/segredos/b3 && chmod 711 ~/rcmotos/segredos/b3
+   ```
+
+   Copie para lá o certificado e a chave em PEM com os nomes `certificado.pem` e `chave.pem`. Se
+   vier só o .p12, converta lá dentro (pede a senha que veio no TXT):
+
+   ```bash
+   cd ~/rcmotos/segredos/b3 && openssl pkcs12 -in certificado.p12 -clcerts -nokeys -out certificado.pem && openssl pkcs12 -in certificado.p12 -nocerts -nodes -out chave.pem && chmod 644 *.pem
+   ```
+
+   (A pasta é montada só leitura no container em `/segredos/b3`; o container roda com outro
+   usuário, por isso a pasta fica 711 — entra sem listar — e os arquivos 644.)
+4. **`.env`**: as variáveis `B3_*` do `.env.example` — URL do ambiente (comece pela
+   homologação: `https://api-revolucaosng-cert.b3.com.br`), client_id/secret, a chave do CADU e os
+   dados da loja **como cadastrada na B3** (o CNPJ tem de ser o do acesso, senão a B3 recusa com o
+   código 57). O município é o **código TOM** (tabela da Receita), não o do IBGE. Depois:
+   `docker compose up -d api`.
+5. **Teste na homologação** com um veículo de teste. Na tela, a linha do veículo mostra
+   "Homologação" enquanto a URL for a de certificação. Só depois troque para a produção (outro
+   pacote: certificado, client_id/secret e chave próprios).
+
+Como funciona: "Registrar na B3" mostra antes tudo o que vai (veículo, loja, comprador com o
+documento mascarado, contrato e parcelas) e o que falta (chassi, RENAVAM, endereço, CEP, código
+TOM da cidade do comprador — o sistema lembra o código de cada cidade já usada). O número do
+apontamento fica na pós-venda; quando o carnê é quitado, o aviso pede a baixa **na B3** e o botão
+"Dar baixa na B3" faz. "Cancelar na B3" vale até 30 dias do registro (Piauí) e antes de o
+documento do veículo sair; venda cancelada com gravame ativo aparece na linha do veículo.
+"Consultar na B3" lê a situação e, se a loja registrou o gravame fora do sistema (mesmo credor e
+mesmo comprador), passa a acompanhar daqui. Cada chamada fica registrada com o que foi enviado e o
+que voltou (`gravame_b3_operacoes`); nada é chamado sozinho.
 
 ## 12. Backup e restauração
 

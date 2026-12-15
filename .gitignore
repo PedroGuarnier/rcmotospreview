@@ -28,3 +28,6 @@ apps/api/documentos/
 # Configuração do rclone (cópia externa do backup): tem credencial, fica só no servidor
 infra/backup/rclone/*
 !infra/backup/rclone/.gitkeep
+
+# Certificado e chave da B3 (mTLS): só no servidor
+segredos/

@@ -11,8 +11,9 @@ pelo comprador, gravame e RENAVE.
   interno no dia 30. Notificação extrajudicial: modelo editável, preenchido com a venda.
 - Gravame: quando a última parcela do carnê da loja é quitada (webhook, conciliação ou
   qualquer outro caminho que grave a parcela pelo ORM), o gravame registrado passa a
-  "baixa pendente" e sai o aviso "fazer a baixa na Tecnobank", uma vez só. Ponto único: o
-  listener deste módulo; a cobrança (`app/cobranca.py`) não sabe que isto existe.
+  "baixa pendente" e sai o aviso "fazer a baixa na Tecnobank" (ou "na B3", quando foi
+  registrado pela API da B3: `app/gravame_b3.py`), uma vez só. Ponto único: o listener deste
+  módulo; a cobrança (`app/cobranca.py`) não sabe que isto existe.
 - RENAVE: entrada (no veículo) e saída (na venda), só anotadas aqui; sem integração.
 
 Os avisos (`avisos_linha`) têm chave única: o agendador (`app/tarefas.py`) pode rodar quantas
@@ -63,6 +64,13 @@ PRAZO_TRANSFERENCIA = 30  # dias da data da venda (contrato)
 MARCOS_DEBITO = (15, 7, 0)  # dias antes do prazo do débito
 ONDE_BAIXAR_GRAVAME = "Tecnobank"
 ONDE_REGISTRAR_GRAVAME = "B3"
+
+
+def onde_baixar(pos: PosVenda) -> str:
+    """Gravame registrado pela API da B3 (com número de apontamento): a baixa sai pelo sistema,
+    na B3. Senão, como sempre, na Tecnobank."""
+    return "B3" if pos.gravame_b3_apontamento is not None else ONDE_BAIXAR_GRAVAME
+
 
 TIPO_DEBITO = {
     TipoDebito.ipva: "IPVA",
@@ -219,7 +227,7 @@ def conferir_quitacao(db: Session, venda_id: int, dia: date | None = None) -> bo
     pos.gravame_baixa_avisada_em = datetime.now(UTC)
     contrato = f", contrato {pos.gravame_contrato}" if pos.gravame_contrato else ""
     texto = (
-        f"Carnê quitado: fazer a baixa do gravame na {ONDE_BAIXAR_GRAVAME} — "
+        f"Carnê quitado: fazer a baixa do gravame na {onde_baixar(pos)} — "
         f"{veiculo.descricao}, venda nº {venda.id} para {venda.cliente.nome}{contrato}."
     )
     db.add(
@@ -671,7 +679,7 @@ def pendencias_do_veiculo(
                     Pendencia(
                         "gravame",
                         "vermelho",
-                        f"Fazer a baixa do gravame na {ONDE_BAIXAR_GRAVAME}",
+                        f"Fazer a baixa do gravame na {onde_baixar(pos)}",
                         detalhe=f"{contrato}carnê quitado · comprador {venda.cliente.nome}",
                         **base,
                     )

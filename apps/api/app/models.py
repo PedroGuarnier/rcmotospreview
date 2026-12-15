@@ -906,6 +906,13 @@ class PosVenda(Base):
     gravame_obs: Mapped[str | None] = mapped_column(String(300))
     # Quando o sistema avisou "fazer a baixa na Tecnobank" (uma vez só por venda)
     gravame_baixa_avisada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Integração com a B3 (app/gravame_b3.py): número do apontamento (o gravame na B3, usado na
+    # baixa e no cancelamento) e o que a última consulta disse (`descStatus`, situação do
+    # veículo pela tabela da B3).
+    gravame_b3_apontamento: Mapped[int | None] = mapped_column(BigInteger)
+    gravame_b3_situacao: Mapped[str | None] = mapped_column(String(60))
+    gravame_b3_detalhe: Mapped[str | None] = mapped_column(String(120))
+    gravame_b3_consultado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # RENAVE: saída do estoque na venda (vazia = pendente)
     renave_saida_em: Mapped[date | None] = mapped_column(Date)
     renave_saida_protocolo: Mapped[str | None] = mapped_column(String(40))
@@ -919,6 +926,45 @@ class PosVenda(Base):
     @property
     def veiculo_id(self) -> int | None:  # o audit log liga a mudança ao veículo
         return self.venda.veiculo_id if self.venda is not None else None
+
+
+class OperacaoB3(Base):
+    """Cada chamada à B3 sobre o gravame de uma venda (inclusão, baixa, cancelamento,
+    consulta): o que foi enviado, o que voltou e quem pediu. Só de inserção, fora do audit
+    log (como `eventos_cobranca`); o que muda no gravame fica em `pos_venda`, que é auditada."""
+
+    __tablename__ = "gravame_b3_operacoes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    venda_id: Mapped[int] = mapped_column(ForeignKey("vendas.id"), index=True)
+    tipo: Mapped[str] = mapped_column(String(20))  # inclusao | baixa | cancelamento | consulta
+    sucesso: Mapped[bool] = mapped_column(Boolean)
+    codigo: Mapped[int | None] = mapped_column(Integer)  # codigoRetorno ou erros[0].codigo
+    mensagem: Mapped[str | None] = mapped_column(String(500))
+    apontamento: Mapped[int | None] = mapped_column(BigInteger)
+    homologacao: Mapped[bool] = mapped_column(Boolean, default=False)
+    enviado: Mapped[dict | None] = mapped_column(JSONB)
+    resposta: Mapped[dict | None] = mapped_column(JSONB)
+    usuario_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    usuario: Mapped[Usuario | None] = relationship()
+
+
+class MunicipioTom(Base):
+    """Código TOM (tabela de municípios da Receita, o que a B3 pede) de cada cidade já usada
+    num registro de gravame: o próximo comprador da mesma cidade já vem preenchido."""
+
+    __tablename__ = "municipios_tom"
+    __table_args__ = (UniqueConstraint("uf", "cidade"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    uf: Mapped[str] = mapped_column(String(2))
+    cidade: Mapped[str] = mapped_column(String(80))  # maiúsculas, sem acento
+    codigo: Mapped[int] = mapped_column(Integer)
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class StatusAcordo(enum.StrEnum):

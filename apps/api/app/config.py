@@ -65,6 +65,36 @@ class Config(BaseSettings):
     # false = o Asaas não manda e-mail/SMS próprios ao cliente (quem avisa é a régua daqui).
     asaas_avisos_do_asaas: bool = False
 
+    # ---------- B3: gravame (SNG / Revolução SNG), ver app/b3.py e DEPLOY.md ----------
+    # Tudo no nome da loja (credora). Sem URL, client_id/secret, chave do CADU, certificado e os
+    # dados do credor, a integração fica desligada e o gravame continua anotado à mão.
+    # Homologação: https://api-revolucaosng-cert.b3.com.br · produção: https://api-revolucaosng.b3.com.br
+    b3_url: str = ""
+    b3_client_id: str = ""
+    b3_client_secret: str = ""
+    b3_chave: str = ""  # chave de integração gerada no CADU (vai só na chamada do token)
+    # Certificado de cliente (mTLS) que a B3 manda no .zip: o certificado e a chave em PEM.
+    # Arquivos montados no servidor, NUNCA no repositório.
+    b3_certificado: str = ""
+    b3_certificado_chave: str = ""
+    b3_certificado_senha: str = ""  # só se a chave PEM tiver senha
+    # Dados do credor (a loja), como cadastrados na B3. Município: código da tabela TOM
+    # (Receita Federal), não o do IBGE.
+    b3_credor_nome: str = ""
+    b3_credor_cnpj: str = ""
+    b3_credor_logradouro: str = ""
+    b3_credor_numero: str = ""
+    b3_credor_complemento: str = ""
+    b3_credor_bairro: str = ""
+    b3_credor_uf: str = "PI"
+    b3_credor_municipio_tom: str = ""
+    b3_credor_cep: str = ""
+    b3_credor_telefone: str = ""  # com DDD
+    # Cidade onde o crédito é liberado (a da loja), só letras e números, até 25 (as abreviações
+    # oficiais da B3 para nomes longos); UF onde o gravame é incluído.
+    b3_cidade_liberacao: str = ""
+    b3_uf_licenciamento: str = "PI"
+
     # Régua de cobrança: por onde as mensagens saem. "registro" = só grava o que seria enviado
     # (o WhatsApp oficial entra aqui quando a Meta aprovar).
     cobranca_canal: Literal["registro"] = "registro"

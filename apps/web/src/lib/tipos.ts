@@ -1136,6 +1136,72 @@ export interface PosVenda {
   gravame_baixado_em: string | null;
   gravame_obs: string | null;
   gravame_baixa_avisada_em: string | null;
+  /** B3 (gravame pela API): só na venda parcelada na loja */
+  gravame_b3_se_aplica: boolean;
+  gravame_b3_apontamento: number | null;
+  gravame_b3_situacao: string | null;
+  gravame_b3_detalhe: string | null;
+  gravame_b3_consultado_em: string | null;
+}
+
+export interface GravameB3Escolhas {
+  numero_contrato: string | null;
+  /** código TOM da cidade do comprador */
+  municipio_tom: number | null;
+  uf_placa: string | null;
+  veiculo_novo: boolean;
+  remarcado: boolean;
+}
+
+export interface GravameB3Previa {
+  grupos: { titulo: string; itens: { rotulo: string; valor: string }[] }[];
+  faltando: string[];
+  avisos: string[];
+  pronta: boolean;
+}
+
+export interface GravameB3Operacao {
+  id: number;
+  tipo: "inclusao" | "baixa" | "cancelamento" | "consulta";
+  sucesso: boolean;
+  codigo: number | null;
+  mensagem: string | null;
+  apontamento: number | null;
+  homologacao: boolean;
+  por: string | null;
+  criado_em: string;
+}
+
+export interface GravameB3 {
+  venda_id: number;
+  venda_cancelada: boolean;
+  configurado: boolean;
+  homologacao: boolean;
+  /** nomes das variáveis do servidor (nunca valores) */
+  falta_configurar: string[];
+  apontamento: number | null;
+  situacao: SituacaoGravame;
+  situacao_b3: string | null;
+  detalhe_b3: string | null;
+  consultado_em: string | null;
+  registrado_em: string | null;
+  carne_quitado: boolean;
+  pode_registrar: boolean;
+  pode_baixar: boolean;
+  pode_cancelar: boolean;
+  sugestoes: GravameB3Escolhas;
+  /** só enquanto não há gravame (nem anotado à mão) */
+  previa: GravameB3Previa | null;
+  operacoes: GravameB3Operacao[];
+  mensagem: string | null;
+}
+
+/** Venda cancelada deste veículo com gravame ainda ativo na B3 */
+export interface GravameB3Pendente {
+  venda_id: number;
+  apontamento: number;
+  comprador: string;
+  data_venda: string;
 }
 
 export interface LinhaVeiculo {
@@ -1148,6 +1214,8 @@ export interface LinhaVeiculo {
   renave: Renave;
   /** só com linha.pos_venda e venda ativa */
   pos_venda: PosVenda | null;
+  /** só com linha.pos_venda */
+  gravame_b3_cancelada: GravameB3Pendente | null;
   pendencias: Pendencia[];
   avisos: AvisoLinha[];
   /** débito lançado com o veículo já à venda */

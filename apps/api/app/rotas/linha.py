@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select, true
 from sqlalchemy.orm import Session, selectinload
 
-from app import fotos, linha, schemas
+from app import b3, fotos, gravame_b3, linha, schemas
 from app import modelos_documento as biblioteca
 from app.canais import obter_canal
 from app.config import obter_config
@@ -137,6 +137,40 @@ def _pos_venda_out(
         gravame_baixado_em=pos.gravame_baixado_em if pos else None,
         gravame_obs=pos.gravame_obs if pos else None,
         gravame_baixa_avisada_em=pos.gravame_baixa_avisada_em if pos else None,
+        gravame_b3_se_aplica=gravame_b3.se_aplica(venda),
+        gravame_b3_apontamento=pos.gravame_b3_apontamento if pos else None,
+        gravame_b3_situacao=pos.gravame_b3_situacao if pos else None,
+        gravame_b3_detalhe=pos.gravame_b3_detalhe if pos else None,
+        gravame_b3_consultado_em=pos.gravame_b3_consultado_em if pos else None,
+    )
+
+
+ATIVOS = (SituacaoGravame.registrado, SituacaoGravame.baixa_pendente)
+
+
+def _b3_cancelada(db: Session, veiculo: Veiculo) -> schemas.GravameB3Pendente | None:
+    """Venda cancelada deste veículo que deixou gravame ativo na B3."""
+    canceladas = {v.id: v for v in veiculo.vendas if v.status != StatusVenda.ativa}
+    if not canceladas:
+        return None
+    pos = db.scalar(
+        select(PosVenda)
+        .where(
+            PosVenda.venda_id.in_(canceladas),
+            PosVenda.gravame_b3_apontamento.is_not(None),
+            PosVenda.gravame_situacao.in_(ATIVOS),
+        )
+        .order_by(PosVenda.id.desc())
+        .limit(1)
+    )
+    if pos is None:
+        return None
+    venda = canceladas[pos.venda_id]
+    return schemas.GravameB3Pendente(
+        venda_id=venda.id,
+        apontamento=pos.gravame_b3_apontamento,
+        comprador=venda.cliente.nome,
+        data_venda=venda.data_venda,
     )
 
 
@@ -192,6 +226,9 @@ def _linha_out(
             _pos_venda_out(db, venda, pos, dia)
             if venda is not None and pode(usuario, P.linha_pos_venda)
             else None
+        ),
+        gravame_b3_cancelada=(
+            _b3_cancelada(db, veiculo) if pode(usuario, P.linha_pos_venda) else None
         ),
         pendencias=_pendencias(veiculo, pos, usuario, dia),
         avisos=[schemas.AvisoLinhaOut.model_validate(a) for a in avisos],
@@ -488,6 +525,202 @@ def gravame(
             pos.gravame_situacao = SituacaoGravame.baixa_pendente  # já avisado antes
     db.commit()
     return _recarregar(db, venda.veiculo_id, usuario)
+
+
+# ---------- gravame pela API da B3 (app/gravame_b3.py)
+
+
+def _venda_b3(db: Session, venda_id: int) -> Venda:
+    venda = db.scalar(
+        select(Venda)
+        .where(Venda.id == venda_id)
+        .options(
+            selectinload(Venda.cliente),
+            selectinload(Venda.veiculo),
+            selectinload(Venda.pagamentos),
+        )
+    )
+    if venda is None or venda.importada:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Venda não encontrada.")
+    if not gravame_b3.se_aplica(venda):
+        raise HTTPException(
+            422,
+            "Gravame pela B3 só na venda parcelada na loja (no financiamento, quem registra é "
+            "o banco).",
+        )
+    return venda
+
+
+def _escolhas(db: Session, venda: Venda, dados: schemas.GravameB3Escolhas) -> gravame_b3.Escolhas:
+    """O que veio da tela; o que não veio fica com a sugestão do sistema."""
+    sugestao = gravame_b3.sugestoes(db, venda)
+    enviados = dados.model_fields_set
+    escolhas = gravame_b3.Escolhas(
+        **{
+            campo: getattr(dados, campo) if campo in enviados else getattr(sugestao, campo)
+            for campo in schemas.GravameB3Escolhas.model_fields
+        }
+    )
+    escolhas.uf_placa = (escolhas.uf_placa or "").upper() or None
+    return escolhas
+
+
+def _b3_out(
+    db: Session,
+    venda: Venda,
+    escolhas: gravame_b3.Escolhas | None = None,
+    mensagem: str | None = None,
+) -> schemas.GravameB3Out:
+    db.expire_all()
+    venda = _venda_b3(db, venda.id)
+    pos = db.scalar(select(PosVenda).where(PosVenda.venda_id == venda.id))
+    ligado = b3.configurado()
+    ativa = venda.status == StatusVenda.ativa
+    situacao = pos.gravame_situacao if pos else SituacaoGravame.sem_gravame
+    apontamento = pos.gravame_b3_apontamento if pos else None
+    registrado_em = pos.gravame_registrado_em if pos else None
+    quitado = linha.carne_quitado(db, venda.id)
+    sugestoes = gravame_b3.sugestoes(db, venda)
+    escolhas = escolhas or sugestoes
+    previa = None
+    if apontamento is None and situacao == SituacaoGravame.sem_gravame:
+        p = gravame_b3.montar(db, venda, escolhas)
+        previa = schemas.GravameB3Previa(
+            grupos=[
+                schemas.GravameB3Grupo(
+                    titulo=titulo,
+                    itens=[schemas.GravameB3Item(rotulo=r, valor=v) for r, v in itens],
+                )
+                for titulo, itens in p.grupos
+            ],
+            faltando=p.faltando,
+            avisos=p.avisos,
+            pronta=p.dados is not None,
+        )
+    no_prazo = (
+        registrado_em is None or (hoje() - registrado_em).days <= gravame_b3.PRAZO_CANCELAMENTO_DIAS
+    )
+    return schemas.GravameB3Out(
+        venda_id=venda.id,
+        venda_cancelada=not ativa,
+        configurado=ligado,
+        homologacao=ligado and b3.homologacao(),
+        falta_configurar=b3.faltando(),
+        apontamento=apontamento,
+        situacao=situacao,
+        situacao_b3=pos.gravame_b3_situacao if pos else None,
+        detalhe_b3=pos.gravame_b3_detalhe if pos else None,
+        consultado_em=pos.gravame_b3_consultado_em if pos else None,
+        registrado_em=registrado_em,
+        carne_quitado=quitado,
+        pode_registrar=ligado and ativa and previa is not None and previa.pronta,
+        pode_baixar=ligado
+        and apontamento is not None
+        and situacao in ATIVOS
+        and (quitado or not ativa),
+        pode_cancelar=ligado and apontamento is not None and situacao in ATIVOS and no_prazo,
+        sugestoes=schemas.GravameB3Escolhas(
+            numero_contrato=sugestoes.numero_contrato,
+            municipio_tom=sugestoes.municipio_tom,
+            uf_placa=sugestoes.uf_placa,
+            veiculo_novo=sugestoes.veiculo_novo,
+            remarcado=sugestoes.remarcado,
+        ),
+        previa=previa,
+        operacoes=[
+            schemas.GravameB3Operacao(
+                id=o.id,
+                tipo=o.tipo,
+                sucesso=o.sucesso,
+                codigo=o.codigo,
+                mensagem=o.mensagem,
+                apontamento=o.apontamento,
+                homologacao=o.homologacao,
+                por=o.usuario.nome if o.usuario else None,
+                criado_em=o.criado_em,
+            )
+            for o in gravame_b3.operacoes(db, venda.id)
+        ],
+        mensagem=mensagem,
+    )
+
+
+def _acao_b3(fazer) -> None:
+    try:
+        fazer()
+    except gravame_b3.ErroGravame as erro:
+        raise HTTPException(erro.status, erro.mensagem) from erro
+    except b3.ErroB3 as erro:
+        raise HTTPException(503 if erro.repetir else 422, erro.mensagem) from erro
+
+
+@router.get("/linha/vendas/{venda_id}/gravame/b3", response_model=schemas.GravameB3Out)
+def gravame_b3_ver(
+    venda_id: int,
+    _: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    """Situação do gravame na B3, prévia do registro (com o que falta) e as operações."""
+    return _b3_out(db, _venda_b3(db, venda_id))
+
+
+@router.post("/linha/vendas/{venda_id}/gravame/b3/previa", response_model=schemas.GravameB3Out)
+def gravame_b3_previa(
+    venda_id: int,
+    dados: schemas.GravameB3Escolhas,
+    _: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    """A prévia com o que a pessoa preencheu na tela (nada vai para a B3)."""
+    venda = _venda_b3(db, venda_id)
+    return _b3_out(db, venda, _escolhas(db, venda, dados))
+
+
+@router.post("/linha/vendas/{venda_id}/gravame/b3/registrar", response_model=schemas.GravameB3Out)
+def gravame_b3_registrar(
+    venda_id: int,
+    dados: schemas.GravameB3Escolhas,
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    venda = _venda_b3(db, venda_id)
+    escolhas = _escolhas(db, venda, dados)
+    _acao_b3(lambda: gravame_b3.registrar(db, venda, escolhas, usuario))
+    return _b3_out(db, venda, mensagem="Gravame registrado na B3.")
+
+
+@router.post("/linha/vendas/{venda_id}/gravame/b3/baixar", response_model=schemas.GravameB3Out)
+def gravame_b3_baixar(
+    venda_id: int,
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    venda = _venda_b3(db, venda_id)
+    _acao_b3(lambda: gravame_b3.baixar(db, venda, usuario))
+    return _b3_out(db, venda, mensagem="Baixa do gravame feita na B3.")
+
+
+@router.post("/linha/vendas/{venda_id}/gravame/b3/cancelar", response_model=schemas.GravameB3Out)
+def gravame_b3_cancelar(
+    venda_id: int,
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    venda = _venda_b3(db, venda_id)
+    _acao_b3(lambda: gravame_b3.cancelar(db, venda, usuario))
+    return _b3_out(db, venda, mensagem="Gravame cancelado na B3.")
+
+
+@router.post("/linha/vendas/{venda_id}/gravame/b3/consultar", response_model=schemas.GravameB3Out)
+def gravame_b3_consultar(
+    venda_id: int,
+    usuario: Usuario = Depends(exigir(P.linha_pos_venda)),
+    db: Session = Depends(obter_db),
+):
+    venda = _venda_b3(db, venda_id)
+    frase: list[str] = []
+    _acao_b3(lambda: frase.append(gravame_b3.consultar(db, venda, usuario)))
+    return _b3_out(db, venda, mensagem=frase[0] if frase else None)
 
 
 @router.get("/linha/vendas/{venda_id}/notificacao", response_model=schemas.NotificacaoOut)

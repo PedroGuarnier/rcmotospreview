@@ -1937,6 +1937,82 @@ class PosVendaOut(BaseModel):
     gravame_baixado_em: date | None
     gravame_obs: str | None
     gravame_baixa_avisada_em: datetime | None
+    # B3 (app/gravame_b3.py): só na venda parcelada na loja
+    gravame_b3_se_aplica: bool = False
+    gravame_b3_apontamento: int | None = None
+    gravame_b3_situacao: str | None = None
+    gravame_b3_detalhe: str | None = None
+    gravame_b3_consultado_em: datetime | None = None
+
+
+class GravameB3Escolhas(BaseModel):
+    """O que a equipe confere ou completa antes de registrar o gravame na B3."""
+
+    numero_contrato: TextoOpcional = Field(None, max_length=20)
+    municipio_tom: int | None = Field(None, ge=1, le=9999)  # da cidade do comprador
+    uf_placa: TextoOpcional = Field(None, max_length=2)
+    veiculo_novo: bool = False
+    remarcado: bool = False
+
+
+class GravameB3Item(BaseModel):
+    rotulo: str
+    valor: str
+
+
+class GravameB3Grupo(BaseModel):
+    titulo: str
+    itens: list[GravameB3Item]
+
+
+class GravameB3Previa(BaseModel):
+    grupos: list[GravameB3Grupo]
+    faltando: list[str]
+    avisos: list[str]
+    pronta: bool
+
+
+class GravameB3Operacao(BaseModel):
+    id: int
+    tipo: str  # inclusao | baixa | cancelamento | consulta
+    sucesso: bool
+    codigo: int | None
+    mensagem: str | None
+    apontamento: int | None
+    homologacao: bool
+    por: str | None
+    criado_em: datetime
+
+
+class GravameB3Out(BaseModel):
+    venda_id: int
+    venda_cancelada: bool
+    configurado: bool
+    homologacao: bool
+    falta_configurar: list[str]  # nomes das variáveis do servidor (nunca valores)
+    apontamento: int | None
+    situacao: SituacaoGravame
+    situacao_b3: str | None
+    detalhe_b3: str | None
+    consultado_em: datetime | None
+    registrado_em: date | None
+    carne_quitado: bool
+    pode_registrar: bool
+    pode_baixar: bool
+    pode_cancelar: bool
+    sugestoes: GravameB3Escolhas
+    previa: GravameB3Previa | None  # só enquanto não há gravame (nem anotado à mão)
+    operacoes: list[GravameB3Operacao]
+    mensagem: str | None = None  # resultado da última ação (consulta)
+
+
+class GravameB3Pendente(BaseModel):
+    """Venda cancelada deste veículo com gravame ainda ativo na B3: falta cancelar ou baixar."""
+
+    venda_id: int
+    apontamento: int
+    comprador: str
+    data_venda: date
 
 
 class TransferenciaEditar(BaseModel):
@@ -1963,6 +2039,7 @@ class LinhaVeiculoOut(BaseModel):
     bloqueio_a_venda: str | None
     renave: RenaveOut
     pos_venda: PosVendaOut | None  # só com linha.pos_venda e venda ativa
+    gravame_b3_cancelada: GravameB3Pendente | None = None  # só com linha.pos_venda
     pendencias: list[PendenciaOut]
     avisos: list[AvisoLinhaOut]
     # Débito lançado com o veículo já à venda: a tela avisa (não bloqueia o lançamento).

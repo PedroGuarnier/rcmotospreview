@@ -51,6 +51,26 @@ services:
       ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
       ASAAS_AVISOS_DO_ASAAS: ${ASAAS_AVISOS_DO_ASAAS:-false}
       COBRANCA_CANAL: ${COBRANCA_CANAL:-registro}
+      # Gravame pela API da B3 (ver .env.example e DEPLOY.md, seção 11.1). Vazio = desligado.
+      B3_URL: ${B3_URL:-}
+      B3_CLIENT_ID: ${B3_CLIENT_ID:-}
+      B3_CLIENT_SECRET: ${B3_CLIENT_SECRET:-}
+      B3_CHAVE: ${B3_CHAVE:-}
+      B3_CERTIFICADO: ${B3_CERTIFICADO:-}
+      B3_CERTIFICADO_CHAVE: ${B3_CERTIFICADO_CHAVE:-}
+      B3_CERTIFICADO_SENHA: ${B3_CERTIFICADO_SENHA:-}
+      B3_CREDOR_NOME: ${B3_CREDOR_NOME:-}
+      B3_CREDOR_CNPJ: ${B3_CREDOR_CNPJ:-}
+      B3_CREDOR_LOGRADOURO: ${B3_CREDOR_LOGRADOURO:-}
+      B3_CREDOR_NUMERO: ${B3_CREDOR_NUMERO:-}
+      B3_CREDOR_COMPLEMENTO: ${B3_CREDOR_COMPLEMENTO:-}
+      B3_CREDOR_BAIRRO: ${B3_CREDOR_BAIRRO:-}
+      B3_CREDOR_UF: ${B3_CREDOR_UF:-PI}
+      B3_CREDOR_MUNICIPIO_TOM: ${B3_CREDOR_MUNICIPIO_TOM:-}
+      B3_CREDOR_CEP: ${B3_CREDOR_CEP:-}
+      B3_CREDOR_TELEFONE: ${B3_CREDOR_TELEFONE:-}
+      B3_CIDADE_LIBERACAO: ${B3_CIDADE_LIBERACAO:-}
+      B3_UF_LICENCIAMENTO: ${B3_UF_LICENCIAMENTO:-PI}
       UPLOADS_DIR: /dados/uploads
       # Comprovantes das despesas: volume próprio, nunca servido em /arquivos (só com login).
       COMPROVANTES_DIR: /dados/comprovantes
@@ -70,6 +90,8 @@ services:
       - fotos:/dados/uploads
       - comprovantes:/dados/comprovantes
       - documentos:/dados/documentos
+      # Certificado da B3 (mTLS), só leitura. Fica no servidor, fora do git (ver .gitignore).
+      - ./segredos/b3:/segredos/b3:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/saude')"]
       interval: 10s
