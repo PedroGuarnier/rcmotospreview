@@ -897,6 +897,32 @@ export interface Inadimplencia {
   ilustrativo: boolean;
 }
 
+/** Carnê da loja com todas as parcelas pagas (aba Quitados). */
+export interface CarneQuitado {
+  venda_id: number;
+  veiculo_id: number;
+  veiculo: string;
+  cliente: ClienteCobranca;
+  data_venda: string;
+  parcelas_pagas: number;
+  valor_pago: string;
+  /** pagamento da última parcela */
+  quitado_em: string;
+  ilustrativa: boolean;
+  importada: boolean;
+}
+
+export interface Quitados {
+  /** null: todos os anos */
+  ano: number | null;
+  /** anos com alguma quitação, do mais novo ao mais antigo */
+  anos: number[];
+  quantidade: number;
+  total_pago: string;
+  itens: CarneQuitado[];
+  ilustrativo: boolean;
+}
+
 export interface ResumoCobranca {
   hoje: string;
   vencem_hoje: {

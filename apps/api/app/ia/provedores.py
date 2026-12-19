@@ -152,17 +152,24 @@ class ConversaGroq:
             corpo.update(tools=self.ferramentas, tool_choice="auto")
         if p.modelo.startswith("openai/gpt-oss"):
             corpo["reasoning_effort"] = p.esforco
-        try:
-            r = p.http.post(
-                GROQ_URL,
-                json=corpo,
-                headers={"Authorization": f"Bearer {p.chave}"},
-                timeout=timeout,
-            )
-        except httpx.TimeoutException as exc:
-            raise ErroIA("tempo") from exc
-        except httpx.HTTPError as exc:
-            raise ErroIA("conexao", type(exc).__name__) from exc
+        # O gpt-oss às vezes escreve a chamada de ferramenta fora do formato e o Groq devolve
+        # 400 "tool_use_failed"; a geração é aleatória, então uma segunda tentativa costuma
+        # passar. Só esse erro é repetido, e uma vez só.
+        for tentativa in (1, 2):
+            try:
+                r = p.http.post(
+                    GROQ_URL,
+                    json=corpo,
+                    headers={"Authorization": f"Bearer {p.chave}"},
+                    timeout=timeout,
+                )
+            except httpx.TimeoutException as exc:
+                raise ErroIA("tempo") from exc
+            except httpx.HTTPError as exc:
+                raise ErroIA("conexao", type(exc).__name__) from exc
+            if tentativa == 1 and _falha_de_ferramenta(r):
+                continue
+            break
         if r.status_code != 200:
             raise _erro_http(r)
         try:
@@ -215,6 +222,15 @@ class ConversaGroq:
             self.mensagens.append(
                 {"role": "tool", "tool_call_id": r.pedido_id, "content": r.conteudo}
             )
+
+
+def _falha_de_ferramenta(r: httpx.Response) -> bool:
+    if r.status_code != 400:
+        return False
+    try:
+        return (r.json().get("error") or {}).get("code") == "tool_use_failed"
+    except (ValueError, AttributeError):
+        return False
 
 
 def _erro_http(r: httpx.Response) -> ErroIA:

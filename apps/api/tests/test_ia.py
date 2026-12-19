@@ -293,10 +293,14 @@ def test_ferramentas_oferecidas_por_perfil(db):
     assert "consultar_resultado" in nomes[Perfil.gerente]  # custos + despesas
     # consultar_fipe: quem vê valores além da vitrine; consultar_metas: quem vê todas ou
     # acompanha a própria. O vendedor (07/12/2026) só consulta o estoque (preço de vitrine).
-    base = ["consultar_vendas", "consultar_estoque", "consultar_comissoes"]
+    # A cobrança (19/12/2026): em atraso, quitados e a receber, para quem vê a cobrança.
+    estoque = ["consultar_estoque", "consultar_veiculo"]
+    cobranca = ["consultar_inadimplencia", "consultar_quitados", "consultar_a_receber"]
+    base = ["consultar_vendas", *estoque, *cobranca, "consultar_comissoes"]
     # o financeiro vê despesas, mas não o lucro real (não vê custos)
     assert nomes[Perfil.financeiro] == [*base, "consultar_despesas", "consultar_fipe"]
-    assert nomes[Perfil.vendedor] == ["consultar_estoque"]
+    assert set(cobranca) <= set(nomes[Perfil.gerente])
+    assert nomes[Perfil.vendedor] == estoque
 
 
 def test_despesas_resultado_e_metas_respeitam_o_perfil(loja, db):
@@ -444,7 +448,7 @@ def test_vendedor_pergunta_e_ferramentas_respeitam_o_perfil(loja, ia, usuario_ve
     ]
     r = perguntar(vendedor, "quanto eu vendi em outubro?")
     assert r["origem"] == "ia"
-    assert ia.ferramentas_oferecidas() == ["consultar_estoque"]
+    assert ia.ferramentas_oferecidas() == ["consultar_estoque", "consultar_veiculo"]
     assert "perfil vendedor" in ia.sistema()
     assert "só o preço de venda (vitrine)" in ia.sistema()
     vendas, aportes = ia.resultados()
@@ -502,7 +506,7 @@ def test_resposta_vazia_e_cortada(dono, ia):
         (erro_http(401, "invalid_api_key"), "chave de acesso"),
         (erro_http(503), "fora do ar"),
         (erro_http(498, "capacity_exceeded"), "fora do ar"),
-        (erro_http(400, "tool_use_failed"), "problema na IA"),
+        (erro_http(400, "invalid_request_error"), "problema na IA"),  # tool_use_failed: repete
         (httpx.Response(200, text="não é json"), "problema na IA"),
         (httpx.ReadTimeout("lento"), "demorou demais"),
         (httpx.ConnectError("sem rede"), "falha de conexão"),

@@ -270,7 +270,9 @@ const GRUPOS: Grupo[] = [
     rotulo: "Financeiro",
     icone: "financeiro",
     abas: [
-      { href: "/cobranca", rotulo: "Cobrança", permissao: "cobranca.ver" },
+      // clientes em atraso (inadimplência, acordos) e quem terminou de pagar o carnê
+      { href: "/cobranca", rotulo: "Em atraso", permissao: "cobranca.ver" },
+      { href: "/quitados", rotulo: "Quitados", permissao: "cobranca.ver" },
       { href: "/financeiro", rotulo: "A receber", permissao: "cobranca.ver" },
       { href: "/despesas", rotulo: "Despesas", permissao: "despesas.ver" },
       { href: "/aportes", rotulo: "Aportes", permissao: "aportes.ver" },

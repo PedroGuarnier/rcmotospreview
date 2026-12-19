@@ -494,7 +494,9 @@ _NAO_SAO_MARCA = set(
     "vendi vendemos vendeu vendida vendido muda mude altera atualiza corrige troca baixa "
     "sobe tira remove coloca poe bota passa quanto quanta quantos quantas qual quais quem "
     "onde como porque pq kkk kkkk haha preciso quero pode posso tem teve valor preco "
-    "custo lucro margem promocao oferta estoque".split()
+    "custo lucro margem promocao oferta estoque voce vc eu tu ele ela nos me puxe puxa "
+    "puxar traga traz mostra mostre lista liste relatorio saber ver veja consulta consulte "
+    "cliente clientes".split()
 )
 
 _CAMPOS_REMOVIVEIS = {
@@ -643,6 +645,21 @@ _VARIOS = re.compile(
 _PERGUNTA = re.compile(
     r"^(?:quant[oa]s?|qual|quais|quem|quando|onde|cade|me mostra|mostra|mostrar|mostre|"
     r"lista|listar|liste|relatorio|resumo|tem quant|tem algum[a]?|temos algum[a]?)\b"
+)
+# Pedido de informação, sem "?": "quero saber os clientes em atraso", "você puxe um relatório
+# das motos", "me manda a lista de quem quitou". Nunca é cadastro nem resposta a uma pergunta
+# do cadastro/venda: vai para a IA (com a pendência repetida depois).
+_CONSULTA = re.compile(
+    r"^(?:(?:oi|ola|opa|ei|irmao|mano|bom dia|boa tarde|boa noite|por favor|pf|pfv|"
+    r"assistente|entao|e|ai|agora)\s+)*"
+    r"(?:(?:voce|vc|tu)\s+)?"
+    r"(?:(?:pode|poderia|podia|consegue|conseguiria|da (?:pra|para)|tem como|quero|queria|"
+    r"gostaria de|preciso|precisava|vamos|bora)\s+)?"
+    r"(?:(?:me|nos)\s+)?"
+    r"(?:saber|ver|veja|consult\w*|pux\w*|traga|trazer|traz|tras|mostr\w*|list\w*|"
+    r"(?:um |o |uma |a )?relatorio|(?:uma |a )lista|"
+    r"(?<=me )(?:manda|mande|mandar|passa|passe|passar|envia|envie|enviar|diz|diga|dizer|"
+    r"fala|fale|falar|informa|informe|informar))\b"
 )
 # o que uma pergunta sobre o estoque pode citar sem virar cadastro ("tem CG 160 vermelha?")
 _DESCRITIVOS = {"situacao", "tipo", "marca", "modelo", "cor", "ano_fabricacao", "ano_modelo"}
@@ -2274,6 +2291,8 @@ class _Leitor:
             i += 1
         if i >= len(toks) or not toks[i].palavra or toks[i].t in _PARADAS:
             return
+        if toks[i].t in _NAO_SAO_MARCA:  # "você puxe…" não é marca nem modelo
+            return
         if alvo == "marca":
             campos["marca"] = _bonito(self.trecho(i, i + 1))
             self.usar(i, i + 1)
@@ -2354,6 +2373,14 @@ class _Leitor:
         resto = _so_palavras(m[1]) if m else ""
         if _CANCELAR.fullmatch(limpo) or _CANCELAR.fullmatch(resto):
             r.intencao = "cancelar"
+            return r
+        if (
+            _CONSULTA.match(limpo)
+            and not _AJUDA.search(limpo)
+            and not _EDICAO_MARCA.search(limpo)  # "me passa a CG pra venda" é alteração
+        ):
+            r.intencao = "fora_escopo"  # pedido de informação: é da IA, não do cadastro
+            r.venda = False
             return r
         sim = _afirma(limpo) or _afirma(resto)
         nao = _nega(limpo) and not sim
@@ -2754,7 +2781,7 @@ def conversar(
     """
     modo = estado.modo if estado else None
     if modo in ("venda", "edicao"):  # venda ou alteração em andamento
-        return _conversar_acao(db, usuario, mensagem, estado, modo)
+        return _conversar_acao(db, usuario, mensagem, estado, modo, perguntas=perguntas)
     ano_maximo = hoje().year + 1
     rascunho: dict[str, Any] = estado.rascunho.model_dump(exclude_none=True) if estado else {}
     pode_cadastrar = pode(usuario, P.estoque_editar)
@@ -3082,13 +3109,14 @@ def _conversar_acao(
     estado: schemas.AssistenteEstado | None,
     modo: str,
     lido: Interpretacao | None = None,
+    perguntas: Callable[[Interpretacao], str | None] | None = None,
 ) -> schemas.AssistenteResposta:
     """Venda e alteração de veículo por mensagem (app/assistente_venda.py e
     app/assistente_edicao.py). Import aqui: aqueles módulos importam este."""
     if modo == "venda":
         from app.assistente_venda import conversar_venda
 
-        return conversar_venda(db, usuario, mensagem, estado, lido)
+        return conversar_venda(db, usuario, mensagem, estado, lido, perguntas)
     from app.assistente_edicao import conversar_edicao
 
-    return conversar_edicao(db, usuario, mensagem, estado, lido)
+    return conversar_edicao(db, usuario, mensagem, estado, lido, perguntas)

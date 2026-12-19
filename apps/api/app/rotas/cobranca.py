@@ -296,6 +296,75 @@ def inadimplencia(
     )
 
 
+def quitados(db: Session, usuario: Usuario, ano: int | None) -> schemas.Quitados:
+    """Carnês quitados: todas as parcelas pagas (as canceladas por acordo não contam), venda
+    ativa. Quitado em = pagamento da última parcela; `ano` filtra por essa data."""
+    paga = Parcela.situacao == SituacaoParcela.paga
+    quitado_em = func.max(func.coalesce(Parcela.pago_em, Parcela.vencimento)).filter(paga)
+    por_venda = (
+        select(
+            Parcela.venda_id.label("venda_id"),
+            quitado_em.label("quitado_em"),
+            func.count(Parcela.id).filter(paga).label("pagas"),
+            func.coalesce(
+                func.sum(func.coalesce(Parcela.valor_pago, Parcela.valor)).filter(paga), 0
+            ).label("valor_pago"),
+        )
+        .group_by(Parcela.venda_id)
+        .having(func.count(Parcela.id).filter(Parcela.situacao.in_(PARCELA_EM_ABERTO)) == 0)
+        .having(func.count(Parcela.id).filter(paga) > 0)
+        .subquery()
+    )
+    linhas = db.execute(
+        select(Venda, Cobranca, por_venda.c.quitado_em, por_venda.c.pagas, por_venda.c.valor_pago)
+        .join(por_venda, por_venda.c.venda_id == Venda.id)
+        .join(Cobranca, Cobranca.venda_id == Venda.id)
+        .where(
+            Venda.status == StatusVenda.ativa,
+            Cobranca.status != StatusCobranca.cancelada,
+            filtro_importadas(usuario),
+        )
+        .options(selectinload(Venda.cliente), selectinload(Venda.veiculo))
+        .order_by(por_venda.c.quitado_em.desc(), Venda.id.desc())
+    ).all()
+    anos = sorted({linha.quitado_em.year for linha in linhas}, reverse=True)
+    itens = [
+        schemas.CarneQuitado(
+            venda_id=venda.id,
+            veiculo_id=venda.veiculo_id,
+            veiculo=venda.veiculo.descricao,
+            cliente=_cliente_out(venda.cliente),
+            data_venda=venda.data_venda,
+            parcelas_pagas=pagas,
+            valor_pago=Decimal(valor_pago).quantize(Decimal("0.01")),
+            quitado_em=dia,
+            ilustrativa=cobranca.ilustrativa,
+            importada=venda.importada,
+        )
+        for venda, cobranca, dia, pagas, valor_pago in linhas
+        if ano is None or dia.year == ano
+    ]
+    return schemas.Quitados(
+        ano=ano,
+        anos=anos,
+        quantidade=len(itens),
+        total_pago=sum((i.valor_pago for i in itens), ZERO),
+        itens=itens,
+        ilustrativo=any(i.ilustrativa for i in itens),
+    )
+
+
+@router.get("/quitados", response_model=schemas.Quitados)
+def ver_quitados(
+    ano: int | None = Query(None, ge=2000, le=2100, description="padrão: o ano atual"),
+    todos: bool = Query(False, description="todos os anos"),
+    usuario: Usuario = Depends(exigir(P.cobranca_ver)),
+    db: Session = Depends(obter_db),
+):
+    """Quem quitou o carnê (todas as parcelas pagas), no ano ou em todos."""
+    return quitados(db, usuario, None if todos else (ano or hoje().year))
+
+
 @router.get("/resumo", response_model=schemas.ResumoCobranca)
 def resumo(
     usuario: Usuario = Depends(exigir(P.cobranca_ver)),

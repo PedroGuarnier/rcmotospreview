@@ -1440,6 +1440,30 @@ class Inadimplencia(BaseModel):
     ilustrativo: bool  # há dados de demonstração na lista
 
 
+class CarneQuitado(BaseModel):
+    """Carnê da loja com todas as parcelas pagas (nenhuma em aberto)."""
+
+    venda_id: int
+    veiculo_id: int
+    veiculo: str
+    cliente: ClienteCobranca
+    data_venda: date
+    parcelas_pagas: int
+    valor_pago: Decimal  # o que o Asaas confirmou (ou o valor da parcela, sem o pago)
+    quitado_em: date  # pagamento da última parcela
+    ilustrativa: bool
+    importada: bool = False
+
+
+class Quitados(BaseModel):
+    ano: int | None  # None: todos os anos
+    anos: list[int]  # anos com alguma quitação, do mais novo ao mais antigo
+    quantidade: int
+    total_pago: Decimal
+    itens: list[CarneQuitado]  # o mais recente primeiro
+    ilustrativo: bool
+
+
 class ParcelaDoDia(BaseModel):
     parcela_id: int
     venda_id: int

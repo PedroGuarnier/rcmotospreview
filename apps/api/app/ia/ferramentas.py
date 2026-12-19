@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import despesas as svc_despesas
+from app import linha as svc_linha
 from app import metas as svc_metas
 from app import resultado as svc_resultado
 from app import schemas
@@ -40,6 +41,7 @@ from app.models import (
 )
 from app.permissoes import VALORES_ALEM_DA_VITRINE, P, pode
 from app.rotas import aportes as rotas_aportes
+from app.rotas import cobranca as rotas_cobranca
 from app.rotas import comissoes as rotas_comissoes
 from app.rotas import despesas as rotas_despesas
 from app.rotas import metas as rotas_metas
@@ -49,6 +51,10 @@ from app.rotas import vendas as rotas_vendas
 from app.tempo import hoje
 
 MAX_LISTA = 20  # itens de lista devolvidos ao modelo (o total vem sempre completo)
+# Estoque e cobrança: a loja quer a lista inteira ("tudo o que tiver no estoque"); estes limites
+# só seguram um estoque ou uma inadimplência fora do normal.
+MAX_ESTOQUE = 80
+MAX_COBRANCA = 60
 MAX_DIAS_PERIODO = 3 * 366
 ZERO = Decimal("0.00")
 
@@ -285,22 +291,7 @@ def consultar_estoque(db: Session, usuario: Usuario, entrada: dict) -> dict:
     for v in veiculos:
         contagem[SITUACAO[v.situacao]] = contagem.get(SITUACAO[v.situacao], 0) + 1
     a_venda = [v for v in veiculos if v.situacao == Situacao.a_venda and v.preco_venda]
-    lista = [
-        _limpo(
-            {
-                "veiculo": v.descricao,
-                "tipo": v.tipo.value,
-                "cor": v.cor,
-                "km": v.km,
-                "situacao": SITUACAO[v.situacao],
-                "dias_na_situacao": v.dias_na_situacao,
-                "preco_venda": reais(v.preco_venda),
-                "custo_total": reais(v.custo_total) if ve_custos else None,
-                "lucro_previsto": reais(v.lucro_previsto) if ve_custos else None,
-            }
-        )
-        for v in veiculos[:MAX_LISTA]
-    ]
+    lista = [_veiculo_da_lista(v, ve_custos) for v in veiculos[:MAX_ESTOQUE]]
     return _limpo(
         {
             "grupo": grupo,
@@ -319,8 +310,249 @@ def consultar_estoque(db: Session, usuario: Usuario, entrada: dict) -> dict:
             else None,
             "observacao": None if ve_custos else "este perfil não vê valor de compra nem custos",
             "alerta_parado_dias": obter_config().dias_parado_alerta,
+            "sem_preco_de_venda": sum(v.preco_venda is None for v in veiculos) or None,
+            "sem_valor_de_compra": sum(v.falta_valor_compra for v in veiculos) or None,
+            "sem_foto": sum(v.foto_capa is None for v in veiculos) or None,
             "lista": lista,
-            "lista_incompleta": len(veiculos) > MAX_LISTA or None,
+            "lista_incompleta": len(veiculos) > MAX_ESTOQUE or None,
+        }
+    )
+
+
+def _ano(v: schemas.VeiculoOut) -> str | None:
+    if v.ano_fabricacao and v.ano_modelo and v.ano_fabricacao != v.ano_modelo:
+        return f"{v.ano_fabricacao}/{v.ano_modelo}"
+    return str(v.ano_modelo or v.ano_fabricacao) if (v.ano_modelo or v.ano_fabricacao) else None
+
+
+def _veiculo_da_lista(v: schemas.VeiculoOut, ve_custos: bool) -> dict:
+    """Um veículo como a tela de Estoque mostra para o perfil (custos só com `custos.ver`)."""
+    return _limpo(
+        {
+            "id": v.id,
+            "veiculo": v.descricao,
+            "tipo": v.tipo.value,
+            "marca": v.marca,
+            "modelo": v.modelo,
+            "ano": _ano(v),
+            "cor": v.cor,
+            "km": v.km,
+            "placa": v.placa,
+            "situacao": SITUACAO[v.situacao],
+            "na_situacao_desde": data_br(v.situacao_desde.date()),
+            "dias_na_situacao": v.dias_na_situacao,
+            "preco_venda": reais(v.preco_venda) or "sem preço definido",
+            "preco_aparece_no_site": v.mostrar_preco if v.situacao == Situacao.a_venda else None,
+            "tem_foto": v.foto_capa is not None,
+            "laudo_de_procedencia": "válido" if v.laudo_valido else "sem laudo válido",
+            "valor_compra": (reais(v.valor_compra) or "não informado" if ve_custos else None),
+            "falta_valor_compra": v.falta_valor_compra or None,
+            "custos_extras": reais(v.total_custos) if ve_custos else None,
+            "custo_total": reais(v.custo_total) if ve_custos else None,
+            "lucro_previsto": reais(v.lucro_previsto) if ve_custos else None,
+        }
+    )
+
+
+def consultar_veiculo(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    """A ficha de um veículo (a mesma da tela): pelo id ou por placa/marca/modelo/cor."""
+    if not pode(usuario, P.estoque_ver):
+        raise ErroFerramenta("Este perfil não tem acesso ao estoque.")
+    veiculo_id = entrada.get("id")
+    if veiculo_id is None:
+        busca = " ".join(
+            t.replace("-", "") if _PLACA.match(t) else t
+            for t in str(entrada.get("busca") or "").split()
+        )
+        if not busca:
+            raise ErroFerramenta("Informe o id do veículo ou a placa, marca, modelo ou cor.")
+        achados = rotas_veiculos.listar(busca=busca, usuario=usuario, db=db)
+        if not achados:
+            raise ErroFerramenta(f"Nenhum veículo encontrado com “{busca}”.")
+        if len(achados) > 1:
+            return {
+                "aviso": "Mais de um veículo encontrado: diga qual (pelo id) ou use a lista.",
+                "veiculos": [
+                    _veiculo_da_lista(schemas.VeiculoOut(**v), pode(usuario, P.custos_ver))
+                    for v in achados[:MAX_LISTA]
+                ],
+            }
+        veiculo_id = achados[0]["id"]
+    if not isinstance(veiculo_id, int):
+        raise ErroFerramenta("id inválido.")
+    veiculo = db.get(Veiculo, veiculo_id)
+    if veiculo is None or (veiculo.importado and not pode(usuario, P.asaas_importadas)):
+        raise ErroFerramenta("Veículo não encontrado.")
+    d = rotas_veiculos._detalhe(veiculo, usuario)  # o que a ficha mostra para o perfil
+    ve_custos = pode(usuario, P.custos_ver)
+    dados = _veiculo_da_lista(d, ve_custos)
+    dados.update(
+        _limpo(
+            {
+                "chassi": d.chassi,
+                "renavam": d.renavam,
+                "data_compra": data_br(d.data_compra) if d.data_compra else None,
+                "observacoes": d.observacoes,
+                "fotos": len(d.fotos),
+                "custos": [
+                    {
+                        "data": data_br(c.data),
+                        "tipo": c.tipo.value,
+                        "descricao": c.descricao,
+                        "valor": reais(c.valor),
+                    }
+                    for c in d.custos
+                ]
+                or "nenhum lançado"
+                if d.custos is not None
+                else None,
+                "imposto_previsto_se_vender_pelo_preco": reais(d.imposto_previsto),
+                "fipe": _limpo(
+                    {
+                        "descricao": d.fipe_descricao,
+                        "valor": reais(d.fipe_valor),
+                        "referencia": d.fipe_referencia,
+                    }
+                )
+                or None,
+            }
+        )
+    )
+    if pode(usuario, P.quadro_ver):  # débitos têm valor: só quem vê a linha do veículo
+        abertos = svc_linha.debitos_abertos(db, veiculo.id)
+        dados["debitos_em_aberto"] = [
+            {"descricao": x.descricao, "valor": reais(x.valor), "prazo": data_br(x.prazo)}
+            for x in abertos
+        ] or "nenhum"
+    if d.venda is not None:  # só vem para quem acompanha a venda
+        dados["venda"] = _limpo(
+            {
+                "data": data_br(d.venda.data_venda),
+                "valor": reais(d.venda.valor),
+                "forma": FORMA[d.venda.forma],
+                "comprador": d.venda.cliente.nome,
+                "vendedor": d.venda.vendedor.nome,
+                "lucro": reais(d.venda.lucro),
+            }
+        )
+    return dados
+
+
+# ---- Cobrança: quem está em atraso, quem quitou, a receber e recebido
+
+
+def consultar_inadimplencia(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    if not pode(usuario, P.cobranca_ver):
+        raise ErroFerramenta("Este perfil não tem acesso à cobrança.")
+    minimo = entrada.get("dias_minimos")
+    if minimo is not None and (not isinstance(minimo, int) or minimo < 0):
+        raise ErroFerramenta("dias_minimos deve ser um número inteiro de dias.")
+    nome = str(entrada.get("cliente") or "").strip().lower()
+    inad = rotas_cobranca.inadimplencia(usuario=usuario, db=db)  # a tela de Cobrança
+    devedores = [
+        d
+        for d in inad.devedores
+        if (minimo is None or d.dias_atraso >= minimo)
+        and (not nome or nome in d.cliente.nome.lower())
+    ]
+    return _limpo(
+        {
+            "hoje": data_br(inad.hoje),
+            "clientes_em_atraso": len({d.cliente.id for d in devedores}),
+            "vendas_em_atraso": len(devedores),
+            "total_atrasado": reais(sum((d.valor_atrasado for d in devedores), ZERO)),
+            "observacao": "inclui dados ilustrativos (demonstração)" if inad.ilustrativo else None,
+            "lista": [
+                _limpo(
+                    {
+                        "cliente": d.cliente.nome,
+                        "telefone": d.cliente.telefone,
+                        "veiculo": d.veiculo,
+                        "parcelas_atrasadas": d.parcelas_atrasadas,
+                        "valor_atrasado": reais(d.valor_atrasado),
+                        "dias_de_atraso": d.dias_atraso,
+                        "vencida_desde": data_br(d.primeira_vencida),
+                        "promessa_de_pagamento_ate": data_br(d.promessa_ate)
+                        if d.promessa_ate
+                        else None,
+                        "acordo": d.acordo_status.value if d.acordo_status else None,
+                        "contestada": d.contestada or None,
+                        "regua_pausada": d.regua_pausada or None,
+                        "nao_quer_mensagens": d.cliente.cobranca_optout or None,
+                    }
+                )
+                for d in devedores[:MAX_COBRANCA]
+            ],
+            "lista_incompleta": len(devedores) > MAX_COBRANCA or None,
+        }
+    )
+
+
+def consultar_quitados(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    if not pode(usuario, P.cobranca_ver):
+        raise ErroFerramenta("Este perfil não tem acesso à cobrança.")
+    todos = bool(entrada.get("todos_os_anos"))
+    ano = entrada.get("ano")
+    if ano is not None and (not isinstance(ano, int) or not 2000 <= ano <= 2100):
+        raise ErroFerramenta("ano inválido.")
+    q = rotas_cobranca.quitados(db, usuario, None if todos else (ano or hoje().year))
+    return _limpo(
+        {
+            "periodo": "todos os anos" if q.ano is None else f"quitados em {q.ano}",
+            "regra": "carnê da loja com todas as parcelas pagas; data = pagamento da última",
+            "quantidade": q.quantidade,
+            "total_pago_nesses_carnes": reais(q.total_pago),
+            "anos_com_quitacao": q.anos,
+            "observacao": "inclui dados ilustrativos (demonstração)" if q.ilustrativo else None,
+            "lista": [
+                {
+                    "cliente": i.cliente.nome,
+                    "veiculo": i.veiculo,
+                    "data_venda": data_br(i.data_venda),
+                    "quitado_em": data_br(i.quitado_em),
+                    "parcelas_pagas": i.parcelas_pagas,
+                    "valor_pago": reais(i.valor_pago),
+                }
+                for i in q.itens[:MAX_COBRANCA]
+            ],
+            "lista_incompleta": q.quantidade > MAX_COBRANCA or None,
+        }
+    )
+
+
+def consultar_a_receber(db: Session, usuario: Usuario, entrada: dict) -> dict:
+    if not pode(usuario, P.cobranca_ver):
+        raise ErroFerramenta("Este perfil não tem acesso à cobrança.")
+    mes = _mes(entrada)
+    f = rotas_cobranca.financeiro(mes=mes, usuario=usuario, db=db)  # a tela A receber
+    return _limpo(
+        {
+            "hoje": data_br(f.hoje),
+            "a_receber_ate": data_br(f.ate),
+            "a_receber_total": reais(f.a_receber_total),
+            "a_receber_este_mes": reais(f.a_receber_mes_atual),
+            "a_receber_mes_que_vem": reais(f.a_receber_mes_que_vem),
+            "em_atraso": reais(f.em_atraso_total),
+            "recebido_no_mes": {"mes": _mes_br(f.mes), "total": reais(f.recebido_total)},
+            "a_receber_por_venda": [
+                {
+                    "cliente": x.cliente,
+                    "veiculo": x.veiculo,
+                    "parcelas": x.parcelas,
+                    "valor": reais(x.valor),
+                }
+                for x in f.a_receber[:MAX_LISTA]
+            ],
+            "recebido_por_venda": [
+                {
+                    "cliente": x.cliente,
+                    "veiculo": x.veiculo,
+                    "parcelas": x.parcelas,
+                    "valor": reais(x.valor),
+                }
+                for x in f.recebido[:MAX_LISTA]
+            ],
+            "observacao": "inclui dados ilustrativos (demonstração)" if f.ilustrativo else None,
         }
     )
 
@@ -692,9 +924,12 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
     Ferramenta(
         "consultar_estoque",
         "Veículos do estoque (ou vendidos) com filtros: quantidade por situação e tipo, valor "
-        "anunciado, valor investido (só se o perfil vê custos) e a lista dos veículos, com "
-        "preço, km, cor, situação e dias parado na situação. Também serve para achar um veículo "
-        "por marca, modelo, placa ou cor.",
+        "anunciado, valor investido (só se o perfil vê custos), quantos estão sem preço, sem "
+        "valor de compra ou sem foto, e a lista completa dos veículos com id, marca, modelo, "
+        "ano, cor, km, placa, situação, desde quando e dias parado, preço (e se aparece no "
+        "site), foto, laudo e, se o perfil vê custos, valor de compra, custos e lucro previsto. "
+        "Responde qualquer pergunta sobre o estoque (mais barato, mais antigo, por cor, por "
+        "ano...). Para os detalhes de um veículo, use consultar_veiculo.",
         {
             "grupo": {
                 "type": "string",
@@ -712,6 +947,61 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         (),
         consultar_estoque,
         P.estoque_ver,
+    ),
+    Ferramenta(
+        "consultar_veiculo",
+        "A ficha completa de UM veículo, como a tela mostra para o perfil: ano, cor, km, "
+        "placa, chassi, RENAVAM, data da compra, observações, preço, fotos, laudo, FIPE "
+        "guardada, custos lançados e valor de compra (só se o perfil vê custos), débitos em "
+        "aberto e a venda (se houver e o perfil acompanha). Pelo id (da lista do estoque) ou "
+        "por placa/marca/modelo/cor; se achar vários, devolve a lista para escolher.",
+        {
+            "id": {"type": "integer", "description": "id do veículo"},
+            "busca": {"type": "string", "description": "placa, marca, modelo ou cor"},
+        },
+        (),
+        consultar_veiculo,
+        P.estoque_ver,
+    ),
+    Ferramenta(
+        "consultar_inadimplencia",
+        "Clientes em atraso (inadimplência), como a tela de Cobrança: quem deve, telefone, "
+        "veículo, parcelas atrasadas, valor atrasado, há quantos dias, promessa de pagamento, "
+        "acordo e contestação; com o total. Use para 'quem está devendo', 'clientes em "
+        "atraso', 'relatório de inadimplência'.",
+        {
+            "dias_minimos": {
+                "type": "integer",
+                "description": "só quem está em atraso há pelo menos N dias",
+            },
+            "cliente": {"type": "string", "description": "nome ou parte do nome do cliente"},
+        },
+        (),
+        consultar_inadimplencia,
+        P.cobranca_ver,
+    ),
+    Ferramenta(
+        "consultar_quitados",
+        "Clientes que quitaram o carnê da loja (todas as parcelas pagas), com a data da "
+        "quitação (pagamento da última parcela), o veículo e o valor pago. Padrão: os que "
+        "quitaram no ano atual. Use para 'quem quitou este ano', 'quitamento', 'quem terminou "
+        "de pagar'.",
+        {
+            "ano": {"type": "integer", "description": "ano da quitação; padrão: o atual"},
+            "todos_os_anos": {"type": "boolean", "description": "true: todos os anos"},
+        },
+        (),
+        consultar_quitados,
+        P.cobranca_ver,
+    ),
+    Ferramenta(
+        "consultar_a_receber",
+        "Parcelas a receber (deste mês e do mês que vem), o total em atraso e o recebido num "
+        "mês (o que o Asaas confirmou), por venda, como a tela A receber.",
+        {"mes": {"type": "string", "description": "AAAA-MM do recebido; padrão: mês atual"}},
+        (),
+        consultar_a_receber,
+        P.cobranca_ver,
     ),
     Ferramenta(
         "consultar_comissoes",

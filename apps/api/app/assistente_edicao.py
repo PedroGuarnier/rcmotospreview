@@ -6,6 +6,7 @@ confirmação e grava pelo mesmo caminho do formulário (`atualizar_veiculo`): m
 (à venda exige preço, etapa de vendido só pela venda) e o mesmo audit log.
 """
 
+from collections.abc import Callable
 from typing import Any, get_args
 
 from fastapi import HTTPException
@@ -87,6 +88,7 @@ def conversar_edicao(
     mensagem: str,
     estado: schemas.AssistenteEstado | None,
     lido: Interpretacao | None = None,
+    pergunta_ia: Callable[[Interpretacao], str | None] | None = None,
 ) -> schemas.AssistenteResposta:
     """Uma rodada da alteração por mensagem. `lido` vem pronto quando a alteração começa."""
     continuando = estado is not None and estado.modo == "edicao" and estado.edicao is not None
@@ -295,6 +297,12 @@ def conversar_edicao(
             return responder(None)
         paragrafos.append("Tudo bem, não mudei nada.")
         return seguir()
+    if lido.intencao == "fora_escopo" and pergunta_ia is not None:
+        texto = pergunta_ia(lido)  # pergunta no meio da alteração: a IA responde, ela continua
+        if texto:
+            paragrafos.append(texto)
+            paragrafos.append("Sobre a alteração em andamento:")
+            return seguir()
     if lido.intencao not in ("edicao", "cadastro"):
         paragrafos.append(
             "Não entendi essa mensagem. Sobre a alteração em andamento: diga o que mudar, "

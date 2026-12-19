@@ -6,6 +6,7 @@ confirmação e grava pelo mesmo serviço da tela (`servicos.registrar_venda`): 
 mesmo audit log. Nada é gravado antes do "sim".
 """
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException
@@ -142,6 +143,7 @@ def conversar_venda(
     mensagem: str,
     estado: schemas.AssistenteEstado | None,
     lido: Interpretacao | None = None,
+    pergunta_ia: Callable[[Interpretacao], str | None] | None = None,
 ) -> schemas.AssistenteResposta:
     """Uma rodada da venda por mensagem. `lido` vem pronto quando a venda começa agora."""
     continuando = estado is not None and estado.modo == "venda"
@@ -556,6 +558,12 @@ def conversar_venda(
     if lido.intencao == "ajuda":
         paragrafos.append(texto_ajuda())
         return seguir()
+    if lido.intencao == "fora_escopo" and pergunta_ia is not None:
+        texto = pergunta_ia(lido)  # pergunta no meio da venda: a IA responde, a venda continua
+        if texto:
+            paragrafos.append(texto)
+            paragrafos.append("Sobre a venda em andamento:")
+            return seguir()
     if lido.intencao != "venda":
         paragrafos.append(
             "Não entendi essa mensagem. Sobre a venda em andamento: responda o que perguntei, "

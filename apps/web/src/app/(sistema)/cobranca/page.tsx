@@ -156,7 +156,7 @@ function Conteudo() {
           )
         }
       >
-        Inadimplência
+        Em atraso
       </Titulo>
       <div className="mb-4 space-y-3 empty:hidden lg:mb-6">
         <Aviso>{conciliar.erro}</Aviso>
