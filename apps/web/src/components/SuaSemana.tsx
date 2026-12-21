@@ -206,6 +206,7 @@ export function PainelSemana({
             venda: r.venda,
             duplicado: r.duplicado,
             ia: r.origem === "ia",
+            relatorio: r.relatorio,
           },
         ],
         estado: r.estado,
@@ -379,18 +380,29 @@ export function PainelSemana({
                           {m.texto}
                         </p>
                       ) : (
-                        <p
-                          key={m.id}
-                          role={m.de === "sistema" ? "alert" : undefined}
-                          className={`w-fit max-w-[92%] whitespace-pre-line break-words rounded-bloco rounded-tl-md px-3.5 py-2.5 text-sm ${
-                            m.de === "sistema"
-                              ? "bg-vermelho/10 text-vermelho"
-                              : "bg-white"
-                          }`}
-                        >
-                          <span className="sr-only">Assistente: </span>
-                          {m.texto}
-                        </p>
+                        <div key={m.id} className="space-y-1.5">
+                          <p
+                            role={m.de === "sistema" ? "alert" : undefined}
+                            className={`w-fit max-w-[92%] whitespace-pre-line break-words rounded-bloco rounded-tl-md px-3.5 py-2.5 text-sm ${
+                              m.de === "sistema"
+                                ? "bg-vermelho/10 text-vermelho"
+                                : "bg-white"
+                            }`}
+                          >
+                            <span className="sr-only">Assistente: </span>
+                            {m.texto}
+                          </p>
+                          {m.relatorio && (
+                            // a conversa é a mesma do Assistente: lá a tabela aparece inteira
+                            <Link
+                              href="/assistente"
+                              className="inline-block text-sm font-semibold text-azul underline underline-offset-4"
+                            >
+                              Ver a tabela ({m.relatorio.linhas.length}{" "}
+                              {m.relatorio.linhas.length === 1 ? "linha" : "linhas"}) no Assistente
+                            </Link>
+                          )}
+                        </div>
                       ),
                     )}
                     {enviando && (

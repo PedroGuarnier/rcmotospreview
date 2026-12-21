@@ -177,7 +177,7 @@ openssl rand -hex 32
 | `DADOS_DEMO` | `false` | `true` é recusado em produção |
 | `PROCEDENCIA_PROVEDOR` | vazio ou `consultarplaca` | `demonstracao` é recusado em produção |
 | `CONSULTARPLACA_EMAIL`, `CONSULTARPLACA_API_KEY` | conta da loja | seção 11 |
-| `IA_PROVEDOR` + `GROQ_API_KEY` ou `ANTHROPIC_API_KEY` | conta da loja | seção 10 |
+| `IA_PROVEDOR` + `ANTHROPIC_API_KEY` (e `GROQ_API_KEY`, do áudio e reserva) | conta da loja | seção 10 |
 | `ASAAS_URL` | `https://api.asaas.com/v3` | sandbox em produção só gera aviso (seção 9) |
 | `ASAAS_API_KEY` | chave de **produção** da conta da loja | a do sandbox não vale |
 | `ASAAS_WEBHOOK_TOKEN` | `openssl rand -hex 32` | o mesmo valor vai no cadastro do webhook |
@@ -278,13 +278,23 @@ Pode rodar de novo: o veículo que já está no estoque é pulado.
 > Não registre vendas parceladas reais enquanto o sistema estiver no sandbox; se registrou, fale
 > com o desenvolvedor antes de trocar (os carnês precisam ser criados de novo na conta real).
 
-## 10. IA do assistente (Groq ou Anthropic)
+## 10. IA do assistente (Anthropic ou Groq)
 
-- **Groq** (padrão; tem camada gratuita): conta da loja em console.groq.com → API Keys →
-  `IA_PROVEDOR=groq`, `GROQ_API_KEY=...`.
-- **Anthropic** (Claude, pago por uso): conta da loja em console.anthropic.com, com cartão da
-  loja e limite de gasto mensal configurado → `IA_PROVEDOR=anthropic`, `ANTHROPIC_API_KEY=...`.
+- **Anthropic** (Claude Haiku 5.5, pago por uso; o recomendado desde 21/12/2026): conta da loja
+  em platform.claude.com, com cartão da loja, créditos e limite de gasto mensal configurado →
+  API Keys → no `.env` do servidor, `IA_PROVEDOR=anthropic` e `ANTHROPIC_API_KEY=...` (edite
+  com `nano .env`; a chave nunca vai para o git nem para conversa). Cada pergunta custa uma
+  fração de centavo.
+- **Groq** (tem camada gratuita, com limite baixo: cerca de 8 mil tokens por minuto, e um
+  relatório usa uns 5 mil, então a 2ª pergunta seguida já pede "espere um minuto"): conta da
+  loja em console.groq.com → API Keys → `GROQ_API_KEY=...`. **Mantenha a `GROQ_API_KEY` mesmo
+  usando a Anthropic**: ela liga o áudio (Whisper) e fica de reserva das perguntas.
+- Com as duas chaves, o provedor que não é o do `IA_PROVEDOR` responde quando o principal dá
+  limite, falta de crédito, chave recusada ou fora do ar (o log da API mostra
+  `respondendo pelo ...`).
 - `IA_MODELO` vazio usa o padrão de cada provedor. Depois: `docker compose up -d api`.
+- Conferir sem mostrar a chave:
+  `docker compose exec api python -c "import os; print(os.environ['IA_PROVEDOR'], len(os.environ['ANTHROPIC_API_KEY']))"`
 - Sem chave, o assistente continua cadastrando por mensagem e avisa que as perguntas estão
   desligadas.
 

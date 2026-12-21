@@ -1275,6 +1275,19 @@ class AssistenteDuplicado(BaseModel):
     campo: Literal["placa", "chassi"]
 
 
+class AssistenteRelatorio(BaseModel):
+    """Tabela completa de um relatório pedido à IA (em atraso, quitados, a receber, estoque).
+
+    Sai direto da consulta ao banco, não do texto do modelo: os números são os da tela."""
+
+    titulo: str
+    colunas: list[str]
+    linhas: list[list[str]]  # já formatadas (R$ 1.234,56, DD/MM/AAAA); "" = vazio
+    rodape: str | None = None  # totais ("12 clientes · R$ 8.400,00 em atraso")
+    tela: str | None = None  # endereço da tela com os mesmos dados ("/cobranca")
+    tela_nome: str | None = None  # "Em atraso"
+
+
 class AssistenteResposta(BaseModel):
     resposta: str  # texto simples, com quebras de linha
     estado: AssistenteEstado
@@ -1289,6 +1302,7 @@ class AssistenteResposta(BaseModel):
     origem: Literal["regras", "ia"] = "regras"  # "ia": resposta de pergunta sobre o negócio
     venda: AssistenteVendaRegistrada | None = None  # quando acao == "registrado"
     opcoes: list[AssistenteOpcao] = Field(default_factory=list)
+    relatorio: AssistenteRelatorio | None = None  # resposta da IA a um pedido de relatório
 
 
 # ---------- Cobrança (parcelado na loja, Asaas, régua)

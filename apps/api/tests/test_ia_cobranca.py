@@ -19,7 +19,7 @@ from app.tempo import hoje
 from tests.conftest import novo_veiculo
 from tests.test_assistente_conversa import Conversa, ficha
 from tests.test_cobranca import asaas_falso, venda_parcelada  # noqa: F401 (fixture)
-from tests.test_ia import erro_http, ia, perguntar, texto  # noqa: F401 (fixture)
+from tests.test_ia import erro_http, ia, pedir, perguntar, texto  # noqa: F401 (fixture)
 
 
 def rodar(db, quem: Usuario, nome: str, entrada: dict) -> tuple[dict, bool]:
@@ -212,3 +212,90 @@ def test_chamada_de_ferramenta_mal_formada_e_repetida_uma_vez(dono, ia):  # noqa
     ia.roteiro = [erro_http(400, "tool_use_failed"), erro_http(400, "tool_use_failed")]
     r = perguntar(dono, "quem está em atraso?")
     assert "problema na IA" in r["resposta"] and len(ia.corpos) == 4  # não insiste mais
+
+
+# ---------------------------------------------------------------------------------------
+# Relatório em tabela (21/12/2026): a lista completa sai da consulta, não do texto da IA
+# ---------------------------------------------------------------------------------------
+
+
+def tabela(db, quem: Usuario, nome: str, entrada: dict):
+    feito = ferramentas.executar_completo(db, quem, nome, entrada)
+    assert not feito.erro, feito.conteudo
+    return json.loads(feito.conteudo), feito.relatorio
+
+
+def test_relatorio_de_atraso_em_tabela_completa(dono, asaas_falso, db):  # noqa: F811
+    atrasada = venda_parcelada(dono, placa="ABC1D23")
+    p = parcelas_de(db, atrasada["id"])
+    p[0].vencimento = hoje() - timedelta(days=9)
+    db.commit()
+
+    # sem pedir relatório: só o JSON para o modelo
+    dados, rel = tabela(db, quem(db, Perfil.dono), "consultar_inadimplencia", {})
+    assert rel is None and "tabela_na_tela" not in dados
+
+    dados, rel = tabela(db, quem(db, Perfil.dono), "consultar_inadimplencia", {"relatorio": True})
+    assert "não repita a lista" in dados["tabela_na_tela"]
+    assert rel.titulo == "Clientes em atraso" and rel.tela == "/cobranca"
+    assert rel.colunas[:5] == ["Cliente", "Telefone", "Veículo", "Parcelas", "Em atraso"]
+    (linha,) = rel.linhas
+    assert linha[1] == "(86) 99999-0001" and linha[3] == "1" and linha[4] == "R$ 3.000,00"
+    assert linha[5] == "9" and linha[6] == (hoje() - timedelta(days=9)).strftime("%d/%m/%Y")
+    assert rel.rodape.startswith("1 cliente · R$ 3.000,00 em atraso")
+    assert "cpf" not in rel.model_dump_json().lower()
+
+    filtro = {"relatorio": True, "dias_minimos": 30}
+    _, rel = tabela(db, quem(db, Perfil.dono), "consultar_inadimplencia", filtro)
+    assert rel.titulo == "Clientes em atraso há 30 dias ou mais" and rel.linhas == []
+
+    _, rel = tabela(db, quem(db, Perfil.dono), "consultar_a_receber", {"relatorio": True})
+    assert rel.tela == "/financeiro" and rel.colunas == ["Cliente", "Veículo", "Parcelas", "Valor"]
+
+    quitar(db, atrasada["id"], hoje())
+    _, rel = tabela(db, quem(db, Perfil.dono), "consultar_quitados", {"relatorio": True})
+    assert rel.tela == f"/quitados?ano={hoje().year}" and len(rel.linhas) == 1
+    assert rel.linhas[0][3] == hoje().strftime("%d/%m/%Y") and rel.rodape.startswith("1 carnê")
+
+
+def test_estoque_em_tabela_respeita_o_perfil(dono, vendedor, db):
+    novo_veiculo(dono, cor="Vermelha", km=12000)
+    novo_veiculo(dono, marca="Yamaha", modelo="Fazer 250", placa="FAZ2B50", valor_compra="15000")
+
+    _, rel = tabela(db, quem(db, Perfil.dono), "consultar_estoque", {"relatorio": True})
+    assert rel.titulo == "Estoque" and len(rel.linhas) == 2
+    assert rel.colunas[-3:] == ["Compra", "Custo total", "Lucro previsto"]
+    cg = next(linha for linha in rel.linhas if linha[4] == "ABC1D23")
+    assert cg[3] == "12.000 km" and cg[8] == "R$ 11.500,00"
+    assert "investido" in rel.rodape
+
+    _, rel = tabela(db, quem(db, Perfil.vendedor), "consultar_estoque", {"relatorio": True})
+    assert "Compra" not in rel.colunas and len(rel.colunas) == 8
+    assert "investido" not in (rel.rodape or "") and "11.500" not in rel.model_dump_json()
+
+
+def test_pedido_de_relatorio_pela_conversa_traz_a_tabela(dono, asaas_falso, ia, db):  # noqa: F811
+    atrasada = venda_parcelada(dono, placa="ABC1D23")
+    parcelas_de(db, atrasada["id"])[0].vencimento = hoje() - timedelta(days=9)
+    db.commit()
+
+    ia.roteiro = [
+        pedir(("consultar_inadimplencia", {"relatorio": True})),
+        texto("1 cliente em atraso, R$ 3.000,00. A lista completa está na tabela abaixo."),
+    ]
+    r = perguntar(dono, "Quero saber quem está atrasado, consegue fazer o relatório pra mim?")
+    assert r["origem"] == "ia" and r["resposta"].startswith("1 cliente em atraso")
+    assert r["relatorio"]["titulo"] == "Clientes em atraso" and len(r["relatorio"]["linhas"]) == 1
+    assert "tabela_na_tela" in ia.resultado()
+    (oferecida,) = [
+        t for t in ia.corpos[0]["tools"] if t["function"]["name"] == "consultar_inadimplencia"
+    ]
+    assert "relatorio" in oferecida["function"]["parameters"]["properties"]
+    # a pergunta seguinte sabe que a tabela foi mostrada
+    assert (
+        "Tabela mostrada na tela: Clientes em atraso" in (r["estado"]["historico"][-1]["resposta"])
+    )
+
+    ia.roteiro = [pedir(("consultar_inadimplencia", {})), texto("1 cliente em atraso.")]
+    r = perguntar(dono, "quantos clientes estão em atraso?")
+    assert r["relatorio"] is None

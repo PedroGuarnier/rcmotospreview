@@ -529,7 +529,7 @@ def test_erro_inesperado_vira_frase(dono, ia, monkeypatch):
     def quebra(*_):
         raise RuntimeError("bug")
 
-    monkeypatch.setattr(ferramentas, "executar", quebra)
+    monkeypatch.setattr(ferramentas, "executar_completo", quebra)
     ia.roteiro = [pedir(("consultar_estoque", {}))]
     assert "problema na IA" in perguntar(dono, "quantas motos temos?")["resposta"]
 
@@ -610,7 +610,7 @@ def test_anthropic_laco_completo(loja, claude, caplog):
     assert r["resposta"] == "Em outubro de 2026 foram 2 vendas." and r["origem"] == "ia"
 
     primeira, segunda = claude["corpos"]
-    assert primeira["model"] == "claude-haiku-5-5" and primeira["max_tokens"] <= 2048
+    assert primeira["model"] == "claude-haiku-5-5" and primeira["max_tokens"] == 8000
     assert primeira["output_config"] == {"effort": "medium"}
     # Haiku 5.5: sem budget_tokens, sem temperature/top_p e sem prefill do assistente
     assert not {"thinking", "temperature", "top_p", "top_k"} & set(primeira)
@@ -673,8 +673,82 @@ def test_provedor_pela_configuracao(monkeypatch):
     monkeypatch.setattr(cfg, "ia_provedor", "anthropic")
     assert provedores.provedor_ia() is None  # a chave do Groq não liga a Anthropic
     monkeypatch.setattr(cfg, "anthropic_api_key", "chave-anthropic")
-    claude = provedores.provedor_ia()  # só cria o cliente: nenhuma chamada
-    assert isinstance(claude, provedores.Anthropic) and claude.modelo == "claude-haiku-5-5"
+    # só cria os clientes: nenhuma chamada. A chave do Groq (do áudio) vira a reserva.
+    claude = provedores.provedor_ia()
+    assert isinstance(claude, provedores.ComReserva) and claude.modelo == "claude-haiku-5-5"
+    assert claude.nome == "anthropic" and isinstance(claude.principal, provedores.Anthropic)
+    assert isinstance(claude.reserva, provedores.Groq)
+    assert claude.reserva.modelo == "openai/gpt-oss-120b"  # IA_MODELO vale só para o principal
+    monkeypatch.setattr(cfg, "groq_api_key", "")
+    assert isinstance(provedores.provedor_ia(), provedores.Anthropic)
+
+
+@pytest.fixture
+def com_reserva():
+    """Claude (falso) como principal e o Groq (falso) de reserva."""
+    estado = {"roteiro": [], "corpos": []}
+
+    def responder(pedido: httpx2.Request) -> httpx2.Response:
+        estado["corpos"].append(json.loads(pedido.content))
+        proxima = estado["roteiro"].pop(0)
+        if isinstance(proxima, httpx2.Response):
+            return proxima
+        return httpx2.Response(200, json=proxima)
+
+    http = anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(responder))
+    cliente = anthropic.Anthropic(api_key="chave-falsa", http_client=http, max_retries=0)
+    groq = GroqFalso()
+    provedor = provedores.ComReserva(
+        provedores.Anthropic(cliente, "claude-haiku-5-5"),
+        provedores.Groq("chave-falsa", "openai/gpt-oss-120b",
+                        httpx.Client(transport=httpx.MockTransport(groq))),
+    )  # fmt: skip
+    app.dependency_overrides[provedores.provedor_ia] = lambda: provedor
+    yield estado, groq
+    app.dependency_overrides.pop(provedores.provedor_ia, None)
+
+
+def _erro_claude(codigo: int, tipo: str) -> httpx2.Response:
+    return httpx2.Response(codigo, json={"type": "error", "error": {"type": tipo, "message": "x"}})
+
+
+@pytest.mark.parametrize(
+    ("codigo", "tipo"),
+    [(429, "rate_limit_error"), (529, "overloaded_error"), (402, "billing_error"),
+     (401, "authentication_error")],
+)  # fmt: skip
+def test_reserva_responde_quando_o_principal_falha(loja, com_reserva, codigo, tipo, caplog):
+    caplog.set_level(logging.INFO, logger="rcmotos.ia")
+    claude, groq = com_reserva
+    claude["roteiro"] = [
+        _msg(
+            {"type": "tool_use", "id": "toolu_1", "name": "consultar_vendas", "input": OUTUBRO},
+            stop="tool_use",
+        ),
+        _erro_claude(codigo, tipo),  # falha depois da primeira consulta
+    ]
+    groq.roteiro = [pedir(("consultar_vendas", OUTUBRO)), texto("Em outubro foram 2 vendas.")]
+    r = perguntar(loja, "quantas vendas em outubro?")
+    assert r["resposta"] == "Em outubro foram 2 vendas." and r["origem"] == "ia"
+    # a reserva recomeça do zero, no formato dela, com a mesma pergunta
+    assert groq.corpos[0]["messages"][-1] == {
+        "role": "user",
+        "content": "quantas vendas em outubro?",
+    }
+    assert groq.resultado()["vendas"] == 2
+    assert any("respondendo pelo groq" in m for m in caplog.messages)
+
+
+def test_reserva_nao_entra_em_erro_do_pedido_e_tambem_pode_falhar(dono, com_reserva):
+    claude, groq = com_reserva
+    claude["roteiro"] = [_erro_claude(404, "not_found_error")]
+    assert "problema na IA" in perguntar(dono, "quantas vendas em outubro?")["resposta"]
+    assert groq.corpos == []
+
+    claude["roteiro"] = [_erro_claude(429, "rate_limit_error")]
+    groq.roteiro = [erro_http(429)]
+    r = perguntar(dono, "quantas vendas em outubro?")
+    assert "Muitas perguntas seguidas" in r["resposta"] and len(groq.corpos) == 1
 
 
 def test_eu_diz_se_a_ia_esta_ligada(dono, monkeypatch):

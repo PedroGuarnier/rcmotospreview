@@ -13,11 +13,16 @@ devolve um `Turno` neutro (texto, pedidos de ferramenta, por que parou, tokens);
 `devolver(turno, resultados)` acrescenta a resposta do modelo e os resultados das consultas.
 Falhas viram `ErroIA` com um `tipo` que o agente transforma em frase.
 
+Com as duas chaves no servidor, o outro provedor fica de reserva (`ComReserva`): se o
+principal responder limite, sem crédito, chave recusada ou fora do ar, a pergunta é refeita
+no outro, em vez de a pessoa ver "espere um minuto".
+
 Os dois são testados com transporte falso (`httpx.MockTransport` e o equivalente do SDK),
 sem rede.
 """
 
 import json
+import logging
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Literal, Protocol
@@ -36,6 +41,7 @@ MODELO_PADRAO = {
     "anthropic": "claude-haiku-5-5",
 }
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+logger = logging.getLogger("rcmotos.ia")
 
 TipoErro = Literal["limite", "credito", "chave", "fora_do_ar", "tempo", "conexao", "outro"]
 Parada = Literal["fim", "ferramenta", "limite_tokens", "recusa", "pausa"]
@@ -259,7 +265,9 @@ def _erro_http(r: httpx.Response) -> ErroIA:
 class Anthropic:
     cliente: anthropic.Anthropic
     modelo: str
-    max_tokens: int = 2048  # o raciocínio (thinking) também conta aqui
+    # O raciocínio (thinking) também conta aqui. Folga para resposta longa: o Haiku cobra
+    # só o que escreve, e 8 mil fica longe do limite de chamada sem streaming do SDK.
+    max_tokens: int = 8000
     esforco: str = "medium"
     nome: str = "anthropic"
 
@@ -362,10 +370,71 @@ def _erro_anthropic(exc: anthropic.APIError) -> ErroIA:
 
 
 # ---------------------------------------------------------------------------------------
+# Reserva: o outro provedor responde quando o principal está no limite ou fora do ar
+# ---------------------------------------------------------------------------------------
+
+# Falhas em que vale tentar o outro provedor (tempo esgotado não: o prazo já foi gasto).
+TROCA_PARA_RESERVA: frozenset[str] = frozenset({"limite", "fora_do_ar", "credito", "chave"})
+
+
+@dataclass
+class ComReserva:
+    """O provedor principal e, se ele falhar por limite, crédito, chave ou queda, o outro.
+
+    A troca recomeça a pergunta do zero no outro provedor (os formatos de conversa não se
+    misturam); as consultas são só leitura, então repeti-las não muda nada."""
+
+    principal: Provedor
+    reserva: Provedor
+
+    @property
+    def nome(self) -> str:
+        return self.principal.nome
+
+    @property
+    def modelo(self) -> str:
+        return self.principal.modelo
+
+    def conversa(self, sistema, contexto, ferramentas, historico, pergunta) -> "ConversaComReserva":
+        def abrir_reserva() -> Conversa:
+            return self.reserva.conversa(sistema, contexto, ferramentas, historico, pergunta)
+
+        ativa = self.principal.conversa(sistema, contexto, ferramentas, historico, pergunta)
+        return ConversaComReserva(self, ativa, abrir_reserva)
+
+
+@dataclass
+class ConversaComReserva:
+    provedor: ComReserva
+    ativa: Conversa
+    abrir_reserva: Any  # Callable[[], Conversa]; None depois de usada
+    na_reserva: bool = False
+
+    def chamar(self, timeout: float) -> Turno:
+        try:
+            return self.ativa.chamar(timeout)
+        except ErroIA as erro:
+            if self.na_reserva or erro.tipo not in TROCA_PARA_RESERVA:
+                raise
+            logger.warning(
+                "IA: %s falhou (%s); respondendo pelo %s",
+                self.provedor.principal.nome,
+                erro,
+                self.provedor.reserva.nome,
+            )
+            self.ativa = self.abrir_reserva()
+            self.na_reserva = True
+            return self.ativa.chamar(timeout)
+
+    def devolver(self, turno: Turno, resultados: list[Resultado]) -> None:
+        self.ativa.devolver(turno, resultados)
+
+
+# ---------------------------------------------------------------------------------------
 # Escolha pela configuração
 # ---------------------------------------------------------------------------------------
 
-TIMEOUT_CHAMADA = 25.0  # segundos por chamada ao provedor
+TIMEOUT_CHAMADA = 35.0  # segundos por chamada ao provedor
 
 
 def _chave(provedor: str) -> str:
@@ -387,10 +456,18 @@ def _criar(provedor: str, chave: str, modelo: str) -> Provedor:
 
 
 def provedor_ia() -> Provedor | None:
-    """Dependência do FastAPI: o provedor configurado, ou None com a IA desligada."""
+    """Dependência do FastAPI: o provedor configurado, ou None com a IA desligada.
+
+    Com a chave do outro provedor também no servidor (a do Groq fica para o áudio), ele
+    entra de reserva, no modelo padrão dele (`IA_MODELO` vale só para o principal)."""
     cfg = obter_config()
     chave = _chave(cfg.ia_provedor)
     if not chave:
         return None
     modelo = cfg.ia_modelo.strip() or MODELO_PADRAO[cfg.ia_provedor]
-    return _criar(cfg.ia_provedor, chave, modelo)
+    principal = _criar(cfg.ia_provedor, chave, modelo)
+    outro = "groq" if cfg.ia_provedor == "anthropic" else "anthropic"
+    chave_outro = _chave(outro)
+    if not chave_outro:
+        return principal
+    return ComReserva(principal, _criar(outro, chave_outro, MODELO_PADRAO[outro]))

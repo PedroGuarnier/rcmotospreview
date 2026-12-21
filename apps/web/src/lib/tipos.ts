@@ -719,6 +719,22 @@ export interface DuplicadoAssistente {
   campo: "placa" | "chassi";
 }
 
+/**
+ * Tabela completa de um relatório pedido à IA (em atraso, quitados, a receber, estoque).
+ * Sai direto da consulta ao banco, não do texto do modelo: os números são os da tela.
+ */
+export interface RelatorioAssistente {
+  titulo: string;
+  colunas: string[];
+  /** já formatadas (R$ 1.234,56, DD/MM/AAAA); "" = vazio */
+  linhas: string[][];
+  /** totais ("12 clientes · R$ 8.400,00 em atraso") */
+  rodape: string | null;
+  /** endereço da tela com os mesmos dados ("/cobranca") */
+  tela: string | null;
+  tela_nome: string | null;
+}
+
 export interface RespostaAssistente {
   /** texto simples, com quebras de linha */
   resposta: string;
@@ -741,6 +757,8 @@ export interface RespostaAssistente {
   /** quando acao === "registrado" */
   venda: VendaRegistradaAssistente | null;
   opcoes: OpcaoAssistente[];
+  /** resposta da IA a um pedido de relatório */
+  relatorio: RelatorioAssistente | null;
 }
 
 // ---------- Cobrança (parcelado na loja, Asaas, régua)

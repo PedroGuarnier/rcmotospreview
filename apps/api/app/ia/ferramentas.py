@@ -9,6 +9,11 @@ também, não só na lista de ferramentas oferecidas ao modelo.
 
 Os resultados vão para o modelo em JSON enxuto, com valores já formatados (R$ 1.234,56 e
 DD/MM/AAAA): assim ele só copia, não faz conta nem conversão.
+
+Relatórios (em atraso, quitados, a receber, estoque): com `relatorio: true`, a ferramenta
+também monta a tabela completa (`schemas.AssistenteRelatorio`), que vai para a tela abaixo
+da resposta sem passar pelo modelo. A lista é a da consulta, então não falta nem sobra linha
+e nenhum número é reescrito; o modelo só resume.
 """
 
 import json
@@ -55,6 +60,8 @@ MAX_LISTA = 20  # itens de lista devolvidos ao modelo (o total vem sempre comple
 # só seguram um estoque ou uma inadimplência fora do normal.
 MAX_ESTOQUE = 80
 MAX_COBRANCA = 60
+MAX_TABELA = 500  # linhas da tabela de relatório (a tela tem a lista inteira)
+_TABELA = "_relatorio"  # chave interna: a tabela não vai para o modelo
 MAX_DIAS_PERIODO = 3 * 366
 ZERO = Decimal("0.00")
 
@@ -142,6 +149,50 @@ def _vendedor_por_nome(db: Session, nome: str) -> Usuario:
 
 def _somar(itens: list[dict], campo: str) -> Decimal:
     return sum((i[campo] for i in itens), ZERO)
+
+
+def _telefone(numero: str | None) -> str:
+    """Só dígitos no banco ("86999990001") → "(86) 99999-0001"."""
+    d = re.sub(r"\D", "", numero or "")
+    if d.startswith("55") and len(d) in (12, 13):
+        d = d[2:]
+    if len(d) == 11:
+        return f"({d[:2]}) {d[2:7]}-{d[7:]}"
+    if len(d) == 10:
+        return f"({d[:2]}) {d[2:6]}-{d[6:]}"
+    return numero or ""
+
+
+def _quer_tabela(entrada: dict) -> bool:
+    return entrada.get("relatorio") is True
+
+
+def _tabela(
+    titulo: str,
+    colunas: list[str],
+    linhas: list[list[str | int | None]],
+    rodape: str | None,
+    tela: str,
+    tela_nome: str,
+) -> schemas.AssistenteRelatorio:
+    if len(linhas) > MAX_TABELA:
+        rodape = f"{rodape} · mostrando {MAX_TABELA} de {len(linhas)}; a lista inteira está na tela"
+    return schemas.AssistenteRelatorio(
+        titulo=titulo,
+        colunas=colunas,
+        linhas=[["" if c is None else str(c) for c in linha] for linha in linhas[:MAX_TABELA]],
+        rodape=rodape,
+        tela=tela,
+        tela_nome=tela_nome,
+    )
+
+
+def _plural(n: int, um: str, varios: str) -> str:
+    return f"{n} {um if n == 1 else varios}"
+
+
+def _km(km: int | None) -> str:
+    return f"{km:,}".replace(",", ".") + " km" if km is not None else ""
 
 
 def _limpo(dados: dict) -> dict:
@@ -292,7 +343,7 @@ def consultar_estoque(db: Session, usuario: Usuario, entrada: dict) -> dict:
         contagem[SITUACAO[v.situacao]] = contagem.get(SITUACAO[v.situacao], 0) + 1
     a_venda = [v for v in veiculos if v.situacao == Situacao.a_venda and v.preco_venda]
     lista = [_veiculo_da_lista(v, ve_custos) for v in veiculos[:MAX_ESTOQUE]]
-    return _limpo(
+    resultado = _limpo(
         {
             "grupo": grupo,
             "quantidade": len(veiculos),
@@ -317,6 +368,49 @@ def consultar_estoque(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": len(veiculos) > MAX_ESTOQUE or None,
         }
     )
+    if _quer_tabela(entrada):
+        resultado[_TABELA] = _tabela_estoque(veiculos, grupo, situacao, ve_custos)
+    return resultado
+
+
+def _tabela_estoque(
+    veiculos: list[schemas.VeiculoOut], grupo: str, situacao: Situacao | None, ve_custos: bool
+) -> schemas.AssistenteRelatorio:
+    colunas = ["Veículo", "Ano", "Cor", "Km", "Placa", "Situação", "Dias", "Preço"]
+    if ve_custos:
+        colunas += ["Compra", "Custo total", "Lucro previsto"]
+    linhas = []
+    for v in veiculos:
+        linha: list[str | int | None] = [
+            v.descricao,
+            _ano(v),
+            v.cor,
+            _km(v.km),
+            v.placa,
+            SITUACAO[v.situacao],
+            v.dias_na_situacao,
+            reais(v.preco_venda) or "sem preço",
+        ]
+        if ve_custos:
+            linha += [
+                reais(v.valor_compra) or "não informado",
+                reais(v.custo_total),
+                reais(v.lucro_previsto),
+            ]
+        linhas.append(linha)
+    titulo = {"estoque": "Estoque", "vendidos": "Vendidos", "todos": "Veículos"}[grupo]
+    if situacao is not None:
+        titulo = f"Veículos: {SITUACAO[situacao]}"
+    partes = [_plural(len(veiculos), "veículo", "veículos")]
+    a_venda = [v for v in veiculos if v.situacao == Situacao.a_venda and v.preco_venda]
+    if a_venda:
+        partes.append(f"{reais(sum((v.preco_venda for v in a_venda), ZERO))} anunciado à venda")
+    if ve_custos and veiculos:
+        partes.append(
+            f"{reais(sum((v.custo_total or ZERO for v in veiculos), ZERO))} investido "
+            "(compra + custos)"
+        )
+    return _tabela(titulo, colunas, linhas, " · ".join(partes), "/estoque", "Estoque")
 
 
 def _ano(v: schemas.VeiculoOut) -> str | None:
@@ -455,7 +549,7 @@ def consultar_inadimplencia(db: Session, usuario: Usuario, entrada: dict) -> dic
         if (minimo is None or d.dias_atraso >= minimo)
         and (not nome or nome in d.cliente.nome.lower())
     ]
-    return _limpo(
+    resultado = _limpo(
         {
             "hoje": data_br(inad.hoje),
             "clientes_em_atraso": len({d.cliente.id for d in devedores}),
@@ -486,6 +580,70 @@ def consultar_inadimplencia(db: Session, usuario: Usuario, entrada: dict) -> dic
             "lista_incompleta": len(devedores) > MAX_COBRANCA or None,
         }
     )
+    if _quer_tabela(entrada):
+        resultado[_TABELA] = _tabela_inadimplencia(inad, devedores, minimo)
+    return resultado
+
+
+_ACORDO = {  # os mesmos textos da tela (apps/web/src/lib/formato.ts)
+    "aguardando_aprovacao": "aguardando o dono",
+    "aguardando_aceite": "aguardando o aceite",
+    "efetivando": "efetivando",
+    "erro": "com erro",
+    "ativo": "ativo",
+    "quitado": "quitado",
+    "quebrado": "quebrado",
+    "recusado": "recusado",
+    "contraproposta": "substituído",
+    "cancelado": "cancelado",
+}
+
+
+def _situacao_cobranca(d: schemas.Devedor) -> str:
+    partes = []
+    if d.promessa_ate:
+        partes.append(f"promessa até {data_br(d.promessa_ate)}")
+    if d.acordo_status:
+        status = d.acordo_status.value
+        partes.append(f"acordo {_ACORDO.get(status, status.replace('_', ' '))}")
+    if d.contestada:
+        partes.append("contestada")
+    if d.regua_pausada:
+        partes.append("régua pausada")
+    if d.cliente.cobranca_optout:
+        partes.append("não quer mensagens")
+    return "; ".join(partes)
+
+
+def _tabela_inadimplencia(
+    inad: schemas.Inadimplencia, devedores: list[schemas.Devedor], minimo: int | None
+) -> schemas.AssistenteRelatorio:
+    linhas = [
+        [
+            d.cliente.nome,
+            _telefone(d.cliente.telefone),
+            d.veiculo,
+            d.parcelas_atrasadas,
+            reais(d.valor_atrasado),
+            d.dias_atraso,
+            data_br(d.primeira_vencida),
+            _situacao_cobranca(d),
+        ]
+        for d in devedores
+    ]
+    clientes = len({d.cliente.id for d in devedores})
+    rodape = (
+        f"{_plural(clientes, 'cliente', 'clientes')} · "
+        f"{reais(sum((d.valor_atrasado for d in devedores), ZERO))} em atraso · "
+        f"posição de {data_br(inad.hoje)}"
+    )
+    if inad.ilustrativo:
+        rodape += " · inclui dados ilustrativos"
+    titulo = "Clientes em atraso"
+    if minimo:
+        titulo += f" há {minimo} dias ou mais"
+    colunas = ["Cliente", "Telefone", "Veículo", "Parcelas", "Em atraso", "Dias", "Desde", "Obs."]
+    return _tabela(titulo, colunas, linhas, rodape, "/cobranca", "Em atraso")
 
 
 def consultar_quitados(db: Session, usuario: Usuario, entrada: dict) -> dict:
@@ -496,7 +654,7 @@ def consultar_quitados(db: Session, usuario: Usuario, entrada: dict) -> dict:
     if ano is not None and (not isinstance(ano, int) or not 2000 <= ano <= 2100):
         raise ErroFerramenta("ano inválido.")
     q = rotas_cobranca.quitados(db, usuario, None if todos else (ano or hoje().year))
-    return _limpo(
+    resultado = _limpo(
         {
             "periodo": "todos os anos" if q.ano is None else f"quitados em {q.ano}",
             "regra": "carnê da loja com todas as parcelas pagas; data = pagamento da última",
@@ -518,6 +676,29 @@ def consultar_quitados(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": q.quantidade > MAX_COBRANCA or None,
         }
     )
+    if _quer_tabela(entrada):
+        rodape = f"{_plural(q.quantidade, 'carnê', 'carnês')} · {reais(q.total_pago)} pagos"
+        if q.ilustrativo:
+            rodape += " · inclui dados ilustrativos"
+        resultado[_TABELA] = _tabela(
+            "Quitaram o carnê" + (" (todos os anos)" if q.ano is None else f" em {q.ano}"),
+            ["Cliente", "Veículo", "Venda", "Quitado em", "Parcelas", "Valor pago"],
+            [
+                [
+                    i.cliente.nome,
+                    i.veiculo,
+                    data_br(i.data_venda),
+                    data_br(i.quitado_em),
+                    i.parcelas_pagas,
+                    reais(i.valor_pago),
+                ]
+                for i in q.itens
+            ],
+            rodape,
+            "/quitados" if q.ano is None else f"/quitados?ano={q.ano}",
+            "Quitados",
+        )
+    return resultado
 
 
 def consultar_a_receber(db: Session, usuario: Usuario, entrada: dict) -> dict:
@@ -525,7 +706,7 @@ def consultar_a_receber(db: Session, usuario: Usuario, entrada: dict) -> dict:
         raise ErroFerramenta("Este perfil não tem acesso à cobrança.")
     mes = _mes(entrada)
     f = rotas_cobranca.financeiro(mes=mes, usuario=usuario, db=db)  # a tela A receber
-    return _limpo(
+    resultado = _limpo(
         {
             "hoje": data_br(f.hoje),
             "a_receber_ate": data_br(f.ate),
@@ -555,6 +736,19 @@ def consultar_a_receber(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "observacao": "inclui dados ilustrativos (demonstração)" if f.ilustrativo else None,
         }
     )
+    if _quer_tabela(entrada):
+        rodape = f"{reais(f.a_receber_total)} a receber até {data_br(f.ate)}"
+        if f.ilustrativo:
+            rodape += " · inclui dados ilustrativos"
+        resultado[_TABELA] = _tabela(
+            f"A receber até {data_br(f.ate)}",
+            ["Cliente", "Veículo", "Parcelas", "Valor"],
+            [[x.cliente, x.veiculo, x.parcelas, reais(x.valor)] for x in f.a_receber],
+            rodape,
+            "/financeiro",
+            "A receber",
+        )
+    return resultado
 
 
 def consultar_comissoes(db: Session, usuario: Usuario, entrada: dict) -> dict:
@@ -871,6 +1065,11 @@ def consultar_fipe(db: Session, usuario: Usuario, entrada: dict) -> dict:
 
 _DATA = {"type": "string", "description": "AAAA-MM-DD"}
 _TIPO = {"type": "string", "enum": ["moto", "carro"]}
+_RELATORIO = {
+    "type": "boolean",
+    "description": "true quando a pessoa pede lista ou relatório: a tabela completa, com "
+    "todos os itens, aparece na tela abaixo da sua resposta (com copiar e baixar)",
+}
 
 
 @dataclass(frozen=True)
@@ -943,6 +1142,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
                 "type": "integer",
                 "description": "só os que estão na mesma situação há pelo menos N dias",
             },
+            "relatorio": _RELATORIO,
         },
         (),
         consultar_estoque,
@@ -975,6 +1175,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
                 "description": "só quem está em atraso há pelo menos N dias",
             },
             "cliente": {"type": "string", "description": "nome ou parte do nome do cliente"},
+            "relatorio": _RELATORIO,
         },
         (),
         consultar_inadimplencia,
@@ -989,6 +1190,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         {
             "ano": {"type": "integer", "description": "ano da quitação; padrão: o atual"},
             "todos_os_anos": {"type": "boolean", "description": "true: todos os anos"},
+            "relatorio": _RELATORIO,
         },
         (),
         consultar_quitados,
@@ -998,7 +1200,10 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         "consultar_a_receber",
         "Parcelas a receber (deste mês e do mês que vem), o total em atraso e o recebido num "
         "mês (o que o Asaas confirmou), por venda, como a tela A receber.",
-        {"mes": {"type": "string", "description": "AAAA-MM do recebido; padrão: mês atual"}},
+        {
+            "mes": {"type": "string", "description": "AAAA-MM do recebido; padrão: mês atual"},
+            "relatorio": _RELATORIO,
+        },
         (),
         consultar_a_receber,
         P.cobranca_ver,
@@ -1093,8 +1298,21 @@ def disponiveis(usuario: Usuario) -> list[Ferramenta]:
     return [f for f in FERRAMENTAS if f.liberada(usuario)]
 
 
+@dataclass
+class Execucao:
+    conteudo: str  # JSON para o modelo
+    erro: bool
+    relatorio: schemas.AssistenteRelatorio | None = None  # tabela para a tela
+
+
 def executar(db: Session, usuario: Usuario, nome: str, entrada: Any) -> tuple[str, bool]:
     """Roda uma ferramenta. Devolve (conteúdo JSON, é_erro). Nunca levanta exceção."""
+    feito = executar_completo(db, usuario, nome, entrada)
+    return feito.conteudo, feito.erro
+
+
+def executar_completo(db: Session, usuario: Usuario, nome: str, entrada: Any) -> Execucao:
+    """Como `executar`, com a tabela do relatório quando o modelo pediu (`relatorio: true`)."""
     ferramenta = _POR_NOME.get(nome)
     try:
         if ferramenta is None or ferramenta not in disponiveis(usuario):
@@ -1102,9 +1320,15 @@ def executar(db: Session, usuario: Usuario, nome: str, entrada: Any) -> tuple[st
         if not isinstance(entrada, dict):
             raise ErroFerramenta("Parâmetros inválidos.")
         resultado = ferramenta.executar(db, usuario, entrada)
-        return json.dumps(resultado, ensure_ascii=False, separators=(",", ":")), False
+        tabela = resultado.pop(_TABELA, None)
+        if tabela is not None:
+            resultado["tabela_na_tela"] = (
+                f"{len(tabela.linhas)} linhas, com todos os itens: não repita a lista"
+            )
+        conteudo = json.dumps(resultado, ensure_ascii=False, separators=(",", ":"))
+        return Execucao(conteudo, False, tabela)
     except ErroFerramenta as erro:
-        return json.dumps({"erro": str(erro)}, ensure_ascii=False), True
+        return Execucao(json.dumps({"erro": str(erro)}, ensure_ascii=False), True)
     except HTTPException as erro:  # validação das funções das rotas (ex.: mês inválido)
         db.rollback()
-        return json.dumps({"erro": str(erro.detail)}, ensure_ascii=False), True
+        return Execucao(json.dumps({"erro": str(erro.detail)}, ensure_ascii=False), True)

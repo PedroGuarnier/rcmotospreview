@@ -120,12 +120,18 @@ gastamos com energia em novembro?", "qual o lucro real do mês passado?", "como 
   quem pergunta vê na tela: o vendedor vê as próprias vendas, comissões e meta, sem lucro;
   aportes só para quem o dono habilitou; lucro real só para quem vê custos e despesas.
 - Quem não cadastra nem vende (financeiro) usa o assistente só para perguntas.
-- Provedor trocável por `IA_PROVEDOR`: `groq` (padrão; modelo `openai/gpt-oss-120b`, há camada
-  gratuita) ou `anthropic` (Claude Haiku 5.5). Sem a chave do provedor, o assistente avisa que as
-  perguntas não estão ligadas e o resto funciona.
-- Camada gratuita do Groq: cerca de 2 perguntas por minuto e 60 por dia (cada pergunta usa uns
-  3 mil tokens). Passando disso, o assistente pede para esperar um minuto. No plano pago, cada
-  pergunta custa uma fração de centavo.
+- Provedor trocável por `IA_PROVEDOR`: `anthropic` (Claude Haiku 5.5, o recomendado em produção)
+  ou `groq` (padrão do código; modelo `openai/gpt-oss-120b`, há camada gratuita). Sem a chave do
+  provedor, o assistente avisa que as perguntas não estão ligadas e o resto funciona. Com as duas
+  chaves, o outro provedor fica de reserva (limite, sem crédito, chave recusada, fora do ar).
+- Camada gratuita do Groq: cerca de 8 mil tokens por minuto; um relatório usa uns 5 mil, então a
+  2ª pergunta seguida já pede para esperar um minuto. Por isso a loja usa o Claude Haiku.
+- **Relatórios** ("quem está em atraso, faz o relatório", "me manda a lista das motos"): a IA
+  pede a consulta com `relatorio: true` e a tabela completa (`AssistenteRelatorio`) vai para a
+  tela abaixo da resposta, direto do banco, sem passar pelo texto do modelo; o modelo só escreve
+  o total e até 3 destaques. A tabela tem "Copiar para o WhatsApp", "Baixar planilha" (.csv que
+  o Excel abre) e o link para a tela com os mesmos dados. Vale para em atraso, quitados, a receber
+  e estoque.
 - O log da aplicação registra provedor, modelo, tokens e tempo de cada pergunta, sem o texto.
 
 **Onde está o código:** `apps/api/app/assistente.py` (interpretação e cadastro; `interpretar()`

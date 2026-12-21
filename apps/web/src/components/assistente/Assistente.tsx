@@ -9,6 +9,7 @@ import { useEu, usePode } from "../Sessao";
 import { Barras, Botao, Titulo, classeBotao } from "../ui";
 import { Ficha } from "./Ficha";
 import { FotosPeloChat } from "./FotosPeloChat";
+import { Relatorio } from "./Relatorio";
 import { ARRASTE_CANCELA, BotaoSegurar, IconeMicrofone, microfoneDisponivel, tempo, useMicrofone } from "./Microfone";
 import { type Mensagem, useConversa } from "./conversa";
 import "./assistente.css";
@@ -22,6 +23,7 @@ const EXEMPLO_ALTERACAO = "a CG placa ABC1D23 agora custa 13.900";
 const EXEMPLO_VENDA = "vendi a CG placa ABC1D23 pro João Silva por 14.900 à vista";
 
 // Perguntas sobre o negócio (com a IA ligada): um toque envia.
+const PERGUNTA_ATRASO = "Quem está em atraso? Faz o relatório";
 const PERGUNTAS = [
   "Quantas motos vendemos este mês?",
   "Qual foi o faturamento do mês passado?",
@@ -352,6 +354,7 @@ export function Assistente() {
             venda: resposta.venda,
             duplicado: resposta.duplicado,
             ia: resposta.origem === "ia",
+            relatorio: resposta.relatorio,
           },
         ],
         estado: resposta.estado,
@@ -462,7 +465,7 @@ export function Assistente() {
               <div className="ml-[2.625rem]">
                 <p className="sobre mb-2.5 text-suave">Perguntas — toque para enviar</p>
                 <ul className="flex flex-wrap gap-2">
-                  {PERGUNTAS.map((pergunta) => (
+                  {(pode("cobranca.ver") ? [PERGUNTA_ATRASO, ...PERGUNTAS] : PERGUNTAS).map((pergunta) => (
                     <li key={pergunta}>
                       <button
                         type="button"
@@ -523,6 +526,7 @@ export function Assistente() {
                     <Criado mensagem={m} aoCadastrarOutro={focar} aoEnviarFoto={(foto) => guardarFoto(m.id, foto)} />
                   )}
                   {m.venda && <VendaRegistrada venda={m.venda} />}
+                  {m.relatorio && <Relatorio relatorio={m.relatorio} />}
                   {/* No celular a ficha vem junto da resposta; no computador fica na coluna ao lado. */}
                   {ultimaDoAssistente && ultima && ultima.ficha.length > 0 && (
                     <div className="ml-[2.625rem] lg:hidden">

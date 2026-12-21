@@ -3,6 +3,7 @@ import type {
   DuplicadoAssistente,
   EstadoAssistente,
   Foto,
+  RelatorioAssistente,
   RespostaAssistente,
   VeiculoCriadoAssistente,
   VendaRegistradaAssistente,
@@ -26,6 +27,8 @@ export interface Mensagem {
   ia?: boolean;
   /** fotos enviadas pelo cartão de sucesso (ficam na conversa) */
   fotos?: Foto[];
+  /** relatório pedido à IA: a tabela completa vai embaixo do balão */
+  relatorio?: RelatorioAssistente | null;
 }
 
 export interface Conversa {
