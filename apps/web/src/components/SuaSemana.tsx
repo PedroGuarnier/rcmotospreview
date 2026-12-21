@@ -206,7 +206,7 @@ export function PainelSemana({
             venda: r.venda,
             duplicado: r.duplicado,
             ia: r.origem === "ia",
-            relatorio: r.relatorio,
+            relatorios: r.relatorios,
           },
         ],
         estado: r.estado,
@@ -392,14 +392,15 @@ export function PainelSemana({
                             <span className="sr-only">Assistente: </span>
                             {m.texto}
                           </p>
-                          {m.relatorio && (
+                          {!!m.relatorios?.length && (
                             // a conversa é a mesma do Assistente: lá a tabela aparece inteira
                             <Link
                               href="/assistente"
                               className="inline-block text-sm font-semibold text-azul underline underline-offset-4"
                             >
-                              Ver a tabela ({m.relatorio.linhas.length}{" "}
-                              {m.relatorio.linhas.length === 1 ? "linha" : "linhas"}) no Assistente
+                              {m.relatorios.length === 1
+                                ? `Ver a tabela (${m.relatorios[0].linhas.length} ${m.relatorios[0].linhas.length === 1 ? "linha" : "linhas"}) no Assistente`
+                                : `Ver as ${m.relatorios.length} tabelas no Assistente`}
                             </Link>
                           )}
                         </div>

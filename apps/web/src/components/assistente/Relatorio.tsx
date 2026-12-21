@@ -11,10 +11,15 @@ import { classeBotao } from "../ui";
  */
 
 // Colunas que se entendem sem rótulo no texto para o WhatsApp.
-const SEM_ROTULO = new Set(["Cliente", "Veículo", "Telefone", "Placa", "Cor", "Situação", "Obs."]);
+const SEM_ROTULO = new Set([
+  "Cliente", "Veículo", "Telefone", "Placa", "Cor", "Situação", "Obs.", "Comprador", "Descrição",
+  "Categoria", "Forma",
+]);
 const NUMERO = /^-?(R\$\s?)?[\d.,]+( km)?$/;
 // Colunas que não podem quebrar no meio (telefone, datas, placa).
-const INTEIRA = new Set(["Telefone", "Desde", "Venda", "Quitado em", "Placa", "Ano"]);
+const INTEIRA = new Set([
+  "Telefone", "Desde", "Venda", "Quitado em", "Placa", "Ano", "Data", "Data da venda", "Vencimento",
+]);
 
 function textoParaCopiar(r: RelatorioAssistente): string {
   const linhas = r.linhas.map((linha, i) => {

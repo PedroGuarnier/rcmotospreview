@@ -354,7 +354,7 @@ export function Assistente() {
             venda: resposta.venda,
             duplicado: resposta.duplicado,
             ia: resposta.origem === "ia",
-            relatorio: resposta.relatorio,
+            relatorios: resposta.relatorios,
           },
         ],
         estado: resposta.estado,
@@ -526,7 +526,7 @@ export function Assistente() {
                     <Criado mensagem={m} aoCadastrarOutro={focar} aoEnviarFoto={(foto) => guardarFoto(m.id, foto)} />
                   )}
                   {m.venda && <VendaRegistrada venda={m.venda} />}
-                  {m.relatorio && <Relatorio relatorio={m.relatorio} />}
+                  {m.relatorios?.map((r) => <Relatorio key={r.titulo} relatorio={r} />)}
                   {/* No celular a ficha vem junto da resposta; no computador fica na coluna ao lado. */}
                   {ultimaDoAssistente && ultima && ultima.ficha.length > 0 && (
                     <div className="ml-[2.625rem] lg:hidden">

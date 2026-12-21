@@ -826,3 +826,70 @@ def test_texto_simples_tira_markdown():
         agente.texto_simples("## Vendas\n**2 motos**\n* CG\n* Biz\nR$\u202f6.000,00\u200b")
         == "Vendas\n2 motos\n- CG\n- Biz\nR$ 6.000,00"
     )
+
+
+# ---------------------------------------------------------------------------------------
+# Relatório em tabela também para vendas, comissões, despesas, aportes e recebido
+# ---------------------------------------------------------------------------------------
+
+
+def _tabela(db, quem: Usuario, nome: str, entrada: dict):
+    feito = ferramentas.executar_completo(db, quem, nome, {**entrada, "relatorio": True})
+    assert not feito.erro, feito.conteudo
+    assert "tabela_na_tela" in json.loads(feito.conteudo)
+    return feito.relatorio
+
+
+def test_relatorios_de_vendas_comissoes_despesas_e_aportes(loja, db):
+    dono = usuario(db, Perfil.dono)
+    financeiro = criar_usuario(Perfil.financeiro, email="financeiro-tab@teste.com")
+
+    vendas = _tabela(db, dono, "consultar_vendas", OUTUBRO)
+    assert vendas.titulo == "Vendas de 01/10/2026 a 31/10/2026" and vendas.tela == "/vendas"
+    assert vendas.colunas[-1] == "Lucro" and len(vendas.linhas) == 2
+    assert [linha[0] for linha in vendas.linhas] == ["20/10/2026", "05/10/2026"]
+    assert vendas.linhas[0][5] == "R$ 31.000,00"
+    assert vendas.rodape.startswith("2 vendas · R$ 45.500,00 de faturamento · ticket médio")
+    sem_lucro = _tabela(db, financeiro, "consultar_vendas", OUTUBRO)
+    assert "Lucro" not in sem_lucro.colunas and "lucro" not in sem_lucro.rodape
+
+    comissoes = _tabela(db, dono, "consultar_comissoes", {"mes": "2026-10"})
+    assert comissoes.tela == "/comissoes?mes=2026-10" and comissoes.linhas
+    assert comissoes.colunas[4] == "Comissão" and "pendente" in comissoes.rodape
+
+    db.add(Aporte(data=datetime(2026, 10, 2).date(), valor=5000, descricao="Capital de giro"))
+    db.commit()
+    aportes = _tabela(db, dono, "consultar_aportes", OUTUBRO)
+    assert aportes.linhas == [["02/10/2026", "Capital de giro", "R$ 5.000,00"]]
+    assert aportes.rodape == "1 aporte · R$ 5.000,00"
+
+    categorias = {c["nome"]: c["id"] for c in loja.get("/despesas/categorias").json()}
+    corpo = {"categoria_id": categorias["Energia"], "descricao": "Conta de energia",
+             "valor": "487.33", "competencia": "2026-10"}  # fmt: skip
+    assert loja.post("/despesas", json=corpo).status_code == 201
+    despesas = _tabela(db, financeiro, "consultar_despesas", {"mes": "2026-10"})
+    assert despesas.titulo == "Despesas de 10/2026" and len(despesas.linhas) == 1
+    assert despesas.linhas[0][1:4] == ["Conta de energia", "Energia", "R$ 487,33"]
+    assert despesas.rodape.startswith("1 despesa · R$ 487,33 no total")
+
+    recebido = _tabela(db, dono, "consultar_a_receber", {"lista": "recebido"})
+    assert recebido.titulo.startswith("Recebido em") and recebido.tela == "/financeiro"
+    assert _tabela(db, dono, "consultar_a_receber", {}).titulo.startswith("A receber até")
+
+
+def test_dois_meses_viram_duas_tabelas(loja, ia):
+    setembro = {"inicio": "2026-09-01", "fim": "2026-09-30", "relatorio": True}
+    outubro = {**OUTUBRO, "relatorio": True}
+    ia.roteiro = [
+        pedir(("consultar_vendas", setembro), ("consultar_vendas", outubro, "call_b")),
+        pedir(("consultar_vendas", outubro)),  # a mesma consulta repetida não duplica
+        texto("Setembro: 1 venda. Outubro: 2 vendas. As listas estão nas tabelas abaixo."),
+    ]
+    r = perguntar(loja, "faz o relatório de vendas de setembro e outubro")
+    assert [t["titulo"] for t in r["relatorios"]] == [
+        "Vendas de 01/09/2026 a 30/09/2026",
+        "Vendas de 01/10/2026 a 31/10/2026",
+    ]
+    assert [len(t["linhas"]) for t in r["relatorios"]] == [1, 2]
+    historico = r["estado"]["historico"][-1]["resposta"]
+    assert historico.count("Tabela mostrada na tela") == 2

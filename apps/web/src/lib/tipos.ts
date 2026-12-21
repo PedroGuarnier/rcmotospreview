@@ -757,8 +757,8 @@ export interface RespostaAssistente {
   /** quando acao === "registrado" */
   venda: VendaRegistradaAssistente | null;
   opcoes: OpcaoAssistente[];
-  /** resposta da IA a um pedido de relatório */
-  relatorio: RelatorioAssistente | null;
+  /** resposta da IA a um pedido de relatório: uma tabela por consulta */
+  relatorios: RelatorioAssistente[];
 }
 
 // ---------- Cobrança (parcelado na loja, Asaas, régua)

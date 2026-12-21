@@ -130,8 +130,9 @@ gastamos com energia em novembro?", "qual o lucro real do mês passado?", "como 
   pede a consulta com `relatorio: true` e a tabela completa (`AssistenteRelatorio`) vai para a
   tela abaixo da resposta, direto do banco, sem passar pelo texto do modelo; o modelo só escreve
   o total e até 3 destaques. A tabela tem "Copiar para o WhatsApp", "Baixar planilha" (.csv que
-  o Excel abre) e o link para a tela com os mesmos dados. Vale para em atraso, quitados, a receber
-  e estoque.
+  o Excel abre) e o link para a tela com os mesmos dados. Vale para em atraso, quitados, a receber,
+  recebido no mês, estoque, vendas, comissões, despesas e aportes (cada um com o recorte do
+  perfil). Pedido de dois períodos ("este mês e o passado") vira uma tabela por período.
 - O log da aplicação registra provedor, modelo, tokens e tempo de cada pergunta, sem o texto.
 
 **Onde está o código:** `apps/api/app/assistente.py` (interpretação e cadastro; `interpretar()`

@@ -267,7 +267,7 @@ def consultar_vendas(db: Session, usuario: Usuario, entrada: dict) -> dict:
         }
         lista.append(_limpo(item))
 
-    return _limpo(
+    resultado = _limpo(
         {
             "periodo": f"{data_br(inicio)} a {data_br(fim)}",
             "escopo": "todas as vendas da loja" if ve_todas else "só as vendas de quem pergunta",
@@ -295,6 +295,41 @@ def consultar_vendas(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": len(vendas) > MAX_LISTA or None,
         }
     )
+    if _quer_tabela(entrada):
+        resultado[_TABELA] = _tabela_vendas(vendas, inicio, fim, ve_todas, ve_custos)
+    return resultado
+
+
+def _tabela_vendas(
+    vendas: list[schemas.VendaOut], inicio: date, fim: date, ve_todas: bool, ve_custos: bool
+) -> schemas.AssistenteRelatorio:
+    colunas = ["Data", "Veículo", "Comprador", "Vendedor", "Forma", "Valor"]
+    if ve_custos:
+        colunas += ["Lucro"]
+    linhas = []
+    for v in vendas:
+        linha: list[str | int | None] = [
+            data_br(v.data_venda),
+            v.veiculo.descricao,
+            v.cliente.nome,
+            v.vendedor.nome,
+            FORMA[v.forma],
+            reais(v.valor),
+        ]
+        if ve_custos:
+            linha.append(reais(v.lucro))
+        linhas.append(linha)
+    faturamento = sum((v.valor for v in vendas), ZERO)
+    partes = [_plural(len(vendas), "venda", "vendas"), f"{reais(faturamento)} de faturamento"]
+    if vendas:
+        ticket = (faturamento / len(vendas)).quantize(Decimal("0.01"))
+        partes.append(f"ticket médio {reais(ticket)}")
+    if ve_custos:
+        partes.append(f"lucro {reais(sum((v.lucro or ZERO for v in vendas), ZERO))}")
+    titulo = f"Vendas de {data_br(inicio)} a {data_br(fim)}"
+    if not ve_todas:
+        titulo = f"Suas vendas de {data_br(inicio)} a {data_br(fim)}"
+    return _tabela(titulo, colunas, linhas, " · ".join(partes), "/vendas", "Vendas")
 
 
 _PLACA = re.compile(r"^[A-Za-z]{3}-?\d[A-Za-z0-9]\d{2}$")
@@ -737,13 +772,20 @@ def consultar_a_receber(db: Session, usuario: Usuario, entrada: dict) -> dict:
         }
     )
     if _quer_tabela(entrada):
-        rodape = f"{reais(f.a_receber_total)} a receber até {data_br(f.ate)}"
+        recebido = entrada.get("lista") == "recebido"
+        itens = f.recebido if recebido else f.a_receber
+        if recebido:
+            titulo = f"Recebido em {_mes_br(f.mes)}"
+            rodape = f"{reais(f.recebido_total)} recebidos em {_mes_br(f.mes)}"
+        else:
+            titulo = f"A receber até {data_br(f.ate)}"
+            rodape = f"{reais(f.a_receber_total)} a receber até {data_br(f.ate)}"
         if f.ilustrativo:
             rodape += " · inclui dados ilustrativos"
         resultado[_TABELA] = _tabela(
-            f"A receber até {data_br(f.ate)}",
+            titulo,
             ["Cliente", "Veículo", "Parcelas", "Valor"],
-            [[x.cliente, x.veiculo, x.parcelas, reais(x.valor)] for x in f.a_receber],
+            [[x.cliente, x.veiculo, x.parcelas, reais(x.valor)] for x in itens],
             rodape,
             "/financeiro",
             "A receber",
@@ -760,7 +802,7 @@ def consultar_comissoes(db: Session, usuario: Usuario, entrada: dict) -> dict:
     elif entrada.get("vendedor"):
         vendedor_id = _vendedor_por_nome(db, str(entrada["vendedor"])).id
     relatorio = rotas_comissoes.relatorio(db, mes, vendedor_id)
-    return _limpo(
+    resultado = _limpo(
         {
             "mes": _mes_br(mes),
             "escopo": "todos os vendedores" if ve_todas else "só as comissões de quem pergunta",
@@ -791,6 +833,31 @@ def consultar_comissoes(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": len(relatorio.itens) > MAX_LISTA or None,
         }
     )
+    if _quer_tabela(entrada):
+        rodape = (
+            f"{_plural(len(relatorio.itens), 'comissão', 'comissões')} · "
+            f"{reais(relatorio.total)} no total · {reais(relatorio.total - relatorio.pendente)} "
+            f"pago · {reais(relatorio.pendente)} pendente"
+        )
+        resultado[_TABELA] = _tabela(
+            f"Comissões de {_mes_br(mes)}" + ("" if ve_todas else " (suas)"),
+            ["Data da venda", "Vendedor", "Veículo", "Valor da venda", "Comissão", "Situação"],
+            [
+                [
+                    data_br(c.data_venda),
+                    c.vendedor.nome,
+                    c.veiculo,
+                    reais(c.valor_venda),
+                    reais(c.valor),
+                    STATUS_COMISSAO.get(c.status, c.status.value),
+                ]
+                for c in relatorio.itens
+            ],
+            rodape,
+            f"/comissoes?mes={mes}",
+            "Comissões",
+        )
+    return resultado
 
 
 def consultar_painel(db: Session, usuario: Usuario, entrada: dict) -> dict:
@@ -864,7 +931,7 @@ def consultar_aportes(db: Session, usuario: Usuario, entrada: dict) -> dict:
             raise ErroFerramenta("fim é anterior ao início.")
         itens = [a for a in itens if inicio <= a.data <= fim]
         periodo = f"{data_br(inicio)} a {data_br(fim)}"
-    return _limpo(
+    resultado = _limpo(
         {
             "periodo": periodo or "desde o primeiro registro",
             "quantidade": len(itens),
@@ -877,6 +944,17 @@ def consultar_aportes(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": len(itens) > MAX_LISTA or None,
         }
     )
+    if _quer_tabela(entrada):
+        resultado[_TABELA] = _tabela(
+            "Aportes" + (f" de {periodo}" if periodo else ""),
+            ["Data", "Descrição", "Valor"],
+            [[data_br(a.data), a.descricao, reais(a.valor)] for a in itens],
+            f"{_plural(len(itens), 'aporte', 'aportes')} · "
+            f"{reais(sum((a.valor for a in itens), ZERO))}",
+            "/aportes",
+            "Aportes",
+        )
+    return resultado
 
 
 # ---- Despesas da loja, lucro real do mês e metas
@@ -898,7 +976,7 @@ def consultar_despesas(db: Session, usuario: Usuario, entrada: dict) -> dict:
                 f"no mês: {nomes}."
             )
     soma = sum((d.valor for d in itens), ZERO)
-    return _limpo(
+    resultado = _limpo(
         {
             "mes": _mes_br(mes),
             "categoria": categoria or None,
@@ -929,6 +1007,27 @@ def consultar_despesas(db: Session, usuario: Usuario, entrada: dict) -> dict:
             "lista_incompleta": len(itens) > MAX_LISTA or None,
         }
     )
+    if _quer_tabela(entrada):
+        pago = sum((d.valor for d in itens if d.paga), ZERO)
+        resultado[_TABELA] = _tabela(
+            f"Despesas de {_mes_br(mes)}" + (f": {categoria}" if categoria else ""),
+            ["Vencimento", "Descrição", "Categoria", "Valor", "Situação"],
+            [
+                [
+                    data_br(d.vencimento) if d.vencimento else None,
+                    d.descricao,
+                    d.categoria.nome,
+                    reais(d.valor),
+                    "paga" if d.paga else ("vencida" if d.vencida else "a pagar"),
+                ]
+                for d in itens
+            ],
+            f"{_plural(len(itens), 'despesa', 'despesas')} · {reais(soma)} no total · "
+            f"{reais(pago)} pago · {reais(soma - pago)} a pagar",
+            "/despesas",
+            "Despesas",
+        )
+    return resultado
 
 
 def consultar_resultado(db: Session, usuario: Usuario, entrada: dict) -> dict:
@@ -1114,6 +1213,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
             "fim": _DATA,
             "tipo": _TIPO,
             "vendedor": {"type": "string", "description": "nome ou parte do nome do vendedor"},
+            "relatorio": _RELATORIO,
         },
         ("inicio", "fim"),
         consultar_vendas,
@@ -1203,6 +1303,11 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         {
             "mes": {"type": "string", "description": "AAAA-MM do recebido; padrão: mês atual"},
             "relatorio": _RELATORIO,
+            "lista": {
+                "type": "string",
+                "enum": ["a_receber", "recebido"],
+                "description": "qual lista vai na tabela do relatório (padrão: a_receber)",
+            },
         },
         (),
         consultar_a_receber,
@@ -1215,6 +1320,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         {
             "mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"},
             "vendedor": {"type": "string", "description": "nome ou parte do nome do vendedor"},
+            "relatorio": _RELATORIO,
         },
         (),
         consultar_comissoes,
@@ -1235,7 +1341,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         "consultar_aportes",
         "Aportes: gastos pessoais do dono investidos na loja. Total e lista, de um período "
         "ou de todos.",
-        {"inicio": _DATA, "fim": _DATA},
+        {"inicio": _DATA, "fim": _DATA, "relatorio": _RELATORIO},
         (),
         consultar_aportes,
         P.aportes_ver,
@@ -1248,6 +1354,7 @@ FERRAMENTAS: tuple[Ferramenta, ...] = (
         {
             "mes": {"type": "string", "description": "AAAA-MM; padrão: mês atual"},
             "categoria": {"type": "string", "description": "nome ou parte do nome da categoria"},
+            "relatorio": _RELATORIO,
         },
         (),
         consultar_despesas,

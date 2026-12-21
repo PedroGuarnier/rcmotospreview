@@ -27,8 +27,8 @@ export interface Mensagem {
   ia?: boolean;
   /** fotos enviadas pelo cartão de sucesso (ficam na conversa) */
   fotos?: Foto[];
-  /** relatório pedido à IA: a tabela completa vai embaixo do balão */
-  relatorio?: RelatorioAssistente | null;
+  /** relatórios pedidos à IA: as tabelas completas vão embaixo do balão */
+  relatorios?: RelatorioAssistente[];
 }
 
 export interface Conversa {

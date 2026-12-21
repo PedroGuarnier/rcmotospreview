@@ -71,7 +71,7 @@ def atender(
             acao="nenhuma",
             avisos=[],
             origem="ia",
-            relatorio=ia.relatorio,
+            relatorios=ia.relatorios,
         )
 
     respondidas: list[agente.RespostaIA] = []
@@ -93,7 +93,7 @@ def atender(
     if respondidas:
         resposta.estado.historico = _historico_com(historico, mensagem, respondidas[0])
         resposta.origem = "ia"
-        resposta.relatorio = respondidas[0].relatorio
+        resposta.relatorios = respondidas[0].relatorios
     else:
         resposta.estado.historico = historico
     return resposta

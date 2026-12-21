@@ -285,7 +285,8 @@ def test_pedido_de_relatorio_pela_conversa_traz_a_tabela(dono, asaas_falso, ia, 
     ]
     r = perguntar(dono, "Quero saber quem está atrasado, consegue fazer o relatório pra mim?")
     assert r["origem"] == "ia" and r["resposta"].startswith("1 cliente em atraso")
-    assert r["relatorio"]["titulo"] == "Clientes em atraso" and len(r["relatorio"]["linhas"]) == 1
+    (rel,) = r["relatorios"]
+    assert rel["titulo"] == "Clientes em atraso" and len(rel["linhas"]) == 1
     assert "tabela_na_tela" in ia.resultado()
     (oferecida,) = [
         t for t in ia.corpos[0]["tools"] if t["function"]["name"] == "consultar_inadimplencia"
@@ -298,4 +299,4 @@ def test_pedido_de_relatorio_pela_conversa_traz_a_tabela(dono, asaas_falso, ia, 
 
     ia.roteiro = [pedir(("consultar_inadimplencia", {})), texto("1 cliente em atraso.")]
     r = perguntar(dono, "quantos clientes estão em atraso?")
-    assert r["relatorio"] is None
+    assert r["relatorios"] == []

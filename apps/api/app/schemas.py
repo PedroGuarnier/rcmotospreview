@@ -1302,7 +1302,8 @@ class AssistenteResposta(BaseModel):
     origem: Literal["regras", "ia"] = "regras"  # "ia": resposta de pergunta sobre o negócio
     venda: AssistenteVendaRegistrada | None = None  # quando acao == "registrado"
     opcoes: list[AssistenteOpcao] = Field(default_factory=list)
-    relatorio: AssistenteRelatorio | None = None  # resposta da IA a um pedido de relatório
+    # resposta da IA a um pedido de relatório: uma tabela por consulta ("este mês e o passado")
+    relatorios: list[AssistenteRelatorio] = Field(default_factory=list)
 
 
 # ---------- Cobrança (parcelado na loja, Asaas, régua)
